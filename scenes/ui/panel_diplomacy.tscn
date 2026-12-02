@@ -1,0 +1,208 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/panel_diplomacy.gd" id="1_pdip"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui_icon_diplomacy.png" id="2_icon"]
+
+[node name="PanelDiplomacy" type="PanelContainer"]
+texture_filter = 1
+custom_minimum_size = Vector2(1140, 560)
+script = ExtResource("1_pdip")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderIcon" type="TextureRect" parent="Margin/VBox/Header"]
+texture_filter = 1
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 18
+text = "交涉互动 · 上宗 · 邻邦 · 散修 · 坊市"
+
+[node name="LblDipSummary" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 12
+text = "附属 0/2 | 邻邦 0 | 来客 0"
+
+[node name="BtnCloseDip" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(72, 30)
+layout_mode = 2
+text = "关闭"
+
+[node name="SubTabs" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnDipTabSects" type="Button" parent="Margin/VBox/SubTabs"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "上宗交涉 (0/2)"
+
+[node name="BtnDipTabNeighbors" type="Button" parent="Margin/VBox/SubTabs"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "邻邦外交 (0)"
+
+[node name="BtnDipTabVisitors" type="Button" parent="Margin/VBox/SubTabs"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "散修传闻 (0)"
+
+[node name="BtnDipTabMarket" type="Button" parent="Margin/VBox/SubTabs"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "四季坊市"
+
+[node name="FeedbackBar" type="PanelContainer" parent="Margin/VBox"]
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Margin/VBox/FeedbackBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 3
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 3
+
+[node name="LblDipFeedback" type="Label" parent="Margin/VBox/FeedbackBar/Margin"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.722, 0.682, 0.608, 1)
+theme_override_font_sizes/font_size = 12
+text = "交涉提示：在此处操作坊市买卖、邻邦外交、上宗差事或散修指令，将实时反馈成交与阻断原因。"
+autowrap_mode = 3
+
+[node name="BodyScroll" type="ScrollContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="TabStack" type="VBoxContainer" parent="Margin/VBox/BodyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="TabSects" type="VBoxContainer" parent="Margin/VBox/BodyScroll/TabStack"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="SectsGrid" type="GridContainer" parent="Margin/VBox/BodyScroll/TabStack/TabSects"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="TabNeighbors" type="VBoxContainer" parent="Margin/VBox/BodyScroll/TabStack"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="LblNeighborHeader" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabNeighbors"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 13
+text = "同图修真邻邦外交"
+
+[node name="NeighborsGrid" type="GridContainer" parent="Margin/VBox/BodyScroll/TabStack/TabNeighbors"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="TabVisitors" type="VBoxContainer" parent="Margin/VBox/BodyScroll/TabStack"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="VisitorTopRow" type="HBoxContainer" parent="Margin/VBox/BodyScroll/TabStack/TabVisitors"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblVisitorHint" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabVisitors/VisitorTopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 13
+text = "来投散修流民与山海秘境传闻"
+
+[node name="BtnScoutCave" type="Button" parent="Margin/VBox/BodyScroll/TabStack/TabVisitors/VisitorTopRow"]
+custom_minimum_size = Vector2(168, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "打探修真界传闻与洞府"
+
+[node name="VisitorsSplit" type="HBoxContainer" parent="Margin/VBox/BodyScroll/TabStack/TabVisitors"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="VisitorsVBox" type="VBoxContainer" parent="Margin/VBox/BodyScroll/TabStack/TabVisitors/VisitorsSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="CavesVBox" type="VBoxContainer" parent="Margin/VBox/BodyScroll/TabStack/TabVisitors/VisitorsSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="TabMarket" type="VBoxContainer" parent="Margin/VBox/BodyScroll/TabStack"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="MarketHeader" type="HBoxContainer" parent="Margin/VBox/BodyScroll/TabStack/TabMarket"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblMarketTitle" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabMarket/MarketHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 14
+text = "四季坊市行情"
+
+[node name="LblMarketSilver" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabMarket/MarketHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 13
+text = "可用银两：0"
+
+[node name="MarketGrid" type="GridContainer" parent="Margin/VBox/BodyScroll/TabStack/TabMarket"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+columns = 2

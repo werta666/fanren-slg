@@ -1,0 +1,43 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/main_game.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/world/world_scene.tscn" id="2_world"]
+[ext_resource type="Shader" path="res://assets/shaders/ink_atmosphere.gdshader" id="3_atmo_shader"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/cinematic_player.tscn" id="5_cine"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ink_atmo"]
+shader = ExtResource("3_atmo_shader")
+shader_parameter/blood_intensity = 0.0
+shader_parameter/dearth_intensity = 0.0
+shader_parameter/vignette_strength = 0.22
+shader_parameter/vignette_radius = 0.90
+shader_parameter/ink_grain_strength = 0.015
+shader_parameter/ink_tint = Color(0.075, 0.133, 0.161, 1)
+
+[node name="MainGame" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="WorldScene" parent="." instance=ExtResource("2_world")]
+
+[node name="AtmosphereLayer" type="CanvasLayer" parent="."]
+layer = 1
+
+[node name="AtmosphereRect" type="ColorRect" parent="AtmosphereLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("ShaderMaterial_ink_atmo")
+
+[node name="HUDLayer" type="CanvasLayer" parent="."]
+layer = 2
+
+[node name="HUD" parent="HUDLayer" instance=ExtResource("4_hud")]
+
+[node name="CinematicLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="CinematicPlayer" parent="CinematicLayer" instance=ExtResource("5_cine")]

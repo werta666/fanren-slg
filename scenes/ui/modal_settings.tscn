@@ -1,0 +1,394 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/modal_settings.gd" id="1_ms"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui_icon_settings.png" id="2_icon"]
+
+[node name="ModalSettings" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_ms")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.06, 0.78)
+
+[node name="CenterBox" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="CenterBox"]
+texture_filter = 1
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Margin" type="MarginContainer" parent="CenterBox/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderIcon" type="TextureRect" parent="CenterBox/Panel/Margin/VBox/Header"]
+texture_filter = 1
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="CenterBox/Panel/Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 17
+text = "宗门托管心法与生态设置"
+
+[node name="BtnCloseSettings" type="Button" parent="CenterBox/Panel/Margin/VBox/Header"]
+custom_minimum_size = Vector2(68, 28)
+layout_mode = 2
+text = "关闭"
+
+[node name="Scroll" type="ScrollContainer" parent="CenterBox/Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 480)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SettingsList" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="RowDisplay" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="TitleRow" type="HBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox"]
+layout_mode = 2
+
+[node name="LblTitle" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 13
+text = "画面、分辨率与帧率"
+
+[node name="LblScreenInfo" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/TitleRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.85, 0.72, 1)
+theme_override_font_sizes/font_size = 11
+text = "当前屏幕：--"
+
+[node name="Grid" type="GridContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 5
+columns = 2
+
+[node name="LblMode" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "显示模式"
+
+[node name="OptDisplayMode" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblRes" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "窗口分辨率"
+
+[node name="OptResolution" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblVsync" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "垂直同步 (刷新率)"
+
+[node name="OptVsync" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblFps" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "帧率上限"
+
+[node name="OptMaxFps" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "默认按当前屏幕分辨率全屏适配并锁定 60 FPS；若需 144/240/360 或无上限，请关闭垂直同步。"
+autowrap_mode = 3
+
+[node name="ChkShowFps" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "显示实时帧率 (FPS)"
+
+[node name="RowHeal" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowHeal"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoHeal" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowHeal/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "自动喂药诊治"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowHeal/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "门人染疾时优先自动消耗回元丹或草药救治，避免延误病情。"
+autowrap_mode = 3
+
+[node name="RowRest" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRest"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoRest" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRest/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "自动劳逸结合"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRest/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "居民疲劳过高或心情低落时自动前往茶肆、戏台等建筑歇息。"
+autowrap_mode = 3
+
+[node name="RowRomance" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRomance"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoRomance" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRomance/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "NPC 自主追求结缘"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRomance/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "适龄未婚异性按性格契合、魅力与同甘共苦羁绊自主求爱成婚。"
+autowrap_mode = 3
+
+[node name="RowInduct" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowInduct"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoInduct" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowInduct/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "自动测灵入道"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowInduct/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "怀有灵根的凡人成年后自动为其引气开脉，引入仙途。"
+autowrap_mode = 3
+
+[node name="RowCultAi" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowCultAi"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoCultAi" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowCultAi/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "闲置修士自动吐纳护山"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowCultAi/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "无指令的闲置修仙者自主盘膝吐纳、参悟功法或御剑巡山护卫。"
+autowrap_mode = 3
+
+[node name="RowVisitors" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowVisitors"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoAcceptVisitors" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowVisitors/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "自动收纳路人 / 散修"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowVisitors/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "房舍充足时自动接纳前来投奔的流民与游方散修加入宗门。"
+autowrap_mode = 3
+
+[node name="RowSectDiplo" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSectDiplo"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoSectDiplomacy" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSectDiplo/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "自动经营附属宗门"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSectDiplo/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "物资宽裕时月度自动代为交办上宗差事并维系上宗好感与贡献。"
+autowrap_mode = 3
+
+[node name="RowAutoManual" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowAutoManual"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkAutoAssignManual" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowAutoManual/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "自动为新修士匹配最优功法"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowAutoManual/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "入道、收徒或破境时自动匹配最高契合度藏经或预设默认功法模板。"
+autowrap_mode = 3
+
+[node name="RowSpiritBoost" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSpiritBoost"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ChkSpiritStoneBoost" type="CheckBox" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSpiritBoost/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "灵石辅助修炼加速"
+
+[node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSpiritBoost/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 11
+text = "吐纳或闭关时月度消耗适量灵石换取 2.2x~3.0x 灵气修为增速。"
+autowrap_mode = 3
+
+[node name="RowManualTemplates" type="PanelContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="LblTitle" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 13
+text = "门人默认功法分配模板"
+
+[node name="Grid" type="GridContainer" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 5
+columns = 2
+
+[node name="LblSword" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "剑道巡山默认"
+
+[node name="OptTplSword" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblBody" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "体修护宗默认"
+
+[node name="OptTplBody" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblAlchemy" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "丹鼎辅修默认"
+
+[node name="OptTplAlchemy" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblGeneral" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "通用外门默认"
+
+[node name="OptTplGeneral" type="OptionButton" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox/Grid"]
+custom_minimum_size = Vector2(220, 26)
+layout_mode = 2
+size_flags_horizontal = 3

@@ -1,0 +1,106 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/modal_gm.gd" id="1_gm"]
+
+[node name="ModalGM" type="Control"]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_gm")
+
+[node name="Dimmer" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.05, 0.58)
+
+[node name="CenterBox" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="CenterBox"]
+custom_minimum_size = Vector2(780, 500)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="CenterBox/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="CenterBox/Panel/Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 18
+text = "天道 GM 工具 · 全资源修改器"
+
+[node name="BtnCloseGM" type="Button" parent="CenterBox/Panel/Margin/VBox/Header"]
+custom_minimum_size = Vector2(72, 28)
+layout_mode = 2
+text = "关闭"
+
+[node name="LblGMStatus" type="Label" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 12
+text = "GM 提示：直接向当前宗门发放全资源（自动兼容突破仓储上限）。"
+
+[node name="QuickRow" type="HBoxContainer" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnAll100" type="Button" parent="CenterBox/Panel/Margin/VBox/QuickRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "一键全资源 +100"
+
+[node name="BtnAll1000" type="Button" parent="CenterBox/Panel/Margin/VBox/QuickRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "一键全资源 +1000"
+
+[node name="BtnExpandCap" type="Button" parent="CenterBox/Panel/Margin/VBox/QuickRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "仓储扩容 +5000"
+
+[node name="BtnRestoreAll" type="Button" parent="CenterBox/Panel/Margin/VBox/QuickRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "全员满精力疗伤"
+
+[node name="Scroll" type="ScrollContainer" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ResGrid" type="GridContainer" parent="CenterBox/Panel/Margin/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 6
+columns = 2

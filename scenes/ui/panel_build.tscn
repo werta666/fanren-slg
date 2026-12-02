@@ -1,0 +1,206 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/panel_build.gd" id="1_pb"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui_tab_build.png" id="2_icon"]
+
+[node name="PanelBuild" type="PanelContainer"]
+texture_filter = 1
+custom_minimum_size = Vector2(344, 480)
+script = ExtResource("1_pb")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 4
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HeaderIcon" type="TextureRect" parent="Margin/VBox/Header"]
+texture_filter = 1
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 15
+text = "百栋营造与点化"
+
+[node name="BtnCloseBuild" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(50, 24)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "收起"
+
+[node name="TierTabs" type="GridContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 3
+theme_override_constants/v_separation = 3
+columns = 6
+
+[node name="BtnTierAll" type="Button" parent="Margin/VBox/TierTabs"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "全部"
+
+[node name="BtnTierVillage" type="Button" parent="Margin/VBox/TierTabs"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "村子"
+
+[node name="BtnTierTown" type="Button" parent="Margin/VBox/TierTabs"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "城镇"
+
+[node name="BtnTierCity" type="Button" parent="Margin/VBox/TierTabs"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "城池"
+
+[node name="BtnTierCave" type="Button" parent="Margin/VBox/TierTabs"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "洞府"
+
+[node name="BtnTierSect" type="Button" parent="Margin/VBox/TierTabs"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+text = "宗门"
+
+[node name="CategoryTabs" type="GridContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 3
+theme_override_constants/v_separation = 3
+columns = 4
+
+[node name="BtnCatAll" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "全类"
+
+[node name="BtnCatHousing" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "居所"
+
+[node name="BtnCatGather" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "采集"
+
+[node name="BtnCatStorage" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "仓储"
+
+[node name="BtnCatCivic" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "医娱教"
+
+[node name="BtnCatWorkshop" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "工坊"
+
+[node name="BtnCatCultivation" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "修行"
+
+[node name="BtnCatDefense" type="Button" parent="Margin/VBox/CategoryTabs"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+text = "防卫"
+
+[node name="RoadBox" type="VBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="RoadHeader" type="HBoxContainer" parent="Margin/VBox/RoadBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="RoadIcon" type="TextureRect" parent="Margin/VBox/RoadBox/RoadHeader"]
+texture_filter = 1
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="LblRoadTitle" type="Label" parent="Margin/VBox/RoadBox/RoadHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_font_sizes/font_size = 11
+text = "铺路营造（点/拖铺设 · 右键退出）"
+
+[node name="BtnCancelRoad" type="Button" parent="Margin/VBox/RoadBox/RoadHeader"]
+visible = false
+custom_minimum_size = Vector2(54, 20)
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = "停铺"
+
+[node name="RoadTabs" type="GridContainer" parent="Margin/VBox/RoadBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 3
+theme_override_constants/v_separation = 3
+columns = 3
+
+[node name="LblBuildHint" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 11
+text = "点击下方蓝图后，在地图绿格左键建造。"
+autowrap_mode = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BuildingsVBox" type="VBoxContainer" parent="Margin/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5

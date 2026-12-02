@@ -1,0 +1,86 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/modal_chronicle.gd" id="1_chr"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui_tab_chronicle.png" id="2_icon"]
+
+[node name="ModalChronicle" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_chr")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.06, 0.82)
+
+[node name="CenterBox" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="CenterBox"]
+custom_minimum_size = Vector2(820, 520)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="CenterBox/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderIcon" type="TextureRect" parent="CenterBox/Panel/Margin/VBox/HeaderRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="CenterBox/Panel/Margin/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 22
+text = "《万古仙门编年史》"
+
+[node name="LblSummary" type="Label" parent="CenterBox/Panel/Margin/VBox/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+text = "共铭刻 0 条仙门传奇"
+
+[node name="BtnCloseChronicle" type="Button" parent="CenterBox/Panel/Margin/VBox/HeaderRow"]
+custom_minimum_size = Vector2(88, 34)
+layout_mode = 2
+text = "关闭"
+
+[node name="Sep" type="HSeparator" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="CenterBox/Panel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="EntriesVBox" type="VBoxContainer" parent="CenterBox/Panel/Margin/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10

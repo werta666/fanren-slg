@@ -1,0 +1,217 @@
+extends Node
+## Autoload: GameData
+## Central read-only static configuration & pure evaluation facade (v4).
+
+const EraData := preload("res://scripts/data/era_data.gd")
+const BuildingData := preload("res://scripts/data/building_data.gd")
+const CardData := preload("res://scripts/data/card_data.gd")
+const DaoData := preload("res://scripts/data/dao_data.gd")
+const RealmData := preload("res://scripts/data/realm_data.gd")
+const ProdigyData := preload("res://scripts/data/prodigy_data.gd")
+const BloodlineData := preload("res://scripts/data/bloodline_data.gd")
+const CataclysmData := preload("res://scripts/data/cataclysm_data.gd")
+const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
+const WorldEncountersData := preload("res://scripts/data/world_encounters_data.gd")
+const BodyCultivationData := preload("res://scripts/data/body_cultivation_data.gd")
+const RandomEventsData := preload("res://scripts/data/random_events_data.gd")
+
+const SynergySystem := preload("res://scripts/systems/synergy_system.gd")
+const ProdigySystem := preload("res://scripts/systems/prodigy_system.gd")
+const DaoEvolutionSystem := preload("res://scripts/systems/dao_evolution_system.gd")
+const FengshuiSystem := preload("res://scripts/systems/fengshui_system.gd")
+const CultivationSystem := preload("res://scripts/systems/cultivation_system.gd")
+const EncounterSystem := preload("res://scripts/systems/encounter_system.gd")
+
+const ERAS := EraData.ERAS
+const ASCENSION_PATHS := EraData.ASCENSION_PATHS
+var BUILDINGS: Dictionary = BuildingData.BUILDINGS
+const ORDERED_BUILDING_IDS := BuildingData.ORDERED_IDS
+const ROAD_TYPES := BuildingData.ROAD_TYPES
+const ORDERED_ROAD_IDS := BuildingData.ORDERED_ROAD_IDS
+const CARDS := CardData.CARDS
+const DAO_BONUS_RULES := CardData.DAO_BONUS_RULES
+const ELEMENT_SYNERGIES := CardData.ELEMENT_SYNERGIES
+const RACES := DaoData.RACES
+const PURE_DAO_MAP := DaoData.PURE_DAO_MAP
+const HYBRID_DAO_MAP := DaoData.HYBRID_DAO_MAP
+const REALMS := RealmData.REALMS
+const REALM_ORDER := RealmData.REALM_ORDER
+const SPIRIT_ROOTS := ProdigyData.SPIRIT_ROOTS
+const PHYSIQUES := ProdigyData.PHYSIQUES
+const MANUALS := ProdigyData.MANUALS
+const ORDERED_MANUAL_IDS := ProdigyData.ORDERED_MANUAL_IDS
+const ARTIFACTS := ProdigyData.ARTIFACTS
+const ORDERED_ARTIFACT_IDS := ProdigyData.ORDERED_ARTIFACT_IDS
+const PERSONALITIES := ProdigyData.PERSONALITIES
+const ILLNESS_NAMES := ProdigyData.ILLNESS_NAMES
+const BLOODLINE_TYPES := BloodlineData.BLOODLINE_TYPES
+const BLOODLINE_TIERS := BloodlineData.TENTHS_TIERS
+
+const RES_CN_NAMES: Dictionary = {
+	"grain": "灵谷", "wood": "灵木", "stone": "青石", "coal": "焦煤",
+	"iron": "寒铁", "herb": "灵草", "silver": "银两",
+	"spirit_stone": "灵石", "spirit_jade": "灵玉",
+	"pill": "回元丹", "pill_juqi": "聚气丹", "pill_zhuji": "筑基丹",
+	"pill_jiejin": "结金丹", "pill_huaying": "化婴丹", "pill_xisui": "淬体洗髓丹",
+	"pill_dujie": "九转渡劫丹", "flame_pills": "丹纹极品丹",
+	"talisman_guard": "护体符", "talisman_thunder": "引雷符",
+	"beast_blood": "妖兽精血", "demon_core_1": "一阶妖丹",
+	"demon_core_2": "二阶妖丹", "demon_core_3": "三阶妖丹",
+	"pangu_bone": "盘古遗骨", "pangu_blood": "盘古精血", "pangu_marrow": "盘古髓玉",
+	"morale": "民心", "aura": "灵气", "population": "人口",
+}
+
+const TECH_CN_NAMES: Dictionary = {
+	"tech_hydraulics": "水力机械要术",
+	"tech_coking": "深井炼焦工艺",
+	"tech_metallurgy": "百炼冶金秘录",
+	"tech_spirit_array": "周天聚灵阵法",
+	"tech_star_array": "周天星斗大阵",
+	"tech_spatial_storage": "奇门须弥空间储藏",
+	"tech_airship_dao": "仙舟星象通鉴",
+	"tech_tribulation_seal": "九天渡劫护道印",
+	"tech_bloodline_pool": "真龙洗血锻骨术",
+	"tech_blood_totem": "万族返祖图腾阵",
+	"tech_war_totem": "蛮荒战魂图腾术",
+	"tech_origin_stele": "大帝辟经悟道碑",
+	"tech_dragon_sanctuary": "祖龙归宗圣殿法",
+}
+
+func get_res_cn(key: String) -> String:
+	return String(RES_CN_NAMES.get(key, key))
+
+func get_tech_cn(key: String) -> String:
+	return String(TECH_CN_NAMES.get(key, key))
+const CATACLYSMS := CataclysmData.CATACLYSMS
+const CATACLYSM_SEQUENCE := CataclysmData.CATACLYSM_SEQUENCE
+const WILD_SITES := CataclysmData.WILD_SITES
+const BEAST_TIERS := AlchemyFlameData.BEAST_TIERS
+const ALCHEMY_RECIPES := AlchemyFlameData.ALCHEMY_RECIPES
+const ORDERED_RECIPE_IDS := AlchemyFlameData.ORDERED_RECIPE_IDS
+const HEAVENLY_FLAMES := AlchemyFlameData.HEAVENLY_FLAMES
+const ORDERED_FLAME_IDS := AlchemyFlameData.ORDERED_FLAME_IDS
+const CAVE_TEMPLATES := WorldEncountersData.CAVE_TEMPLATES
+const SECT_TIERS := WorldEncountersData.SECT_TIERS
+const SECT_CATALOG := WorldEncountersData.SECT_CATALOG
+
+func get_era(era_id: int) -> Dictionary:
+	var idx := clampi(era_id, 0, ERAS.size() - 1)
+	return ERAS[idx]
+
+func get_ascension_path(path_id: String) -> Dictionary:
+	return ASCENSION_PATHS.get(path_id, {})
+
+func get_building(building_id: String) -> Dictionary:
+	return BUILDINGS.get(building_id, {})
+
+func get_road_type(road_id: String) -> Dictionary:
+	return ROAD_TYPES.get(road_id, {})
+
+func get_buildings_by_tier(tier: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var match_tiers: Array[String] = []
+	match tier:
+		"all":
+			match_tiers = ["village", "town", "city", "cave_mansion", "sect"]
+		"mortal":
+			match_tiers = ["village", "town"]
+		"outer":
+			match_tiers = ["city", "cave_mansion"]
+		"inner":
+			match_tiers = ["sect"]
+		_:
+			match_tiers = [tier]
+	for bid in ORDERED_BUILDING_IDS:
+		var b: Dictionary = BUILDINGS.get(bid, {})
+		if String(b.get("tier", "")) in match_tiers:
+			result.append(b)
+	return result
+
+func get_buildings_by_tier_and_category(tier: String, category: String) -> Array[Dictionary]:
+	var tier_list := get_buildings_by_tier(tier)
+	if category == "all" or category.is_empty():
+		return tier_list
+	var result: Array[Dictionary] = []
+	for b in tier_list:
+		if String(b.get("category", "")) == category:
+			result.append(b)
+	return result
+
+func get_card(card_id: String) -> Dictionary:
+	for c in CARDS:
+		if c.id == card_id:
+			return c
+	return {}
+
+func get_cards_filtered(cost_filter: int = -1, camp_filter: String = "all") -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for c in CARDS:
+		if cost_filter > 0 and int(c.cost) != cost_filter:
+			continue
+		if camp_filter != "all" and c.camp != camp_filter:
+			continue
+		result.append(c)
+	return result
+
+func get_realm(realm_id: String) -> Dictionary:
+	return RealmData.get_realm(realm_id)
+
+func get_sub_stage_name(realm_id: String, sub_idx: int) -> String:
+	return RealmData.get_sub_stage_name(realm_id, sub_idx)
+
+func get_qi_requirement(realm_id: String, sub_idx: int) -> float:
+	return RealmData.get_qi_requirement(realm_id, sub_idx)
+
+func get_alchemy_recipe(recipe_id: String) -> Dictionary:
+	return ALCHEMY_RECIPES.get(recipe_id, {})
+
+func get_flame(flame_id: String) -> Dictionary:
+	return HEAVENLY_FLAMES.get(flame_id, {})
+
+func get_beast_tier(tier: int) -> Dictionary:
+	return BEAST_TIERS.get(tier, {})
+
+func get_wild_site(site_id: String) -> Dictionary:
+	return WILD_SITES.get(site_id, {})
+
+func get_cataclysm(cataclysm_id: String) -> Dictionary:
+	return CATACLYSMS.get(cataclysm_id, {})
+
+func evaluate_deck_synergies(deck_ids: Array) -> Dictionary:
+	return SynergySystem.evaluate(deck_ids)
+
+func evaluate_disciple(disciple: Dictionary, insight_bonus: float = 0.0) -> Dictionary:
+	return ProdigySystem.evaluate(disciple, insight_bonus)
+
+func evaluate_dao_evolution(race_weights: Dictionary) -> Dictionary:
+	return DaoEvolutionSystem.evaluate(race_weights)
+
+func evaluate_fengshui(buildings: Array, radius: int = 2) -> Dictionary:
+	return FengshuiSystem.evaluate(buildings, radius)
+
+func preview_fengshui_at(building_id: String, grid_pos: Vector2i, buildings: Array, radius: int = 2) -> Array[Dictionary]:
+	return FengshuiSystem.preview_at(building_id, grid_pos, buildings, radius)
+
+func calculate_monthly_qi_gain(res: Dictionary, sect_aura: float, season: String, buildings: Array, equipped_cards: Array, has_sect_camp: bool = false, lecture_aura: bool = false) -> Dictionary:
+	return CultivationSystem.calculate_monthly_qi_gain(res, sect_aura, season, buildings, equipped_cards, has_sect_camp, lecture_aura)
+
+func calculate_breakthrough_breakdown(res: Dictionary, pill_id: String, sect_aura: float, use_flame_pill: bool = false, extra_card_bonus: float = 0.0) -> Dictionary:
+	return CultivationSystem.calculate_breakthrough_breakdown(res, pill_id, sect_aura, use_flame_pill, extra_card_bonus)
+
+func check_body_temper_eligibility(res: Dictionary, core_tier: int, buildings: Array) -> Dictionary:
+	return CultivationSystem.check_body_temper_eligibility(res, core_tier, buildings)
+
+func get_sect_vault_items(sect: Dictionary) -> Array[Dictionary]:
+	return EncounterSystem.get_sect_vault_items(sect)
+
+func get_manual_price(manual_id: String) -> Dictionary:
+	return ProdigyData.get_manual_price(manual_id)
+
+func get_recipe_price(recipe_id: String) -> Dictionary:
+	return ProdigyData.get_recipe_price(recipe_id)
+
+func preview_manual_fit(resident: Dictionary, manual_id: String) -> Dictionary:
+	return ProdigySystem.preview_manual_fit(resident, manual_id)
+
+func get_random_events_pool() -> Array[Dictionary]:
+	return RandomEventsData.EVENTS

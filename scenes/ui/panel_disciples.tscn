@@ -1,0 +1,479 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/panel_disciples.gd" id="1_pd"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui_tab_family.png" id="2_icon"]
+
+[node name="PanelDisciples" type="PanelContainer"]
+texture_filter = 1
+custom_minimum_size = Vector2(1140, 560)
+script = ExtResource("1_pd")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderIcon" type="TextureRect" parent="Margin/VBox/Header"]
+texture_filter = 1
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 18
+text = "生灵谱系 · 传道授法"
+
+[node name="FilterRow" type="HBoxContainer" parent="Margin/VBox/Header"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnFilterAll" type="Button" parent="Margin/VBox/Header/FilterRow"]
+custom_minimum_size = Vector2(64, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "全部"
+
+[node name="BtnFilterCult" type="Button" parent="Margin/VBox/Header/FilterRow"]
+custom_minimum_size = Vector2(74, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "仙人修士"
+
+[node name="BtnFilterMortal" type="Button" parent="Margin/VBox/Header/FilterRow"]
+custom_minimum_size = Vector2(64, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "普通人"
+
+[node name="BtnFilterBreed" type="Button" parent="Margin/VBox/Header/FilterRow"]
+custom_minimum_size = Vector2(64, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "适龄"
+
+[node name="BtnSortMode" type="Button" parent="Margin/VBox/Header/FilterRow"]
+custom_minimum_size = Vector2(86, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "排序:默认"
+
+[node name="LblDiscipleCount" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 12
+text = "生灵 5 / 修士 0"
+
+[node name="BtnRecruitDisciple" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(176, 30)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "凡俗招贤 (60银两)"
+
+[node name="BtnCloseDisciples" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(64, 30)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "关闭"
+
+[node name="BodySplit" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="LeftScroll" type="ScrollContainer" parent="Margin/VBox/BodySplit"]
+custom_minimum_size = Vector2(316, 0)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="DisciplesVBox" type="VBoxContainer" parent="Margin/VBox/BodySplit/LeftScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="RightPane" type="VBoxContainer" parent="Margin/VBox/BodySplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="HeaderCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/HeaderCard"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TopRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblNameRealm" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 17
+text = "未选中生灵"
+
+[node name="LblRealmBadge" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TopRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 13
+text = "凡人"
+
+[node name="MetaRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LblOriginMeta" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/MetaRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_font_sizes/font_size = 12
+text = "第1代 · 初代先民 · 18/75岁"
+
+[node name="LifespanBar" type="ProgressBar" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/MetaRow"]
+custom_minimum_size = Vector2(180, 12)
+layout_mode = 2
+size_flags_vertical = 4
+show_percentage = false
+
+[node name="TagsRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LblTagPersonality" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TagsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 12
+text = "[性格: 勤勉]"
+
+[node name="LblTagHealth" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TagsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 12
+text = "[健康: 健旺]"
+
+[node name="LblTagWhereabouts" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TagsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.353, 0.651, 0.91, 1)
+theme_override_font_sizes/font_size = 12
+text = "[去向: 在山修行]"
+
+[node name="SubTabs" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnSubTabStats" type="Button" parent="Margin/VBox/BodySplit/RightPane/SubTabs"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "命格属性"
+
+[node name="BtnSubTabGear" type="Button" parent="Margin/VBox/BodySplit/RightPane/SubTabs"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "功法破境"
+
+[node name="BtnSubTabBody" type="Button" parent="Margin/VBox/BodySplit/RightPane/SubTabs"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "淬体疗养"
+
+[node name="BtnSubTabSocial" type="Button" parent="Margin/VBox/BodySplit/RightPane/SubTabs"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "社交族谱"
+
+[node name="TabScroll" type="ScrollContainer" parent="Margin/VBox/BodySplit/RightPane"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="TabStack" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="TabStats" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BarsCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabStats"]
+layout_mode = 2
+
+[node name="StatsBarsGrid" type="GridContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabStats/BarsCard"]
+layout_mode = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="TraitRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabStats"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RootCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabStats/TraitRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblRootCard" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabStats/TraitRow/RootCard"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "灵根"
+autowrap_mode = 3
+
+[node name="PhysiqueCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabStats/TraitRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblPhysiqueCard" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabStats/TraitRow/PhysiqueCard"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "体质与血脉"
+autowrap_mode = 3
+
+[node name="TabGear" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="LblQiTitle" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 13
+text = "灵气积蓄与战力"
+
+[node name="QiExpBar" type="ProgressBar" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+show_percentage = false
+
+[node name="QiBreakdownBox" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+layout_mode = 2
+
+[node name="LblQiBreakdown" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/QiBreakdownBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "月度吐纳灵气拆解"
+autowrap_mode = 3
+
+[node name="GearGrid" type="GridContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="LblManual" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "镇宗功法："
+
+[node name="OptManual" type="OptionButton" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid"]
+custom_minimum_size = Vector2(360, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblArtifact" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "本命法宝："
+
+[node name="OptArtifact" type="OptionButton" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid"]
+custom_minimum_size = Vector2(360, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LblBreakPill" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "破境丹药："
+
+[node name="PillRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="OptBreakPill" type="OptionButton" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid/PillRow"]
+custom_minimum_size = Vector2(240, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ChkFlamePill" type="CheckBox" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearGrid/PillRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "丹纹极品丹 (+12%)"
+
+[node name="LblInventoryHint" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_font_sizes/font_size = 11
+text = ""
+autowrap_mode = 3
+
+[node name="BadgesRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="LblFitScore" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/BadgesRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "【契合度 --%】"
+
+[node name="LblLeapBadge" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/BadgesRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 13
+text = "[越阶逆伐金色星标]"
+
+[node name="ClashAlertBox" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+visible = false
+layout_mode = 2
+
+[node name="LblClashAlert" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/ClashAlertBox"]
+layout_mode = 2
+text = "[走火入魔红色警报]"
+autowrap_mode = 3
+
+[node name="BreakBreakdownBox" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+layout_mode = 2
+
+[node name="LblBreakBreakdown" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/BreakBreakdownBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "突破概率拆解"
+autowrap_mode = 3
+
+[node name="GearActionsRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnInduct" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearActionsRow"]
+custom_minimum_size = Vector2(126, 32)
+layout_mode = 2
+text = "引入仙途"
+
+[node name="BtnBreakthrough" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/GearActionsRow"]
+custom_minimum_size = Vector2(170, 32)
+layout_mode = 2
+text = "冲关破境"
+
+[node name="TabBody" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GatesCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody"]
+layout_mode = 2
+
+[node name="GatesVBox" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody/GatesCard"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="BodyActionsRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnUseXisui" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody/BodyActionsRow"]
+custom_minimum_size = Vector2(138, 32)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "服用洗髓丹 (余0)"
+
+[node name="BtnTemperBody" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody/BodyActionsRow"]
+custom_minimum_size = Vector2(118, 32)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "妖血淬体"
+
+[node name="BtnCureIllness" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody/BodyActionsRow"]
+custom_minimum_size = Vector2(126, 32)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "喂药诊治"
+
+[node name="BtnHealInjury" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody/BodyActionsRow"]
+custom_minimum_size = Vector2(110, 32)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "丹药疗伤"
+
+[node name="BtnCommandRest" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabBody/BodyActionsRow"]
+custom_minimum_size = Vector2(126, 32)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "安排茶楼歇息"
+
+[node name="TabSocial" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FamilyCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial"]
+layout_mode = 2
+
+[node name="LblLineage" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/FamilyCard"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "族谱信息"
+autowrap_mode = 3
+
+[node name="BondsCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial"]
+layout_mode = 2
+
+[node name="BondsVBox" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/BondsCard"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MarryCard" type="PanelContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/MarryCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MarryRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/MarryCard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LblMarry" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/MarryCard/VBox/MarryRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "手动结亲："
+
+[node name="OptSpouseCandidate" type="OptionButton" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/MarryCard/VBox/MarryRow"]
+custom_minimum_size = Vector2(300, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BtnMarry" type="Button" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/MarryCard/VBox/MarryRow"]
+custom_minimum_size = Vector2(106, 28)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "撮合结为道侣"
+
+[node name="LblMarryEval" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/MarryCard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_font_sizes/font_size = 12
+text = "请选择适龄未婚异性查看相性与魅力评价"
+autowrap_mode = 3

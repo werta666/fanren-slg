@@ -1,0 +1,110 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/panel_cards.gd" id="1_pc"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui_tab_cards.png" id="2_icon"]
+
+[node name="PanelCards" type="PanelContainer"]
+texture_filter = 1
+custom_minimum_size = Vector2(1140, 560)
+script = ExtResource("1_pc")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderIcon" type="TextureRect" parent="Margin/VBox/Header"]
+texture_filter = 1
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 18
+text = "天道卡牌与三维羁绊构筑"
+
+[node name="BtnPrayCard" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(190, 34)
+layout_mode = 2
+text = "祈天抽卡 (40灵石)"
+
+[node name="BtnCloseCards" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(72, 34)
+layout_mode = 2
+text = "关闭"
+
+[node name="FilterRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CostFilters" type="HBoxContainer" parent="Margin/VBox/FilterRow"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CampFilters" type="HBoxContainer" parent="Margin/VBox/FilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="BodySplit" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="LeftPane" type="VBoxContainer" parent="Margin/VBox/BodySplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.1
+theme_override_constants/separation = 8
+
+[node name="DeckTitleRow" type="HBoxContainer" parent="Margin/VBox/BodySplit/LeftPane"]
+layout_mode = 2
+
+[node name="LblDeckCount" type="Label" parent="Margin/VBox/BodySplit/LeftPane/DeckTitleRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+text = "已装备道统牌组 (2 / 8)"
+
+[node name="DeckSlotsGrid" type="GridContainer" parent="Margin/VBox/BodySplit/LeftPane"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 4
+
+[node name="CardsScroll" type="ScrollContainer" parent="Margin/VBox/BodySplit/LeftPane"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CardsGrid" type="GridContainer" parent="Margin/VBox/BodySplit/LeftPane/CardsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="RightPane" type="PanelContainer" parent="Margin/VBox/BodySplit"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SynergyScroll" type="ScrollContainer" parent="Margin/VBox/BodySplit/RightPane"]
+layout_mode = 2
+
+[node name="SynergyVBox" type="VBoxContainer" parent="Margin/VBox/BodySplit/RightPane/SynergyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8

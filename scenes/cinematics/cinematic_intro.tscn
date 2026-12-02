@@ -1,0 +1,185 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/cinematics/cinematic_scene_base.gd" id="1_base"]
+[ext_resource type="Texture2D" path="res://assets/cinematics/intro_mortal_scroll.png" id="2_tex"]
+[ext_resource type="Shader" path="res://assets/shaders/scroll_reveal.gdshader" id="3_scroll"]
+[ext_resource type="Shader" path="res://assets/shaders/ink_atmosphere.gdshader" id="4_atmo"]
+[ext_resource type="Shader" path="res://assets/shaders/spirit_glow.gdshader" id="5_glow"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_scroll"]
+shader = ExtResource("3_scroll")
+shader_parameter/progress = 1.0
+shader_parameter/edge_softness = 0.06
+shader_parameter/ink_bleed_amp = 0.035
+shader_parameter/gold_edge_color = Color(0.847, 0.682, 0.345, 1)
+shader_parameter/ink_edge_color = Color(0.047, 0.059, 0.078, 1)
+shader_parameter/reverse_direction = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_atmo"]
+shader = ExtResource("4_atmo")
+shader_parameter/blood_intensity = 0.0
+shader_parameter/dearth_intensity = 0.0
+shader_parameter/vignette_strength = 0.42
+shader_parameter/vignette_radius = 0.85
+shader_parameter/ink_grain_strength = 0.025
+shader_parameter/ink_tint = Color(0.047, 0.059, 0.078, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glow"]
+shader = ExtResource("5_glow")
+shader_parameter/glow_color_a = Color(0.941, 0.8, 0.478, 1)
+shader_parameter/glow_color_b = Color(0.243, 0.659, 0.557, 1)
+shader_parameter/outline_width = 1.2
+shader_parameter/flow_speed = 2.0
+shader_parameter/glow_intensity = 1.25
+shader_parameter/rim_strength = 0.3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_caption"]
+bg_color = Color(0.047, 0.059, 0.078, 0.82)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.847, 0.682, 0.345, 0.72)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 24.0
+content_margin_bottom = 12.0
+
+[sub_resource type="SystemFont" id="SystemFont_cn"]
+font_names = PackedStringArray("Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimHei")
+
+[node name="CinematicIntro" type="Control"]
+custom_minimum_size = Vector2(1280, 720)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_base")
+chapter_title = "纪元零 · 荒野微末"
+subtitle_text = "荒野孤烟起凡村，一锄一粟开仙途。"
+duration = 3.0
+zoom_from = Vector2(1, 1)
+zoom_to = Vector2(1.09, 1.09)
+pan_from = Vector2(0, 0)
+pan_to = Vector2(-36, -18)
+particle_color_start = Color(0.941, 0.8, 0.478, 0.85)
+particle_color_end = Color(0.941, 0.8, 0.478, 0)
+particle_gravity = Vector2(8, -24)
+accent_color = Color(0.941, 0.8, 0.478, 1)
+vignette_strength = 0.42
+
+[node name="InkBackdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.047, 0.059, 0.078, 1)
+
+[node name="CameraPivot" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Artwork" type="TextureRect" parent="CameraPivot"]
+texture_filter = 1
+material = SubResource("ShaderMaterial_scroll")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_tex")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="AmbientParticles" type="CPUParticles2D" parent="."]
+position = Vector2(640, 420)
+amount = 36
+lifetime = 2.6
+preprocess = 1.0
+emission_shape = 3
+emission_rect_extents = Vector2(600, 260)
+direction = Vector2(0.2, -1)
+spread = 35.0
+gravity = Vector2(8, -24)
+initial_velocity_min = 12.0
+initial_velocity_max = 32.0
+scale_amount_min = 3.0
+scale_amount_max = 5.0
+
+[node name="AtmosphereOverlay" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_atmo")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CaptionLayer" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CaptionBox" type="PanelContainer" parent="CaptionLayer"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -124.0
+offset_right = 360.0
+offset_bottom = -34.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_caption")
+
+[node name="HBox" type="HBoxContainer" parent="CaptionLayer/CaptionBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="SealIcon" type="TextureRect" parent="CaptionLayer/CaptionBox/HBox"]
+texture_filter = 1
+material = SubResource("ShaderMaterial_glow")
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+stretch_mode = 5
+
+[node name="VBox" type="VBoxContainer" parent="CaptionLayer/CaptionBox/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="LblTitle" type="Label" parent="CaptionLayer/CaptionBox/HBox/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_fonts/font = SubResource("SystemFont_cn")
+theme_override_font_sizes/font_size = 18
+text = "纪元零 · 荒野微末"
+
+[node name="LblSubtitle" type="Label" parent="CaptionLayer/CaptionBox/HBox/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.933, 0.906, 0.847, 1)
+theme_override_fonts/font = SubResource("SystemFont_cn")
+theme_override_font_sizes/font_size = 22
+text = "荒野孤烟起凡村，一锄一粟开仙途。"

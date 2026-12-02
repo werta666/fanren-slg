@@ -1,0 +1,100 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/panel_evolution.gd" id="1_pe"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui_tab_evo.png" id="2_icon"]
+
+[node name="PanelEvolution" type="PanelContainer"]
+texture_filter = 1
+custom_minimum_size = Vector2(1020, 560)
+script = ExtResource("1_pe")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderIcon" type="TextureRect" parent="Margin/VBox/Header"]
+texture_filter = 1
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("2_icon")
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 18
+text = "四族道统演化 · 纯血 T5 与双道合流 T3"
+
+[node name="BtnCloseEvo" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(72, 30)
+layout_mode = 2
+text = "关闭"
+
+[node name="TopSplit" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="RaceBarsBox" type="PanelContainer" parent="Margin/VBox/TopSplit"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Margin/VBox/TopSplit/RaceBarsBox"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="BarsVBox" type="VBoxContainer" parent="Margin/VBox/TopSplit/RaceBarsBox/Margin"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 7
+
+[node name="CurrentRouteBox" type="PanelContainer" parent="Margin/VBox/TopSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Margin" type="MarginContainer" parent="Margin/VBox/TopSplit/CurrentRouteBox"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="RouteVBox" type="VBoxContainer" parent="Margin/VBox/TopSplit/CurrentRouteBox/Margin"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
+
+[node name="CatalogLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_font_sizes/font_size = 13
+text = "十大万古道统奇观一览（4 纯血 T5 + 6 双道合流 T3）"
+
+[node name="WondersScroll" type="ScrollContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="WondersGrid" type="GridContainer" parent="Margin/VBox/WondersScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+columns = 2
