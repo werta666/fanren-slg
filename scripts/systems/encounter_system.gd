@@ -5,6 +5,8 @@ const WorldEncountersData := preload("res://scripts/data/world_encounters_data.g
 const RealmData := preload("res://scripts/data/realm_data.gd")
 const ProdigyData := preload("res://scripts/data/prodigy_data.gd")
 const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
+const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
+const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
 
 static func filter_eligible_caves(era: int, highest_realm_order: int, immortal_unlocked: bool, equipped_cards: Array) -> Array[Dictionary]:
 	var eligible: Array[Dictionary] = []
@@ -131,35 +133,81 @@ static func resolve_cave_exploration(cave: Dictionary, explorer: Dictionary, equ
 		"duplicate_notes": duplicate_notes,
 	}
 
+static func _build_rank_vault_manuals(sect: Dictionary) -> Array[Dictionary]:
+	var lib: Dictionary = sect.get("manual_library", {})
+	if lib.is_empty():
+		var sid := String(sect.get("id", ""))
+		var base_sect := SectUniverseData.get_sect_by_id(sid)
+		var merged: Dictionary = base_sect.duplicate(true) if not base_sect.is_empty() else sect.duplicate(true)
+		for k in sect:
+			merged[k] = sect[k]
+		lib = SectGenerator.build_sect_manual_library(merged, int(sect.get("world_seed", 1)))
+	var has_contrib := sect.has("contribution")
+	var contrib := int(sect.get("contribution", 0))
+	var out: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for rank in SectUniverseData.RANK_ORDER:
+		var req_contrib := int(SectUniverseData.RANK_CONTRIB_THRESHOLDS.get(rank, 0))
+		var rank_label := String(SectUniverseData.RANK_LABELS.get(rank, rank))
+		var entries: Variant = lib.get(rank, [])
+		if typeof(entries) != TYPE_ARRAY:
+			continue
+		for m in entries:
+			if typeof(m) != TYPE_DICTIONARY:
+				continue
+			var mid := String(m.get("id", ""))
+			if mid.is_empty() or seen.has(mid):
+				continue
+			seen[mid] = true
+			var gt := int(m.get("grade_tier", 0))
+			var cost_c := maxi(25, req_contrib / 2 + gt * 8)
+			var m_name := String(m.get("name", mid))
+			var m_grade := String(m.get("grade", ""))
+			out.append({
+				"id": "v_rank_%s_%s" % [rank, mid],
+				"kind": "manual",
+				"item_id": mid,
+				"name": "《%s》[%s]" % [m_name, rank_label],
+				"cost_contrib": cost_c,
+				"unlock_rank": rank,
+				"unlock_rank_label": rank_label,
+				"required_contrib": req_contrib,
+				"locked": has_contrib and contrib < req_contrib,
+				"grade_tier": gt,
+				"desc": "[%s · %s] %s" % [rank_label, m_grade, String(m.get("desc", "宗门秘传功法。"))],
+			})
+	return out
+
 static func get_sect_vault_items(sect: Dictionary) -> Array[Dictionary]:
 	var sid := String(sect.get("id", ""))
 	var grade := int(sect.get("grade", 9))
 	var items: Array[Dictionary] = []
+	var seen_manuals: Dictionary = {}
 	match sid:
 		"sect_qingshi":
 			items = [
-				{"id": "v_qingshi_qi", "kind": "manual", "item_id": "qingshi_qi", "name": "《青石炼气诀》玉简", "cost_contrib": 30, "desc": "黄阶剑气吐纳功法。"},
-				{"id": "v_bull_bone", "kind": "manual", "item_id": "bull_bone", "name": "《蛮牛锻骨功》玉简", "cost_contrib": 35, "desc": "黄阶入门炼体功法，可用于妖血淬体。"},
+				{"id": "v_qingshi_qi", "kind": "manual", "item_id": "qingshi_qi", "name": "《青石炼气诀》玉简", "cost_contrib": 30, "unlock_rank": "initiate", "required_contrib": 0, "locked": false, "desc": "黄阶剑气吐纳功法。"},
+				{"id": "v_bull_bone", "kind": "manual", "item_id": "bull_bone", "name": "《蛮牛锻骨功》玉简", "cost_contrib": 35, "unlock_rank": "initiate", "required_contrib": 0, "locked": false, "desc": "黄阶入门炼体功法，可用于妖血淬体。"},
 				{"id": "v_pill_juqi", "kind": "recipe", "item_id": "pill_juqi", "name": "《聚气丹》丹方", "cost_contrib": 35, "desc": "炼制炼气期突破丹药。"},
 				{"id": "v_iron_gear", "kind": "blueprint", "item_id": "iron_gear", "name": "玄铁制式法器图谱", "cost_contrib": 28, "desc": "外门制式法器锻造谱。"},
 			]
 		"sect_heishui":
 			items = [
-				{"id": "v_houtu_qi", "kind": "manual", "item_id": "houtu_qi", "name": "《厚土引气功》玉简", "cost_contrib": 30, "desc": "黄阶稳固引气功法。"},
-				{"id": "v_bull_bone", "kind": "manual", "item_id": "bull_bone", "name": "《蛮牛锻骨功》玉简", "cost_contrib": 35, "desc": "黄阶入门炼体功法。"},
+				{"id": "v_houtu_qi", "kind": "manual", "item_id": "houtu_qi", "name": "《厚土引气功》玉简", "cost_contrib": 30, "unlock_rank": "initiate", "required_contrib": 0, "locked": false, "desc": "黄阶稳固引气功法。"},
+				{"id": "v_bull_bone", "kind": "manual", "item_id": "bull_bone", "name": "《蛮牛锻骨功》玉简", "cost_contrib": 35, "unlock_rank": "initiate", "required_contrib": 0, "locked": false, "desc": "黄阶入门炼体功法。"},
 				{"id": "v_pill_huiyuan", "kind": "recipe", "item_id": "pill_huiyuan", "name": "《回元丹》丹方", "cost_contrib": 32, "desc": "常备疗伤与稳固道基丹方。"},
 				{"id": "v_iron_gear", "kind": "blueprint", "item_id": "iron_gear", "name": "玄铁制式法器图谱", "cost_contrib": 28, "desc": "外门制式法器锻造谱。"},
 			]
 		"sect_baicao":
 			items = [
-				{"id": "v_wood_elixir", "kind": "manual", "item_id": "wood_elixir", "name": "《青木九转长生诀》", "cost_contrib": 55, "desc": "玄阶丹道长生功法。"},
+				{"id": "v_wood_elixir", "kind": "manual", "item_id": "wood_elixir", "name": "《青木九转长生诀》", "cost_contrib": 55, "unlock_rank": "outer", "required_contrib": 100, "locked": false, "desc": "玄阶丹道长生功法。"},
 				{"id": "v_pill_xisui", "kind": "recipe", "item_id": "pill_xisui", "name": "《淬体洗髓丹》丹方", "cost_contrib": 60, "desc": "洗骨开启灵胚、破除根骨瓶颈的秘方。"},
 				{"id": "v_pill_huiyuan", "kind": "recipe", "item_id": "pill_huiyuan", "name": "《回元丹》丹方", "cost_contrib": 40, "desc": "宗门疗伤宝丹方。"},
 				{"id": "v_herb_pack", "kind": "resource", "item_id": "herb", "qty": 30, "name": "百年灵药包 ×30", "cost_contrib": 25, "desc": "上宗药园直供灵草。"},
 			]
 		"sect_feiyan":
 			items = [
-				{"id": "v_hundred_beast", "kind": "manual", "item_id": "hundred_beast_body", "name": "《百兽炼体诀》", "cost_contrib": 58, "desc": "玄阶妖血淬骨秘典。"},
+				{"id": "v_hundred_beast", "kind": "manual", "item_id": "hundred_beast_body", "name": "《百兽炼体诀》", "cost_contrib": 58, "unlock_rank": "outer", "required_contrib": 100, "locked": false, "desc": "玄阶妖血淬骨秘典。"},
 				{"id": "v_flying_sword", "kind": "blueprint", "item_id": "flying_sword", "name": "青云本命飞剑图谱", "cost_contrib": 65, "desc": "灵阶本命飞剑锻造图谱。"},
 				{"id": "v_pill_zhuji", "kind": "recipe", "item_id": "pill_zhuji", "name": "《筑基丹》丹方", "cost_contrib": 70, "desc": "筑基破境必需圣药丹方。"},
 				{"id": "v_thunder_pack", "kind": "resource", "item_id": "talisman_thunder", "qty": 3, "name": "天雷符 ×3", "cost_contrib": 30, "desc": "赤焰分舵秘制攻伐符篆。"},
@@ -167,35 +215,56 @@ static func get_sect_vault_items(sect: Dictionary) -> Array[Dictionary]:
 		_:
 			if grade >= 7:
 				items = [
-					{"id": "v_gen_qingshi", "kind": "manual", "item_id": "qingshi_qi", "name": "《青石炼气诀》", "cost_contrib": 35, "desc": "基础修真吐纳法。"},
 					{"id": "v_gen_juqi", "kind": "recipe", "item_id": "pill_juqi", "name": "《聚气丹》丹方", "cost_contrib": 40, "desc": "炼气丹方。"},
 					{"id": "v_gen_iron", "kind": "blueprint", "item_id": "iron_gear", "name": "玄铁法器图谱", "cost_contrib": 30, "desc": "基础器谱。"},
 				]
-			elif grade >= 5:
+			elif grade >= 4:
 				items = [
-					{"id": "v_m_wanshou", "kind": "manual", "item_id": "wan_shou_body", "name": "《万兽化丹淬体经》", "cost_contrib": 95, "desc": "地阶炼体大成法门。"},
-					{"id": "v_m_chaos", "kind": "manual", "item_id": "chaos_five", "name": "《玄黄混沌归元经》", "cost_contrib": 95, "desc": "地阶专化五行伪灵根神功。"},
 					{"id": "v_r_zhuji", "kind": "recipe", "item_id": "pill_zhuji", "name": "《筑基丹》丹方", "cost_contrib": 75, "desc": "筑基丹方。"},
 					{"id": "v_b_halberd", "kind": "blueprint", "item_id": "star_halberd", "name": "碎星古神戟图谱", "cost_contrib": 85, "desc": "宝阶重兵器谱。"},
 				]
-			elif grade >= 3:
+			elif grade >= 2:
 				items = [
-					{"id": "v_m_soul", "kind": "manual", "item_id": "soul_banner", "name": "《十亿尊魂真经》", "cost_contrib": 80, "desc": "玄阶神识鬼道秘典。"},
 					{"id": "v_r_jiejin", "kind": "recipe", "item_id": "pill_jiejin", "name": "《结金丹》丹方", "cost_contrib": 110, "desc": "金丹境突破圣药丹方。"},
 					{"id": "v_b_cauldron", "kind": "blueprint", "item_id": "pill_cauldron", "name": "九转紫金丹炉图谱", "cost_contrib": 120, "desc": "道阶丹炉锻造谱。"},
 					{"id": "v_jade_pack", "kind": "resource", "item_id": "spirit_jade", "qty": 8, "name": "高阶灵玉 ×8", "cost_contrib": 45, "desc": "圣地灵脉孕育灵玉。"},
 				]
 			else:
 				items = [
-					{"id": "v_m_sword", "kind": "manual", "item_id": "sword_void", "name": "《太虚斩仙剑经》", "cost_contrib": 140, "desc": "天阶至刚剑道帝经。"},
-					{"id": "v_m_god", "kind": "manual", "item_id": "god_nine", "name": "《古神九星炼体诀》", "cost_contrib": 140, "desc": "天阶帝经炼体法门。"},
-					{"id": "v_m_kunpeng", "kind": "manual", "item_id": "kunpeng", "name": "《太古鲲鹏宝术》", "cost_contrib": 140, "desc": "天阶十凶太古妖法。"},
 					{"id": "v_r_huaying", "kind": "recipe", "item_id": "pill_huaying", "name": "《化婴丹》丹方", "cost_contrib": 145, "desc": "元婴破境宝丹方。"},
 					{"id": "v_r_dujie", "kind": "recipe", "item_id": "pill_dujie", "name": "《九转渡劫丹》丹方", "cost_contrib": 180, "desc": "渡劫飞升至高丹方。"},
 				]
+
+	for it in items:
+		if String(it.get("kind", "")) == "manual":
+			seen_manuals[String(it.get("item_id", ""))] = true
+	for rm in _build_rank_vault_manuals(sect):
+		var mid := String(rm.get("item_id", ""))
+		if not seen_manuals.has(mid):
+			seen_manuals[mid] = true
+			items.append(rm)
 	return items
 
-static func build_sect_encounter(era: int, affiliated_input: Variant, equipped_cards: Array, rng: RandomNumberGenerator, empower_cooldown_months: int = 0) -> Dictionary:
+static func get_sect_rank_info(sect: Dictionary) -> Dictionary:
+	var contrib := int(sect.get("contribution", 0))
+	var rank := SectGenerator.get_rank_for_contrib(contrib)
+	var idx := SectUniverseData.RANK_ORDER.find(rank)
+	var next_rank := ""
+	var next_contrib := 0
+	if idx >= 0 and idx + 1 < SectUniverseData.RANK_ORDER.size():
+		next_rank = SectUniverseData.RANK_ORDER[idx + 1]
+		next_contrib = int(SectUniverseData.RANK_CONTRIB_THRESHOLDS.get(next_rank, 0))
+	return {
+		"rank": rank,
+		"rank_label": String(SectUniverseData.RANK_LABELS.get(rank, rank)),
+		"contrib": contrib,
+		"next_rank": next_rank,
+		"next_rank_label": String(SectUniverseData.RANK_LABELS.get(next_rank, "")) if not next_rank.is_empty() else "已达顶阶",
+		"next_contrib": next_contrib,
+		"unlocked_ranks": SectGenerator.get_unlocked_ranks(contrib),
+	}
+
+static func build_sect_encounter(era: int, affiliated_input: Variant, equipped_cards: Array, rng: RandomNumberGenerator, empower_cooldown_months: int = 0, universe_sects: Array = []) -> Dictionary:
 	var affiliated_sects: Array[Dictionary] = []
 	if typeof(affiliated_input) == TYPE_ARRAY:
 		for s in affiliated_input:
@@ -228,11 +297,16 @@ static func build_sect_encounter(era: int, affiliated_input: Variant, equipped_c
 			],
 		}
 
+	var pool_source: Array = universe_sects if not universe_sects.is_empty() else WorldEncountersData.SECT_CATALOG
 	var candidates: Array[Dictionary] = []
-	for cand in WorldEncountersData.SECT_CATALOG:
+	for cand in pool_source:
+		if typeof(cand) != TYPE_DICTIONARY:
+			continue
+		if bool(cand.get("recruitable", false)):
+			continue
 		if int(cand.get("min_era", 1)) > era:
 			continue
-		if owned_ids.has(String(cand.id)):
+		if owned_ids.has(String(cand.get("id", ""))):
 			continue
 		candidates.append(cand)
 
@@ -301,3 +375,34 @@ static func build_roaming_master_encounter(era: int, rng: RandomNumberGenerator)
 			{"id": "ask_pills", "label": "虚心求取丹药与修炼心得（得灵石与丹药）"},
 		],
 	}
+
+static func build_minor_sect_encounter(era: int, player_grade: int, subordinate_sects: Array, minor_pool: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var candidates: Array[Dictionary] = []
+	for s in minor_pool:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		if int(s.get("min_era", 1)) > era:
+			continue
+		var chk := SectGenerator.can_recruit_minor_sect(s, player_grade, subordinate_sects)
+		if bool(chk.get("ok", false)):
+			candidates.append(s)
+	if candidates.is_empty():
+		return {}
+	var chosen: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
+	return {
+		"id": "minor_sect_%d" % rng.randi_range(1000, 9999),
+		"kind": "minor_sect_envoy",
+		"title": "末流小派求附 · %s（%s）" % [String(chosen.get("name", "")), String(chosen.get("grade_label", "地方小派"))],
+		"story": "%s掌门遣使携礼来访，愿奉贵宗为主，年年纳贡并听候差遣！" % String(chosen.get("name", "")),
+		"sect_data": chosen.duplicate(true),
+		"choices": [
+			{"id": "recruit_minor", "label": "准其归附：收编【%s】为下属宗门（岁贡 · 差事）" % String(chosen.get("name", ""))},
+			{"id": "decline", "label": "暂不收编，以礼送归"},
+		],
+	}
+
+static func collect_subordinate_tribute(sub_sect: Dictionary) -> Dictionary:
+	return SectGenerator.collect_subordinate_tribute(sub_sect)
+
+static func resolve_subordinate_errand(sub_sect: Dictionary, errand_type: String = "gather", rng: RandomNumberGenerator = null) -> Dictionary:
+	return SectGenerator.dispatch_subordinate_errand(sub_sect, errand_type, rng)

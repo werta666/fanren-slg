@@ -11,6 +11,7 @@ const CinematicPlayerScript := preload("res://scripts/cinematics/cinematic_playe
 ##   - CinematicLayer (res://scenes/ui/cinematic_player.tscn)
 
 const HUD_SCENE_PATH := "res://scenes/ui/hud.tscn"
+const CAVE_WORLD_SCENE_PATH := "res://scenes/world/cave_world_scene.tscn"
 
 @onready var world_scene: WorldMapScript = $WorldScene
 @onready var atmosphere_rect: ColorRect = $AtmosphereLayer/AtmosphereRect
@@ -18,6 +19,7 @@ const HUD_SCENE_PATH := "res://scenes/ui/hud.tscn"
 @onready var cinematic_player: CinematicPlayerScript = $CinematicLayer/CinematicPlayer
 
 var hud_node: Node = null
+var _cave_world_node: Node = null
 var _saved_speed_before_cinematic: int = 1
 var _cinematic_active: bool = false
 var _atmo_tween: Tween = null
@@ -57,6 +59,8 @@ func _connect_signals() -> void:
 	GameState.atmosphere_changed.connect(_on_atmosphere_changed)
 	GameState.ascension_chosen.connect(_on_ascension_chosen)
 	GameState.cataclysm_triggered.connect(_on_cataclysm_triggered)
+	GameState.cave_world_entered.connect(_on_cave_world_entered)
+	GameState.cave_world_exited.connect(_on_cave_world_exited)
 	if cinematic_player:
 		cinematic_player.transition_finished.connect(_on_cinematic_finished)
 
@@ -119,6 +123,45 @@ func _on_wild_site_clicked(site_id: String, site_data: Dictionary) -> void:
 
 func get_world_map() -> WorldMapScript:
 	return world_scene
+
+
+func _on_cave_world_entered(world: Dictionary) -> void:
+	if world_scene:
+		world_scene.visible = false
+		world_scene.set_process(false)
+		world_scene.set_process_input(false)
+		world_scene.set_process_unhandled_input(false)
+	if hud_layer:
+		hud_layer.visible = false
+	if _cave_world_node != null:
+		remove_child(_cave_world_node)
+		_cave_world_node.queue_free()
+		_cave_world_node = null
+	if ResourceLoader.exists(CAVE_WORLD_SCENE_PATH):
+		var packed := load(CAVE_WORLD_SCENE_PATH) as PackedScene
+		if packed:
+			_cave_world_node = packed.instantiate()
+			add_child(_cave_world_node)
+			if _cave_world_node.has_signal("exit_requested"):
+				_cave_world_node.connect("exit_requested", Callable(GameState, "exit_cave_world"))
+			if _cave_world_node.has_method("load_outpost"):
+				_cave_world_node.call("load_outpost", world)
+
+
+func _on_cave_world_exited(_world_id: String) -> void:
+	if _cave_world_node != null:
+		remove_child(_cave_world_node)
+		_cave_world_node.queue_free()
+		_cave_world_node = null
+	if world_scene:
+		world_scene.visible = true
+		world_scene.set_process(true)
+		world_scene.set_process_input(true)
+		world_scene.set_process_unhandled_input(true)
+		if world_scene.camera:
+			world_scene.camera.make_current()
+	if hud_layer:
+		hud_layer.visible = true
 
 
 func get_combat_controller() -> CombatControllerScript:

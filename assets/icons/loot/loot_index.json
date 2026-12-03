@@ -1,0 +1,122 @@
+{
+  "spirit_herb": {
+    "name": "青灵草",
+    "file": "res://assets/icons/loot/spirit_herb.png"
+  },
+  "crimson_lotus": {
+    "name": "赤炎莲",
+    "file": "res://assets/icons/loot/crimson_lotus.png"
+  },
+  "ice_mushroom": {
+    "name": "寒玉芝",
+    "file": "res://assets/icons/loot/ice_mushroom.png"
+  },
+  "qi_pill": {
+    "name": "聚气丹",
+    "file": "res://assets/icons/loot/qi_pill.png"
+  },
+  "foundation_pill": {
+    "name": "筑基丹",
+    "file": "res://assets/icons/loot/foundation_pill.png"
+  },
+  "core_pill": {
+    "name": "结金丹",
+    "file": "res://assets/icons/loot/core_pill.png"
+  },
+  "spirit_stone": {
+    "name": "灵石",
+    "file": "res://assets/icons/loot/spirit_stone.png"
+  },
+  "spirit_jade": {
+    "name": "灵玉",
+    "file": "res://assets/icons/loot/spirit_jade.png"
+  },
+  "iron_ore": {
+    "name": "玄铁矿",
+    "file": "res://assets/icons/loot/iron_ore.png"
+  },
+  "crimson_copper": {
+    "name": "赤铜矿",
+    "file": "res://assets/icons/loot/crimson_copper.png"
+  },
+  "jade_ore": {
+    "name": "碧玉矿",
+    "file": "res://assets/icons/loot/jade_ore.png"
+  },
+  "spirit_crystal": {
+    "name": "灵晶",
+    "file": "res://assets/icons/loot/spirit_crystal.png"
+  },
+  "sword_manual": {
+    "name": "剑诀秘籍",
+    "file": "res://assets/icons/loot/sword_manual.png"
+  },
+  "alchemy_scroll": {
+    "name": "丹方卷轴",
+    "file": "res://assets/icons/loot/alchemy_scroll.png"
+  },
+  "array_scroll": {
+    "name": "阵图残卷",
+    "file": "res://assets/icons/loot/array_scroll.png"
+  },
+  "flying_sword": {
+    "name": "飞剑法宝",
+    "file": "res://assets/icons/loot/flying_sword.png"
+  },
+  "spirit_bell": {
+    "name": "镇魂铃",
+    "file": "res://assets/icons/loot/spirit_bell.png"
+  },
+  "jade_pendant": {
+    "name": "护身玉佩",
+    "file": "res://assets/icons/loot/jade_pendant.png"
+  },
+  "storage_ring": {
+    "name": "储物戒",
+    "file": "res://assets/icons/loot/storage_ring.png"
+  },
+  "alchemy_furnace": {
+    "name": "古铜丹炉",
+    "file": "res://assets/icons/loot/alchemy_furnace.png"
+  },
+  "treasure_chest": {
+    "name": "古修宝箱",
+    "file": "res://assets/icons/loot/treasure_chest.png"
+  },
+  "beast_bone": {
+    "name": "妖兽灵骨",
+    "file": "res://assets/icons/loot/beast_bone.png"
+  },
+  "beast_core": {
+    "name": "妖丹",
+    "file": "res://assets/icons/loot/beast_core.png"
+  },
+  "demon_blood": {
+    "name": "古魔精血",
+    "file": "res://assets/icons/loot/demon_blood.png"
+  },
+  "spirit_fruit": {
+    "name": "朱果",
+    "file": "res://assets/icons/loot/spirit_fruit.png"
+  },
+  "thunder_bead": {
+    "name": "雷珠",
+    "file": "res://assets/icons/loot/thunder_bead.png"
+  },
+  "talisman_yellow": {
+    "name": "护身符箓",
+    "file": "res://assets/icons/loot/talisman_yellow.png"
+  },
+  "talisman_red": {
+    "name": "烈火符箓",
+    "file": "res://assets/icons/loot/talisman_red.png"
+  },
+  "ancient_key": {
+    "name": "洞府古钥",
+    "file": "res://assets/icons/loot/ancient_key.png"
+  },
+  "star_fragment": {
+    "name": "星辰碎片",
+    "file": "res://assets/icons/loot/star_fragment.png"
+  }
+}

@@ -1,0 +1,71 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/panel_cave_world.gd" id="1_pcave"]
+
+[node name="PanelCaveWorld" type="PanelContainer"]
+texture_filter = 1
+custom_minimum_size = Vector2(620, 220)
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -636.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = 240.0
+grow_horizontal = 0
+script = ExtResource("1_pcave")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LblTitle" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 16
+text = "洞府秘境"
+
+[node name="LblAura" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_font_sizes/font_size = 13
+text = "灵气浓度：30"
+
+[node name="LblExplored" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_font_sizes/font_size = 13
+text = "探索度：0%"
+
+[node name="BtnExitCave" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(88, 28)
+layout_mode = 2
+text = "撤离洞府"
+
+[node name="LblBiomeInfo" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.82, 0.76, 1)
+theme_override_font_sizes/font_size = 12
+text = "地貌：青苔石窟"
+
+[node name="LblTeam" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.82, 0.74, 1)
+theme_override_font_sizes/font_size = 12
+text = "驻扎探险队：1 人"
+
+[node name="UpgradesBox" type="VBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4

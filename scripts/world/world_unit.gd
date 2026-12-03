@@ -37,6 +37,10 @@ const FX_STATUS_REST_PATH := "res://assets/props/fx_status_rest.png"
 const FX_STATUS_LOVE_PATH := "res://assets/props/fx_status_love.png"
 const FX_STATUS_BOND_PATH := "res://assets/props/fx_status_bond.png"
 const GATHER_DURATION := 2.6
+const UnitAnimator := preload("res://scripts/world/unit_animator.gd")
+const UnitAura := preload("res://scripts/world/unit_aura.gd")
+const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
+const MINE_RES := ["stone", "coal", "iron", "spirit_stone", "spirit_jade"]
 
 var uid: int = 0
 var resident_uid: int = -1
@@ -76,6 +80,16 @@ var away_sect_id: String = ""
 var _was_away: bool = false
 var sect_id: String = ""
 var attack_power: float = 40.0
+var hp: float = -1.0
+var max_hp: float = 100.0
+var mp: float = -1.0
+var max_mp: float = 0.0
+var mp_regen: float = 0.0
+var form_id: String = ""
+var form_aura_vfx: String = ""
+var form_scale: float = 1.0
+var _school: String = ""
+var _school_tint: String = ""
 var is_prodigy: bool = false
 var _is_cultivator: bool = false
 var auto_assist_build: bool = false
@@ -134,6 +148,15 @@ var _fx_seal: Sprite2D
 var _fx_sword: Sprite2D
 var _bubble_sprite: Sprite2D
 var _ephemeral_bubble_timer: float = 0.0
+var _animator: UnitAnimator
+var _aura: UnitAura
+var _gender: String = "男"
+var _dao: String = ""
+var _flame_id: String = ""
+var _head_y: float = -40.0
+var _last_pos: Vector2 = Vector2.ZERO
+var _moving_hold: float = 0.0
+var _prev_realm_order: int = -1
 
 
 func setup(
@@ -165,6 +188,7 @@ func setup(
 	_build_visuals()
 	if _world_map and _world_map.has_method("grid_to_world_elevated"):
 		position = _world_map.call("grid_to_world_elevated", start_grid)
+	_last_pos = position
 
 	# Non-mortal cultivators/prodigies patrol mountain peaks when idle; mortals start purely IDLE!
 	if role != "mortal":
@@ -186,8 +210,12 @@ func _apply_sprite_material() -> void:
 			mat.set_shader_parameter("outline_width", 1.5)
 			mat.set_shader_parameter("glow_intensity", 1.45)
 			_sprite.material = mat
+			if _animator:
+				_animator.material = mat
 			return
 	_sprite.material = null
+	if _animator:
+		_animator.material = null
 
 
 func _load_fx_tex(path: String) -> Texture2D:
@@ -226,6 +254,11 @@ func _build_visuals() -> void:
 	_apply_sprite_material()
 	add_child(_sprite)
 
+	_animator = UnitAnimator.new()
+	add_child(_animator)
+	_aura = UnitAura.new()
+	add_child(_aura)
+
 	_fx_seal = Sprite2D.new()
 	_fx_seal.texture = _load_fx_tex(FX_SEAL_PATH)
 	_fx_seal.centered = true
@@ -256,11 +289,144 @@ func _build_visuals() -> void:
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_label)
 	_update_label()
+	_refresh_anim_sheet()
 
 
 func _sprite_base_offset(tex: Texture2D, dy_adjust: float = 0.0) -> Vector2:
 	var h := float(tex.get_height()) if tex != null else 48.0
 	return Vector2(0.0, -(h * 0.5) + 6.0 + dy_adjust)
+
+
+## Contract A sheet ids for this unit, most specific first.
+func _anim_sheet_candidates() -> Array[String]:
+	match unit_role:
+		"visitor":
+			return ["wandering_cultivator", "cult_qi"]
+		"suzerain_guard":
+			return ["suzerain_guard", "cult_foundation", "cult_qi"]
+		"demon_guard":
+			return ["demon_guard", "cult_qi"]
+		"merchant", "caravan", "ai_trader":
+			return ["merchant", "mortal_m"]
+		"gentry":
+			return ["gentry", "mortal_m"]
+		"militia", "ai_guard":
+			return ["militia", "mortal_m"]
+		"elder":
+			return ["elder_mortal", "mortal_m"]
+	if _is_cultivator:
+		var rid := "cult_nascent" if realm_order >= 5 else ("cult_core" if realm_order == 4 else ("cult_foundation" if realm_order == 3 else "cult_qi"))
+		return [rid, "cult_foundation", "cult_qi"]
+	return ["mortal_f" if _gender == "女" else "mortal_m", "mortal_m"]
+
+
+## Swaps between the animated sheet and the legacy static Sprite2D fallback.
+func _refresh_anim_sheet() -> void:
+	if _animator == null or _sprite == null:
+		return
+	var has_sheet := false
+	for id in _anim_sheet_candidates():
+		if _animator.load_sheet(id):
+			has_sheet = true
+			break
+	_sprite.visible = not has_sheet
+	_animator.material = _sprite.material
+	_head_y = -_animator.head_height() if has_sheet else -40.0
+	if _label:
+		_label.position.y = _head_y - 8.0
+	if _fx_seal:
+		_fx_seal.position.y = _head_y - 4.0
+	if _bubble_sprite:
+		_bubble_sprite.position.y = _head_y - 18.0
+	if _aura:
+		_aura.body_height = -_head_y
+
+
+func _gather_anim() -> String:
+	if target_res_type == "wood":
+		return "work_chop"
+	if target_res_type in MINE_RES:
+		return "work_mine"
+	return "work_farm"
+
+
+func _state_anim(moving: bool) -> String:
+	if _is_cultivator and (state == State.SWORD_PATROL or state == State.EXPLORING_CAVE):
+		return "fly"
+	if moving:
+		return "carry_walk" if state == State.CARRYING_TO_DEPOT else "walk"
+	if _is_cultivator:
+		match state:
+			State.MEDITATING, State.RESTING:
+				return "meditate"
+			State.SECLUDED:
+				return "seclude"
+			State.STUDYING_MANUAL:
+				return "study"
+			State.BREWING_ALCHEMY, State.CRAFTING:
+				return "craft"
+			State.GATHERING, State.BUILDING, State.ROAD_BUILDING, State.WORKING_BUILDING:
+				return "cast"
+			State.SICK_REST:
+				return "sleep"
+		return "idle"
+	match state:
+		State.GATHERING:
+			return _gather_anim()
+		State.BUILDING, State.ROAD_BUILDING:
+			return "work_mine"
+		State.WORKING_BUILDING:
+			return "work_farm"
+		State.RESTING:
+			return "rest"
+		State.SICK_REST:
+			return "sleep"
+	return "idle"
+
+
+## Drives the sheet from state + per-frame displacement (facing and walk detection).
+func _update_anim(dt: float) -> void:
+	var step := position - _last_pos
+	_last_pos = position
+	if _animator == null or not _animator.has_sheet():
+		return
+	_animator.tick(dt)
+	if step.length_squared() > 0.01:
+		_moving_hold = 0.18
+	else:
+		_moving_hold = maxf(0.0, _moving_hold - dt)
+		step = Vector2.ZERO
+	var anim := _state_anim(_moving_hold > 0.0)
+	_animator.set_base(anim, step)
+	if _aura:
+		_aura.step(dt, anim == "walk" or anim == "carry_walk")
+
+
+func play_attack() -> void:
+	if _animator:
+		_animator.play_once("attack")
+
+
+func play_cast() -> void:
+	if _animator:
+		_animator.play_once("cast")
+
+
+func play_hurt() -> void:
+	if _animator:
+		_animator.play_once("hurt")
+
+
+func play_die() -> void:
+	if _animator:
+		_animator.play_once("die", true)
+
+
+func play_breakthrough() -> void:
+	if _animator:
+		_animator.play_once("breakthrough")
+	if _aura:
+		_aura.breakthrough()
 
 
 func sync_from_resident(
@@ -290,10 +456,31 @@ func sync_from_resident(
 	away_sect_id = String(r.get("away_sect_id", ""))
 	unit_role = role_str
 	is_prodigy = prodigy_flag
+	_gender = String(r.get("gender", "男"))
+	var manual_id := String(r.get("manual", ""))
+	var manual_v: Variant = GameData.MANUALS.get(manual_id, {})
+	_dao = String(manual_v.get("dao", "")) if manual_v is Dictionary else ""
+	_school = String(manual_v.get("school", "")) if manual_v is Dictionary else ""
+	_school_tint = String(manual_v.get("vfx_tint", "")) if manual_v is Dictionary else ""
+	_flame_id = String(r.get("bound_flame_id", ""))
 
 	var rdata: Dictionary = GameData.get_realm(realm_id)
-	realm_order = int(rdata.get("order", 0))
+	var new_realm_order := int(rdata.get("order", 0))
+	var did_breakthrough := _prev_realm_order >= 0 and new_realm_order > _prev_realm_order
+	realm_order = new_realm_order
+	_prev_realm_order = new_realm_order
 	_is_cultivator = realm_order >= 1
+
+	var rstats := RealmStatsSystem.compute_unit_stats(r, GameData.MANUALS)
+	max_hp = maxf(1.0, float(rstats.get("max_hp", 100.0)))
+	hp = max_hp if hp < 0.0 else clampf(hp, 1.0, max_hp)
+	max_mp = maxf(0.0, float(rstats.get("max_mp", 0.0)))
+	mp = max_mp if mp < 0.0 else clampf(mp, 0.0, max_mp)
+	mp_regen = maxf(0.0, float(rstats.get("mp_regen", 0.0)))
+	form_id = String(rstats.get("form_id", ""))
+	form_aura_vfx = String(rstats.get("form_aura_vfx", ""))
+	form_scale = float(rstats.get("form_scale", 1.0))
+
 	if is_prodigy or bool(rdata.get("immortal", false)):
 		_aura_color = Color("#f0cc7a")
 	elif realm_order >= 3:
@@ -306,7 +493,7 @@ func sync_from_resident(
 	var eval_v: Variant = r.get("evaluation", {})
 	var eval_d: Dictionary = eval_v if eval_v is Dictionary else {}
 	var raw_pow: float = float(eval_d.get("power", float(rdata.get("power", 35.0))))
-	attack_power = clampf(maxf(25.0, raw_pow * 0.48), 25.0, 600.0)
+	attack_power = clampf(maxf(25.0, raw_pow * 0.48 + float(rstats.get("atk_bonus", 0.0))), 25.0, 900.0)
 	move_speed = 92.0 if is_prodigy else (84.0 if _is_cultivator else 78.0)
 	if health_state == "elderly_frail":
 		move_speed *= 0.5
@@ -328,6 +515,11 @@ func sync_from_resident(
 		_sprite.offset = _sprite_base_offset(_sprite.texture)
 	if _label:
 		_label.add_theme_font_size_override("font_size", 11 if is_prodigy else 10)
+	_refresh_anim_sheet()
+	if _aura:
+		_aura.refresh(_dao, realm_order, _flame_id, form_aura_vfx, form_scale, _school, _school_tint)
+	if did_breakthrough:
+		play_breakthrough()
 
 	# Handle away at suzerain sect vs return to valley
 	if away_months > 0:
@@ -1152,6 +1344,8 @@ func _change_state(next_state: int) -> void:
 				_sprite.texture = _tex_idle
 		var dy_adj := 3.0 if (state == State.MEDITATING and _arrived_at_order_spot) else (-5.0 if (state == State.SWORD_PATROL or (state == State.EXPLORING_CAVE and _is_cultivator)) else 0.0)
 		_sprite.offset = _sprite_base_offset(_sprite.texture, dy_adj)
+	if _animator and _animator.has_sheet():
+		_animator.set_base(_state_anim(false))
 	_update_fx_visibility()
 	_update_label()
 	queue_redraw()
@@ -1179,6 +1373,16 @@ func _draw() -> void:
 		var bar_pos := Vector2(-15.0, -39.0)
 		draw_rect(Rect2(bar_pos, Vector2(30.0, 4.0)), Color(0.05, 0.06, 0.08, 0.88))
 		draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2(28.0 * ratio, 2.0)), Color("#f0cc7a"))
+	if _is_cultivator and max_mp > 0.0:
+		var bw := 28.0
+		var hp_r := clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+		var mp_r := clampf(mp / maxf(1.0, max_mp), 0.0, 1.0)
+		var hp_pos := Vector2(-bw * 0.5, _head_y - 6.0)
+		draw_rect(Rect2(hp_pos, Vector2(bw, 3.5)), Color(0.05, 0.06, 0.08, 0.85))
+		draw_rect(Rect2(hp_pos + Vector2(0.5, 0.5), Vector2((bw - 1.0) * hp_r, 2.5)), Color("#4ade80"))
+		var mp_pos := hp_pos + Vector2(0.0, 4.0)
+		draw_rect(Rect2(mp_pos, Vector2(bw, 3.0)), Color(0.05, 0.06, 0.08, 0.85))
+		draw_rect(Rect2(mp_pos + Vector2(0.5, 0.5), Vector2((bw - 1.0) * mp_r, 2.0)), Color("#38bdf8"))
 
 
 func _process(delta: float) -> void:
@@ -1188,18 +1392,23 @@ func _process(delta: float) -> void:
 	_state_timer += dt
 	_walk_phase += dt * 4.5
 	_fx_tick += dt
+	if _is_cultivator and max_mp > 0.0 and mp < max_mp:
+		mp = minf(max_mp, mp + mp_regen * dt * 0.25)
 
 	if _fx_bagua and _fx_bagua.visible:
 		_fx_bagua.rotation = fmod(_state_timer * 0.9, TAU)
 		_fx_bagua.modulate.a = 0.72 + 0.24 * sin(_walk_phase * 1.4)
 	if _fx_seal and _fx_seal.visible:
-		_fx_seal.position.y = -44.0 + sin(_walk_phase * 1.2) * 3.0
+		_fx_seal.position.y = (_head_y - 4.0) + sin(_walk_phase * 1.2) * 3.0
 		_fx_seal.modulate.a = 0.78 + 0.22 * sin(_walk_phase * 1.8)
-	if _fx_sword and _fx_sword.visible and _sprite:
-		_fx_sword.flip_h = _sprite.flip_h
+	if _fx_sword and _fx_sword.visible:
+		if _animator and _animator.has_sheet():
+			_fx_sword.flip_h = _animator.flip_h
+		elif _sprite:
+			_fx_sword.flip_h = _sprite.flip_h
 		_fx_sword.position.y = 2.0 + sin(_walk_phase * 2.0) * 1.8
 	if _bubble_sprite and _bubble_sprite.visible:
-		_bubble_sprite.position.y = -58.0 + sin(_walk_phase * 1.4) * 2.5
+		_bubble_sprite.position.y = (_head_y - 18.0) + sin(_walk_phase * 1.4) * 2.5
 	if _ephemeral_bubble_timer > 0.0:
 		_ephemeral_bubble_timer -= dt
 		if _ephemeral_bubble_timer <= 0.0:
@@ -1211,7 +1420,7 @@ func _process(delta: float) -> void:
 
 	match state:
 		State.IDLE:
-			if _sprite:
+			if _sprite and _sprite.visible:
 				_sprite.position.y = sin(_walk_phase * 0.5) * 0.6
 			if resident_uid >= 0 and visitor_uid < 0 and not _is_cultivator and health_state == "healthy" and away_months <= 0:
 				_auto_assign_cooldown -= dt
@@ -1254,7 +1463,7 @@ func _process(delta: float) -> void:
 					if mult > 1.0 and not _build_speed_popup_shown and _world_map and _world_map.has_method("_spawn_unit_popup"):
 						_build_speed_popup_shown = true
 						_world_map.call("_spawn_unit_popup", position + Vector2(0.0, -46.0), "仙法营建 %.1fx" % mult, Color("#f0cc7a"))
-					if _sprite:
+					if _sprite and _sprite.visible:
 						_sprite.rotation = sin(_walk_phase * 3.2) * 0.16
 						_sprite.position.y = absf(sin(_walk_phase * 3.2)) * -2.2
 					_build_tick += dt
@@ -1299,7 +1508,7 @@ func _process(delta: float) -> void:
 					if mult2 > 1.0 and not _build_speed_popup_shown and _world_map and _world_map.has_method("_spawn_unit_popup"):
 						_build_speed_popup_shown = true
 						_world_map.call("_spawn_unit_popup", position + Vector2(0.0, -46.0), "仙法筑路 %.1fx" % mult2, Color("#f0cc7a"))
-					if _sprite:
+					if _sprite and _sprite.visible:
 						_sprite.rotation = sin(_walk_phase * 2.8) * 0.14
 						_sprite.position.y = absf(sin(_walk_phase * 2.8)) * -1.8
 					_build_tick += dt
@@ -1328,7 +1537,7 @@ func _process(delta: float) -> void:
 					if not try_auto_assign():
 						_change_state(State.PATROL if _is_cultivator else State.IDLE)
 				else:
-					if _sprite:
+					if _sprite and _sprite.visible:
 						_sprite.position.y = sin(_walk_phase * 1.4) * 1.1
 					if _fx_tick >= 2.6:
 						_fx_tick = 0.0
@@ -1376,7 +1585,7 @@ func _process(delta: float) -> void:
 						_update_fx_visibility()
 						_update_label()
 			else:
-				if _sprite:
+				if _sprite and _sprite.visible:
 					_sprite.position.y = sin(_walk_phase * 0.7) * (1.5 if state == State.MEDITATING else 1.0)
 				if _fx_tick >= 1.4:
 					_fx_tick = 0.0
@@ -1395,7 +1604,7 @@ func _process(delta: float) -> void:
 						_update_fx_visibility()
 						_update_label()
 			else:
-				if _sprite:
+				if _sprite and _sprite.visible:
 					_sprite.position.y = sin(_walk_phase * 0.45) * 0.8
 				if state == State.RESTING and _state_timer >= 8.0:
 					if resident_uid >= 0 and GameState.has_method("finish_resident_rest"):
@@ -1421,6 +1630,7 @@ func _process(delta: float) -> void:
 					command_hunt_beast(int(near_b.uid))
 		State.EXPLORING_CAVE:
 			if _waiting_cave_settle:
+				_update_anim(dt)
 				return
 			var cave_spd := (2.6 if _returning_to_sect else 1.85) if _is_cultivator else (1.35 if _returning_to_sect else 1.2)
 			if _fx_tick >= 0.5:
@@ -1552,6 +1762,7 @@ func _process(delta: float) -> void:
 						threat = _world_map.call("find_nearest_beast_in_range", current_grid, 12.0)
 					if not threat.is_empty():
 						command_hunt_beast(int(threat.uid))
+	_update_anim(dt)
 
 
 func _step_hunting_beast(dt: float) -> void:
@@ -1578,7 +1789,9 @@ func _step_hunting_beast(dt: float) -> void:
 			_change_state(State.MOVING_TO_BEAST)
 			return
 
-	if _sprite:
+	if _animator and _animator.has_sheet():
+		_animator.face(to_beast)
+	if _sprite and _sprite.visible:
 		_sprite.flip_h = to_beast.x < -2.0
 		_sprite.rotation = sin(_walk_phase * 3.6) * 0.16
 		_sprite.position.y = absf(sin(_walk_phase * 3.6)) * -3.0
@@ -1587,6 +1800,10 @@ func _step_hunting_beast(dt: float) -> void:
 	if _hunt_cooldown > 0.0:
 		return
 	_hunt_cooldown = 0.72
+	if _is_cultivator:
+		play_cast()
+	else:
+		play_attack()
 	AudioManager.play_attack_sfx(-11.0, false)
 	var dmg: float = maxf(14.0, attack_power * (1.25 if _is_cultivator or unit_role == "suzerain_guard" else 0.65))
 	var killed: bool = bool(_world_map.call("damage_wild_beast", target_beast_uid, dmg, position, resident_uid, unit_name))
@@ -1603,7 +1820,7 @@ func _step_hunting_beast(dt: float) -> void:
 func _step_gathering(dt: float) -> void:
 	_gather_progress += dt
 	_gather_sfx_tick += dt
-	if _sprite:
+	if _sprite and _sprite.visible:
 		_sprite.rotation = sin(_walk_phase * 2.8) * 0.14
 		_sprite.position.y = absf(sin(_walk_phase * 2.8)) * -2.0
 	if _gather_sfx_tick >= 0.85:
@@ -1721,7 +1938,7 @@ func _step_move(dt: float, speed_scale: float = 1.0) -> bool:
 			current_grid = next_g
 	else:
 		position = next_pos
-	if _sprite:
+	if _sprite and _sprite.visible:
 		_sprite.flip_h = dir.x < -0.05
 		_sprite.position.y = absf(sin(_walk_phase * 2.5)) * -2.2
 

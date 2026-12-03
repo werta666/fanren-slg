@@ -21,6 +21,12 @@ const DaoEvolutionSystem := preload("res://scripts/systems/dao_evolution_system.
 const FengshuiSystem := preload("res://scripts/systems/fengshui_system.gd")
 const CultivationSystem := preload("res://scripts/systems/cultivation_system.gd")
 const EncounterSystem := preload("res://scripts/systems/encounter_system.gd")
+const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
+const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
+const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
+const ManualVfxData := preload("res://scripts/data/manual_vfx_data.gd")
+const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
+const CaveWorldsData := preload("res://scripts/data/cave_worlds_data.gd")
 
 const ERAS := EraData.ERAS
 const ASCENSION_PATHS := EraData.ASCENSION_PATHS
@@ -93,6 +99,7 @@ const ORDERED_FLAME_IDS := AlchemyFlameData.ORDERED_FLAME_IDS
 const CAVE_TEMPLATES := WorldEncountersData.CAVE_TEMPLATES
 const SECT_TIERS := WorldEncountersData.SECT_TIERS
 const SECT_CATALOG := WorldEncountersData.SECT_CATALOG
+var SECT_UNIVERSE: Array[Dictionary] = SectUniverseData.get_all_fixed_sects()
 
 func get_era(era_id: int) -> Dictionary:
 	var idx := clampi(era_id, 0, ERAS.size() - 1)
@@ -186,8 +193,8 @@ func evaluate_disciple(disciple: Dictionary, insight_bonus: float = 0.0) -> Dict
 func evaluate_dao_evolution(race_weights: Dictionary) -> Dictionary:
 	return DaoEvolutionSystem.evaluate(race_weights)
 
-func evaluate_fengshui(buildings: Array, radius: int = 2) -> Dictionary:
-	return FengshuiSystem.evaluate(buildings, radius)
+func evaluate_fengshui(buildings: Array, radius: int = 2, roads: Dictionary = {}) -> Dictionary:
+	return FengshuiSystem.evaluate(buildings, radius, roads)
 
 func preview_fengshui_at(building_id: String, grid_pos: Vector2i, buildings: Array, radius: int = 2) -> Array[Dictionary]:
 	return FengshuiSystem.preview_at(building_id, grid_pos, buildings, radius)
@@ -204,8 +211,38 @@ func check_body_temper_eligibility(res: Dictionary, core_tier: int, buildings: A
 func get_sect_vault_items(sect: Dictionary) -> Array[Dictionary]:
 	return EncounterSystem.get_sect_vault_items(sect)
 
-func get_manual_price(manual_id: String) -> Dictionary:
-	return ProdigyData.get_manual_price(manual_id)
+func get_manual_price(manual_id: String, seed_val: int = 0) -> Dictionary:
+	if ProdigyData.MANUALS.has(manual_id):
+		return ProdigyData.get_manual_price(manual_id)
+	return ManualRegistry.get_manual_price(manual_id, seed_val)
+
+func get_all_manuals_for_seed(seed_val: int = 0) -> Dictionary:
+	return ManualRegistry.get_all_manuals(seed_val)
+
+func get_manual_data(manual_id: String, seed_val: int = 0) -> Dictionary:
+	if manual_id.is_empty():
+		return {}
+	return ManualRegistry.get_manual(manual_id, seed_val)
+
+func generate_sect_universe(seed_val: int = 0) -> Array[Dictionary]:
+	return SectGenerator.generate_universe(seed_val, ManualRegistry.get_all_manuals(seed_val))
+
+func resolve_manual_vfx(manual_dict: Dictionary) -> Dictionary:
+	return ManualVfxData.resolve_vfx(manual_dict)
+
+func compute_unit_stats(resident: Dictionary, manuals_catalog: Dictionary = {}) -> Dictionary:
+	return RealmStatsSystem.compute_unit_stats(resident, manuals_catalog)
+
+func get_cave_biome(biome_id: String) -> Dictionary:
+	return CaveWorldsData.get_biome(biome_id)
+
+func get_ancient_cave_biomes() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for k in CaveWorldsData.CAVE_WORLDS.keys():
+		var b: Variant = CaveWorldsData.CAVE_WORLDS[k]
+		if b is Dictionary and bool((b as Dictionary).get("is_ancient_cave", false)):
+			out.append((b as Dictionary))
+	return out
 
 func get_recipe_price(recipe_id: String) -> Dictionary:
 	return ProdigyData.get_recipe_price(recipe_id)

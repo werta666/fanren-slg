@@ -7,6 +7,8 @@ class_name WorldMap
 ##   - Five-Element Fengshui overlay ([F] key or HUD toggle)
 ##   - Large-scale buildings (128x128 / 160x160) & minimap data/focus API
 
+const WorldPathfinder := preload("res://scripts/world/world_pathfinder.gd")
+
 signal building_selected(building_data: Dictionary)
 signal building_deselected()
 signal wild_site_clicked(site_id: String, site_data: Dictionary)
@@ -23,6 +25,8 @@ const WorldCameraScript := preload("res://scripts/world/world_camera.gd")
 const WorldUnitScript := preload("res://scripts/world/world_unit.gd")
 const CombatControllerScript := preload("res://scripts/world/combat_controller.gd")
 const FloatingTextScript := preload("res://scripts/world/floating_text.gd")
+const FengshuiOverlayRenderer := preload("res://scripts/world/fengshui_overlay_renderer.gd")
+const BeastActorScript := preload("res://scripts/world/beast_actor.gd")
 
 const CHUNK_SIZE := 16
 const MAX_CACHED_CHUNKS := 160
@@ -158,6 +162,8 @@ var _minimap_pending_origin: Vector2i = Vector2i.ZERO
 var _minimap_pending_span: int = 160
 
 var _textures: Dictionary = {}
+var _tex_base_offset_cache: Dictionary = {}
+var _warm_light_tex: Texture2D = null
 var _tile_variants: Dictionary = {}
 var _world_atlas_tex: ImageTexture = null
 var _atlas_tile_uvs: Dictionary = {}
@@ -230,7 +236,7 @@ func _ready() -> void:
 		road_layer.set("world_map", self)
 	if decal_layer:
 		decal_layer.visible = false
-	fengshui_layer.set_script(_create_fengshui_drawer_script())
+	fengshui_layer.set_script(FengshuiOverlayRenderer)
 	ghost_layer.set_script(_create_ghost_drawer_script())
 	effects_layer.set_script(_create_effects_drawer_script())
 	screen_overlay.set_script(_create_screen_overlay_script())
@@ -501,6 +507,62 @@ func get_elevation_at(g: Vector2i) -> int:
 	return int(_sample_cell_fast(g.x, g.y).elev)
 
 
+func _tex_base_offset(tex: Texture2D, fallback_h: float = 128.0) -> Vector2:
+	if tex == null:
+		return Vector2(0.0, -(fallback_h * 0.5) + 8.0)
+	var key: String = tex.resource_path if not tex.resource_path.is_empty() else str(tex.get_instance_id())
+	if _tex_base_offset_cache.has(key):
+		return Vector2(0.0, float(_tex_base_offset_cache[key]))
+	var h: int = tex.get_height()
+	var w: int = tex.get_width()
+	var off_y: float = -(float(h) * 0.5) + 8.0
+	var img: Image = tex.get_image()
+	if img != null and not img.is_empty() and w > 0 and h > 0:
+		var bottom_y: int = -1
+		for y in range(h - 1, -1, -1):
+			for x in range(0, w):
+				if img.get_pixel(x, y).a > 0.08:
+					bottom_y = y
+					break
+			if bottom_y >= 0:
+				break
+		if bottom_y >= 0:
+			off_y = float(h) * 0.5 - float(bottom_y + 1)
+	_tex_base_offset_cache[key] = off_y
+	return Vector2(0.0, off_y)
+
+
+func _get_warm_light_tex() -> Texture2D:
+	if _warm_light_tex != null:
+		return _warm_light_tex
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(1.0, 0.88, 0.65, 1.0), Color(1.0, 0.72, 0.42, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.width = 64
+	gt.height = 64
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	_warm_light_tex = gt
+	return _warm_light_tex
+
+
+func _is_building_large(bid: String) -> bool:
+	if bid in LARGE_BUILDINGS:
+		return true
+	var cfg: Dictionary = GameData.get_building(bid)
+	var sprite_key: String = String(cfg.get("sprite", ""))
+	return sprite_key in LARGE_SPRITES
+
+
+func get_building_footprint(bid: String, origin: Vector2i) -> Array[Vector2i]:
+	if _is_building_large(bid):
+		return [origin, origin + Vector2i(1, 0), origin + Vector2i(0, 1), origin + Vector2i(1, 1)]
+	return [origin]
+
+
 func is_tile_walkable(g: Vector2i) -> bool:
 	if not is_in_bounds(g):
 		return false
@@ -512,8 +574,11 @@ func is_point_blocked(g: Vector2i) -> bool:
 		return true
 	if not is_tile_walkable(g):
 		return true
-	if not GameState.get_building_at(g).is_empty():
-		return true
+	for b in GameState.buildings:
+		var bid: String = String(b.get("id", ""))
+		var bpos: Vector2i = b.get("grid_pos", Vector2i.ZERO)
+		if g in get_building_footprint(bid, bpos):
+			return true
 	if _res_by_grid.has(g):
 		var rn: Dictionary = _res_by_grid[g]
 		if not bool(rn.get("depleted", false)):
@@ -528,92 +593,11 @@ func get_site_grid(site_id: String) -> Vector2i:
 
 
 func find_world_path(from_g: Vector2i, to_g: Vector2i) -> Array[Vector2]:
-	var result: Array[Vector2] = []
-	if not is_in_bounds(from_g) or not is_in_bounds(to_g):
-		return result
-	if from_g == to_g:
-		result.append(grid_to_world_elevated(to_g))
-		return result
-
-	# Keep local 49x49 A* window centered on from_g so from_g is always inside region
-	var min_x := maxi(0, from_g.x - 24)
-	var max_x := mini(map_size - 1, from_g.x + 24)
-	var min_y := maxi(0, from_g.y - 24)
-	var max_y := mini(map_size - 1, from_g.y + 24)
-
-	var step_to := to_g
-	var dx := to_g.x - from_g.x
-	var dy := to_g.y - from_g.y
-	var d_cheb := maxi(absi(dx), absi(dy))
-	if d_cheb > 20:
-		var scale_f := 20.0 / float(d_cheb)
-		step_to = Vector2i(
-			clampi(from_g.x + int(round(float(dx) * scale_f)), min_x + 1, max_x - 1),
-			clampi(from_g.y + int(round(float(dy) * scale_f)), min_y + 1, max_y - 1)
-		)
-	else:
-		step_to = Vector2i(clampi(to_g.x, min_x, max_x), clampi(to_g.y, min_y, max_y))
-
-	if is_point_blocked(step_to):
-		step_to = find_adjacent_walkable(step_to, from_g)
-		step_to.x = clampi(step_to.x, min_x, max_x)
-		step_to.y = clampi(step_to.y, min_y, max_y)
-
-	# Fast-path straight-line check before allocating AStarGrid2D
-	var d_max := maxi(absi(step_to.x - from_g.x), absi(step_to.y - from_g.y))
-	if d_max > 0 and d_max <= 20:
-		var clear_line := true
-		for s in range(1, d_max + 1):
-			var t := float(s) / float(d_max)
-			var gp := Vector2i(int(round(lerpf(float(from_g.x), float(step_to.x), t))), int(round(lerpf(float(from_g.y), float(step_to.y), t))))
-			if gp != step_to and is_point_blocked(gp):
-				clear_line = false
-				break
-		if clear_line:
-			result.append(grid_to_world_elevated(step_to))
-			return result
-
-	var local_astar := AStarGrid2D.new()
-	local_astar.region = Rect2i(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1)
-	local_astar.cell_size = Vector2(1.0, 1.0)
-	local_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	local_astar.update()
-
-	for y in range(min_y, max_y + 1):
-		for x in range(min_x, max_x + 1):
-			var gp := Vector2i(x, y)
-			if gp == from_g or gp == step_to:
-				continue
-			if is_point_blocked(gp):
-				local_astar.set_point_solid(gp, true)
-			elif GameState.roads.has(gp):
-				local_astar.set_point_weight_scale(gp, 0.60)
-
-	var pts := local_astar.get_id_path(from_g, step_to)
-	for i in range(1, pts.size()):
-		result.append(grid_to_world_elevated(pts[i]))
-	return result
+	return WorldPathfinder.find_world_path(self, from_g, to_g)
 
 
 func find_adjacent_walkable(target_g: Vector2i, from_g: Vector2i) -> Vector2i:
-	if is_in_bounds(target_g) and not is_point_blocked(target_g):
-		return target_g
-	var best := target_g
-	var best_dist := 999999
-	for r in [1, 2]:
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if dx == 0 and dy == 0:
-					continue
-				var c := Vector2i(target_g.x + dx, target_g.y + dy)
-				if is_in_bounds(c) and not is_point_blocked(c):
-					var d := absi(c.x - from_g.x) + absi(c.y - from_g.y)
-					if d < best_dist:
-						best_dist = d
-						best = c
-		if best != target_g:
-			return best
-	return best
+	return WorldPathfinder.find_adjacent_walkable(self, target_g, from_g)
 
 
 func request_patrol_destination(current_g: Vector2i, rng: RandomNumberGenerator, unit_role: String = "", job_id: String = "") -> Vector2i:
@@ -1716,9 +1700,10 @@ func _emit_selection_changed() -> void:
 
 
 func _attempt_place_at(grid_pos: Vector2i) -> void:
-	if not is_in_bounds(grid_pos) or is_point_blocked(grid_pos):
-		FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(grid_pos), "此地势险峻或有林木阻挡！", Color("#d14d3a"), 13, 1.1)
-		return
+	for fp in get_building_footprint(build_mode_id, grid_pos):
+		if not is_in_bounds(fp) or is_point_blocked(fp):
+			FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(grid_pos), "此地势险峻或有林木/建筑阻挡！", Color("#d14d3a"), 13, 1.1)
+			return
 	var check := GameState.can_place_building(build_mode_id, grid_pos)
 	if not bool(check.get("ok", false)):
 		FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(grid_pos), String(check.get("reason", "无法建造")), Color("#d14d3a"), 13, 1.2)
@@ -1821,7 +1806,7 @@ func _create_landmark_node(id_key: String, gpos: Vector2i, label_text: String, s
 	var sp := Sprite2D.new()
 	sp.texture = _get_sprite_tex(sprite_key, col, Vector2i(128, 128))
 	sp.centered = true
-	sp.offset = Vector2(0.0, -44.0)
+	sp.offset = _tex_base_offset(sp.texture, 128.0)
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	root.add_child(sp)
 
@@ -2115,8 +2100,7 @@ func _update_resource_prop_visual(rn: Dictionary) -> void:
 	sp.visible = true
 	var fb_col := Color("#6ec05f") if String(rn.res_type) in ["wood", "herb"] else (Color("#48f2ba") if String(rn.res_type) == "spirit_jade" else Color("#707a8a"))
 	sp.texture = _get_prop_tex(prop_key, fb_col)
-	var h := float(sp.texture.get_height()) if sp.texture else 64.0
-	sp.offset = Vector2(0.0, -(h * 0.5) + 10.0)
+	sp.offset = _tex_base_offset(sp.texture, 64.0)
 
 
 func _sync_all_buildings() -> void:
@@ -2257,12 +2241,24 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 
 	var sprite_node: Sprite2D = root.get_node("Sprite")
 	sprite_node.texture = tex
-	var tex_h := float(tex.get_height()) if tex else float(fb_sz.y)
-	sprite_node.offset = Vector2(0.0, -(tex_h * 0.5) + 18.0)
+	sprite_node.offset = _tex_base_offset(tex, float(fb_sz.y))
 
 	var warm_glow_node: Sprite2D = root.get_node_or_null("WarmGlow")
 	if warm_glow_node != null:
 		warm_glow_node.visible = not is_under
+
+	var warm_light: PointLight2D = root.get_node_or_null("WarmLight")
+	if warm_light == null and DisplayServer.get_name() != "headless":
+		warm_light = PointLight2D.new()
+		warm_light.name = "WarmLight"
+		warm_light.texture = _get_warm_light_tex()
+		warm_light.color = Color(1.0, 0.84, 0.56, 1.0)
+		warm_light.energy = 0.52
+		warm_light.texture_scale = 2.4 if is_large else 1.8
+		warm_light.position = Vector2(0.0, -14.0)
+		root.add_child(warm_light)
+	if warm_light != null:
+		warm_light.enabled = not is_under
 
 	var build_bar_node: Node2D = root.get_node_or_null("BuildBar")
 	var is_upg := bool(b.get("upgrade_in_progress", false))
@@ -2288,7 +2284,7 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 				var t3 := load(p3)
 				if t3 is Texture2D:
 					tier_overlay.texture = t3
-					tier_overlay.offset = Vector2(0.0, -(float(t3.get_height()) * 0.5) + 18.0)
+					tier_overlay.offset = _tex_base_offset(t3 as Texture2D, 128.0)
 					tier_overlay.scale = Vector2.ONE if is_large else Vector2(0.84, 0.84)
 					tier_overlay.visible = true
 		elif not is_under and b_level == 2:
@@ -2297,7 +2293,7 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 				var t2 := load(p2)
 				if t2 is Texture2D:
 					tier_overlay.texture = t2
-					tier_overlay.offset = Vector2(0.0, -(float(t2.get_height()) * 0.5) + 18.0)
+					tier_overlay.offset = _tex_base_offset(t2 as Texture2D, 128.0)
 					tier_overlay.scale = Vector2(1.18, 1.18) if is_large else Vector2.ONE
 					tier_overlay.visible = true
 		else:
@@ -2665,63 +2661,23 @@ func _spawn_wild_beast(tier: int, grid_pos: Vector2i, buid: int, chunk_coord: Ve
 	var b_stats := GameData.BloodlineData.get_bloodline_stats({"bloodline_type": b_blood_type, "bloodline_purity": b_purity})
 	var blood_hp_mult := float(b_stats.get("def_mult", 1.0)) * 0.5 + float(b_stats.get("atk_mult", 1.0)) * 0.5
 	var max_hp := snappedf(base_hp * blood_hp_mult, 1.0)
-	var col := Color("#e06d3b") if tier == 1 else (Color("#6ec05f") if tier == 2 else Color("#f0cc7a"))
-	var fb_sz := Vector2i(48, 56) if tier == 3 else Vector2i(40, 48)
 	var wpos := grid_to_world_elevated(grid_pos)
-
-	var root := Node2D.new()
-	root.name = "Beast_%d" % buid
-	root.position = wpos
-	root.add_child(_create_drop_shadow_node(16.0 if tier == 3 else 12.0, 8.0 if tier == 3 else 6.0))
-
-	var sp := Sprite2D.new()
-	sp.name = "Sprite"
-	sp.texture = _get_sprite_tex(spr_key, col, fb_sz)
-	sp.centered = true
-	sp.offset = Vector2(0.0, -22.0 if tier == 3 else -18.0)
-	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	root.add_child(sp)
-
-	var hp_bg := ColorRect.new()
-	hp_bg.name = "HpBg"
-	hp_bg.color = Color(0.04, 0.05, 0.07, 0.88)
-	hp_bg.position = Vector2(-18.0, -46.0 if tier == 3 else -40.0)
-	hp_bg.size = Vector2(36.0, 4.0)
-	hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hp_bg)
-
-	var hp_fill := ColorRect.new()
-	hp_fill.name = "HpFill"
-	hp_fill.color = Color("#e06d3b") if tier < 3 else Color("#f0cc7a")
-	hp_fill.position = Vector2(1.0, 1.0)
-	hp_fill.size = Vector2(34.0, 2.0)
-	hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hp_bg.add_child(hp_fill)
-
-	var lbl := Label.new()
-	lbl.name = "Tag"
-	lbl.text = "%s [%s%d成·%s]" % [b_name, String(b_stats.short), int(b_stats.tenths), String(b_stats.tier_name)]
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_override("font", _cn_font)
-	lbl.add_theme_font_size_override("font_size", 10)
-	lbl.add_theme_color_override("font_color", Color(String(b_stats.get("color_hex", "#e06d3b"))))
-	lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07, 0.92))
-	lbl.add_theme_constant_override("outline_size", 2)
-	lbl.position = Vector2(-78.0, -60.0 if tier == 3 else -54.0)
-	lbl.custom_minimum_size = Vector2(156.0, 16.0)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(lbl)
-
-	ysort_root.add_child(root)
-	_pop_node(root)
+	var actor: Node2D = BeastActorScript.new()
+	actor.name = "Beast_%d" % buid
+	actor.position = wpos
+	ysort_root.add_child(actor)
 
 	var entry := {
 		"uid": buid,
 		"tier": tier,
 		"name": b_name,
+		"sprite": spr_key,
 		"bloodline_type": b_blood_type,
 		"bloodline_purity": b_purity,
 		"bloodline_tenths": int(b_stats.tenths),
+		"bloodline_short": String(b_stats.short),
+		"bloodline_tier_name": String(b_stats.tier_name),
+		"bloodline_color_hex": String(b_stats.get("color_hex", "#e06d3b")),
 		"bloodline_atk_mult": float(b_stats.atk_mult),
 		"grid_pos": grid_pos,
 		"home_grid": grid_pos,
@@ -2730,8 +2686,11 @@ func _spawn_wild_beast(tier: int, grid_pos: Vector2i, buid: int, chunk_coord: Ve
 		"hp": max_hp,
 		"max_hp": max_hp,
 		"wander_timer": _world_rng.randf_range(2.0, 5.5),
-		"node": root,
+		"node": actor,
 	}
+	actor.call("setup", self, entry)
+	actor.add_child(_create_drop_shadow_node(16.0 if tier == 3 else 12.0, 8.0 if tier == 3 else 6.0))
+	_pop_node(actor)
 	wild_beasts.append(entry)
 	_beast_by_uid[buid] = entry
 
@@ -3192,7 +3151,7 @@ func _sync_caves(caves_arr: Array) -> void:
 		var sp := Sprite2D.new()
 		sp.texture = _get_sprite_tex(spr_key, col, Vector2i(128, 128))
 		sp.centered = true
-		sp.offset = Vector2(0.0, -44.0)
+		sp.offset = _tex_base_offset(sp.texture, 128.0)
 		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		root.add_child(sp)
 
@@ -3633,7 +3592,7 @@ func _sync_affiliated_sect_camps() -> void:
 			var sp := Sprite2D.new()
 			sp.texture = _get_sprite_tex("bldg_suzerain_camp", Color("#3ea88e"), Vector2i(160, 160))
 			sp.centered = true
-			sp.offset = Vector2(0.0, -(float(sp.texture.get_height()) * 0.5) + 18.0)
+			sp.offset = _tex_base_offset(sp.texture, 160.0)
 			sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			root.add_child(sp)
 
@@ -3785,8 +3744,7 @@ func _sync_npc_settlements() -> void:
 		root.set_meta("settlement_name", s_name)
 		var sp_node: Sprite2D = root.get_node("Sprite")
 		sp_node.texture = tex
-		var th := float(tex.get_height()) if tex else 160.0
-		sp_node.offset = Vector2(0.0, -(th * 0.5) + 18.0)
+		sp_node.offset = _tex_base_offset(tex, 160.0)
 
 		var tag_node: Label = root.get_node("Tag")
 		var stance_cn := String(STANCE_NAMES.get(stance, stance))
@@ -3826,8 +3784,7 @@ func _sync_npc_settlements() -> void:
 				sat_sp.texture = btex
 				sat_sp.centered = true
 				sat_sp.scale = Vector2(0.84, 0.84)
-				var bth := float(btex.get_height()) if btex else 128.0
-				sat_sp.offset = Vector2(0.0, -(bth * 0.5) + 18.0)
+				sat_sp.offset = _tex_base_offset(btex, 128.0)
 				sat_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 				sat_root.add_child(sat_sp)
 				ysort_root.add_child(sat_root)
@@ -4046,7 +4003,7 @@ func _sync_ecology_camps() -> void:
 			var col := Color("#e06d3b") if camp.kind == "beast_den" else (Color("#d14d3a") if camp.kind == "bandit_camp" else Color("#6ec05f"))
 			sp.texture = _get_prop_tex("prop_camp_tent" if camp.kind == "bandit_camp" else "prop_cave_portal", col)
 			sp.centered = true
-			sp.offset = Vector2(0.0, -18.0)
+			sp.offset = _tex_base_offset(sp.texture, 64.0)
 			sp.scale = Vector2(0.72, 0.72)
 			sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			root.add_child(sp)
@@ -4742,14 +4699,22 @@ func _build_chunk_mesh() -> void:
 
 			var uv_list: Array = atlas_tile_uvs.get(tid, [])
 			if not uv_list.is_empty():
-				var h: int = absi((gx * 73856093) ^ (gy * 19349663) ^ seed_val)
-				var uvr: Rect2 = uv_list[h % uv_list.size()]
+				var smooth_n: float = sin(float(gx) * 0.31 + float(gy) * 0.23 + float(seed_val % 97)) * cos(float(gx) * 0.19 - float(gy) * 0.29)
+				var uvr: Rect2
+				if tid in ["grass", "fertile"] and uv_list.size() > 1:
+					var cluster_idx: int = int(floor((smooth_n + 1.0) * 0.5 * float(uv_list.size())))
+					uvr = uv_list[clampi(cluster_idx, 0, uv_list.size() - 1)]
+				else:
+					var h: int = absi((gx * 73856093) ^ (gy * 19349663) ^ seed_val)
+					uvr = uv_list[h % uv_list.size()]
+				var tone_shift: float = 1.0 + smooth_n * 0.035
+				var tile_col := Color(clampf(tone_shift, 0.94, 1.05), clampf(tone_shift + 0.005 * smooth_n, 0.94, 1.05), clampf(tone_shift - 0.01 * smooth_n, 0.94, 1.05), 1.0)
 				var tl := top_p + Vector2(-hw, -hh)
 				var br := top_p + Vector2(hw, hh)
 				_push_quad(verts, uvs, cols, indices,
 					tl, Vector2(br.x, tl.y), br, Vector2(tl.x, br.y),
 					uvr.position, Vector2(uvr.end.x, uvr.position.y), uvr.end, Vector2(uvr.position.x, uvr.end.y),
-					Color.WHITE)
+					tile_col)
 
 			if elev > 0 and tid != "water":
 				var lip_col := Color("#4e8554") if elev == 1 else Color("#62887d")
@@ -4819,77 +4784,6 @@ func _draw() -> void:
 		_build_chunk_mesh()
 	if _chunk_mesh != null and atlas_tex != null:
 		draw_mesh(_chunk_mesh, atlas_tex)
-"""
-	s.reload()
-	return s
-
-
-func _create_fengshui_drawer_script() -> GDScript:
-	var s := GDScript.new()
-	s.source_code = """extends Node2D
-var world_map: Node2D
-
-func _draw() -> void:
-	if world_map == null or not bool(world_map.get("fengshui_enabled")):
-		return
-	var n: int = int(world_map.get("map_size"))
-	var vgrid: Rect2i = world_map.get("_visible_grid_rect")
-	var gx_min := maxi(0, vgrid.position.x)
-	var gx_max := mini(n - 1, vgrid.end.x - 1)
-	var gy_min := maxi(0, vgrid.position.y)
-	var gy_max := mini(n - 1, vgrid.end.y - 1)
-	var hw: float = 48.0
-	var hh: float = 24.0
-	var elem_colors: Dictionary = world_map.get("ELEM_COLORS")
-	var cn_font: Font = world_map.get("_cn_font")
-
-	for y in range(gy_min, gy_max + 1):
-		for x in range(gx_min, gx_max + 1):
-			var tid := String(world_map.call("get_tile_at", Vector2i(x, y)))
-			var heat_col := Color(0.0, 0.0, 0.0, 0.0)
-			if tid == "vein":
-				heat_col = Color(0.243, 0.659, 0.557, 0.34)
-			elif tid == "water":
-				heat_col = Color(0.353, 0.651, 0.910, 0.22)
-			elif tid == "peak":
-				heat_col = Color(0.847, 0.682, 0.345, 0.18)
-			elif tid == "blood":
-				heat_col = Color(0.878, 0.427, 0.231, 0.24)
-			elif tid == "ghost":
-				heat_col = Color(0.588, 0.451, 0.910, 0.24)
-			elif tid == "fertile":
-				heat_col = Color(0.431, 0.753, 0.373, 0.14)
-
-			if heat_col.a > 0.01:
-				var c: Vector2 = world_map.call("grid_to_world_elevated", Vector2i(x, y))
-				var poly := PackedVector2Array([
-					c + Vector2(0.0, -hh),
-					c + Vector2(hw, 0.0),
-					c + Vector2(0.0, hh),
-					c + Vector2(-hw, 0.0),
-				])
-				draw_colored_polygon(poly, heat_col)
-
-	for b in GameState.buildings:
-		var bp: Vector2 = world_map.call("grid_to_world_elevated", b.grid_pos)
-		var ecol: Color = elem_colors.get(String(b.elem), Color("#d8ae58"))
-		draw_arc(bp, 32.0, 0.0, TAU, 28, Color(ecol.r, ecol.g, ecol.b, 0.75), 2.2)
-
-	var links: Array = GameState.fengshui_summary.get("links", [])
-	var anim_t: float = float(world_map.get("_anim_time"))
-	var phase: float = fmod(anim_t * 0.75, 1.0)
-	for l in links:
-		var p_from: Vector2 = world_map.call("grid_to_world_elevated", l.from_pos)
-		p_from += Vector2(0.0, -14.0)
-		var p_to: Vector2 = world_map.call("grid_to_world_elevated", l.to_pos)
-		p_to += Vector2(0.0, -14.0)
-		var col: Color = elem_colors.get(String(l.from_elem), Color("#3ea88e"))
-		draw_line(p_from, p_to, Color(col.r, col.g, col.b, 0.9), 3.2)
-		var orb: Vector2 = p_from.lerp(p_to, phase)
-		draw_circle(orb, 5.0, Color("#f0cc7a"))
-		var mid: Vector2 = p_from.lerp(p_to, 0.5) + Vector2(-46.0, -14.0)
-		if cn_font:
-			draw_string(cn_font, mid, "+%d%% %s" % [int(l.bonus_pct), String(l.relation)], HORIZONTAL_ALIGNMENT_CENTER, 92.0, 11, Color("#f0cc7a"))
 """
 	s.reload()
 	return s
@@ -4988,18 +4882,26 @@ func _draw() -> void:
 			draw_string(cn_font_r, center + Vector2(-140.0, -46.0), r_lbl, HORIZONTAL_ALIGNMENT_CENTER, 280.0, 11, Color("#f0cc7a") if ok_road else Color("#f17a68"))
 		return
 	var check: Dictionary = GameState.can_place_building(bmode, g)
-	var valid: bool = (not solid) and bool(check.get("ok", false))
+	var fp_list: Array = world_map.call("get_building_footprint", bmode, g)
+	var fp_blocked: bool = false
+	for fp in fp_list:
+		if bool(world_map.call("is_point_blocked", fp)):
+			fp_blocked = true
+			break
+	var valid: bool = (not solid) and (not fp_blocked) and bool(check.get("ok", false))
 	var fill_col := Color(0.243, 0.659, 0.557, 0.45) if valid else Color(0.820, 0.302, 0.227, 0.45)
 	var border_col := Color("#3ea88e") if valid else Color("#d14d3a")
 
-	var diamond := PackedVector2Array([
-		center + Vector2(0.0, -hh),
-		center + Vector2(hw, 0.0),
-		center + Vector2(0.0, hh),
-		center + Vector2(-hw, 0.0),
-	])
-	draw_colored_polygon(diamond, fill_col)
-	draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), border_col, 2.2)
+	for fp in fp_list:
+		var fc: Vector2 = world_map.call("grid_to_world_elevated", fp)
+		var diamond := PackedVector2Array([
+			fc + Vector2(0.0, -hh),
+			fc + Vector2(hw, 0.0),
+			fc + Vector2(0.0, hh),
+			fc + Vector2(-hw, 0.0),
+		])
+		draw_colored_polygon(diamond, fill_col)
+		draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), border_col, 2.2)
 
 	var cfg: Dictionary = GameData.get_building(bmode)
 	var elem := String(cfg.get("elem", "土"))
@@ -5007,7 +4909,8 @@ func _draw() -> void:
 	var tex: Texture2D = world_map.call("_get_sprite_tex", String(cfg.get("sprite", "bldg_hut")), border_col, fb_sz)
 	var th := float(tex.get_height()) if tex else 128.0
 	var tw := float(tex.get_width()) if tex else 128.0
-	draw_texture(tex, center - Vector2(tw * 0.5, th - 18.0), Color(1.0, 1.0, 1.0, 0.72))
+	var base_off: Vector2 = world_map.call("_tex_base_offset", tex, th)
+	draw_texture(tex, center + base_off - Vector2(tw * 0.5, th * 0.5), Color(1.0, 1.0, 1.0, 0.72))
 
 	var hint_lines: Array[String] = []
 	for b in GameState.buildings:

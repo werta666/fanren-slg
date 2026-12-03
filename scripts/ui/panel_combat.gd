@@ -3,6 +3,8 @@ extends PanelContainer
 ## 斗法与宗门绝学面板 (PanelCombat) - 4+1秘境出征、实时双层战况条、可释放宗门绝学
 
 const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
+const CombatTraitsDataScript := preload("res://scripts/data/combat_traits_data.gd")
+const ManualVfxData := preload("res://scripts/data/manual_vfx_data.gd")
 
 @onready var _upper_box: PanelContainer = $Margin/VBox/BodySplit/BattlePane/UpperBox
 @onready var _lower_box: PanelContainer = $Margin/VBox/BodySplit/BattlePane/LowerBox
@@ -27,6 +29,7 @@ const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 @onready var _skills_flow: HFlowContainer = $Margin/VBox/BodySplit/BattlePane/SkillsBox/SkillsVBox/SkillsFlow
 
 var _live_prodigy_hp: float = 100.0
+var _live_prodigy_mp: float = 100.0
 var _live_squad_hp: float = 100.0
 var _live_enemy_hp: float = 0.0
 var _live_site_name: String = "宗门待命"
@@ -34,6 +37,15 @@ var _live_status_text: String = "选择左侧秘境即可点将出征"
 var _supply_warning: bool = false
 var _active_exp_box: PanelContainer = null
 var _active_exp_vbox: VBoxContainer = null
+var _live_snap: Dictionary = {}
+var _lbl_trait_badge: Label = null
+var _lbl_prodigy_mp: Label = null
+var _prodigy_mp_bar: ProgressBar = null
+var _lbl_manual_vfx: Label = null
+var _charge_box: HBoxContainer = null
+var _lbl_charge_warn: Label = null
+var _charge_bar: ProgressBar = null
+var _btn_interrupt: Button = null
 
 
 func _ready() -> void:
@@ -113,6 +125,7 @@ func _ready() -> void:
 			refresh()
 	)
 	_build_active_expeditions_box()
+	_build_trait_and_charge_ui()
 	if GameState.has_signal("expeditions_changed"):
 		GameState.connect("expeditions_changed", func(_list: Array) -> void:
 			if visible:
@@ -128,11 +141,16 @@ func _process(_delta: float) -> void:
 	if ctrl and ctrl.has_method("get_combat_snapshot"):
 		var snap: Dictionary = ctrl.call("get_combat_snapshot")
 		if bool(snap.get("active", false)):
+			_live_snap = snap
 			_live_prodigy_hp = float(snap.get("prodigy_hp_pct", _live_prodigy_hp))
+			_live_prodigy_mp = float(snap.get("prodigy_mp_pct", _live_prodigy_mp))
 			_live_squad_hp = float(snap.get("squad_hp_pct", _live_squad_hp))
 			_live_enemy_hp = float(snap.get("enemy_hp_pct", _live_enemy_hp))
 			_live_site_name = String(snap.get("site_name", _live_site_name))
 			_live_status_text = String(snap.get("status_text", _live_status_text))
+			_refresh_battle_bars()
+		elif not _live_snap.is_empty():
+			_live_snap = {}
 			_refresh_battle_bars()
 
 
@@ -152,6 +170,77 @@ func refresh() -> void:
 	_refresh_active_expeditions()
 	_refresh_battle_bars()
 	_refresh_skills()
+
+
+func _build_trait_and_charge_ui() -> void:
+	var upper_vbox: VBoxContainer = _upper_box.get_node_or_null("UpperVBox") as VBoxContainer if _upper_box else null
+	if upper_vbox == null:
+		return
+	_lbl_trait_badge = Label.new()
+	_lbl_trait_badge.name = "LblProdigyTrait"
+	_lbl_trait_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_trait_badge.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+	_lbl_trait_badge.add_theme_font_size_override("font_size", 11)
+	upper_vbox.add_child(_lbl_trait_badge)
+	if _lbl_prodigy_info and _lbl_prodigy_info.get_parent() == upper_vbox:
+		upper_vbox.move_child(_lbl_trait_badge, _lbl_prodigy_info.get_index() + 1)
+
+	_lbl_manual_vfx = Label.new()
+	_lbl_manual_vfx.name = "LblManualVfxStatus"
+	_lbl_manual_vfx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_manual_vfx.add_theme_color_override("font_color", XianxiaTheme.AZURE)
+	_lbl_manual_vfx.add_theme_font_size_override("font_size", 11)
+	upper_vbox.add_child(_lbl_manual_vfx)
+	upper_vbox.move_child(_lbl_manual_vfx, _lbl_trait_badge.get_index() + 1)
+
+	_lbl_prodigy_mp = Label.new()
+	_lbl_prodigy_mp.name = "LblProdigyMp"
+	_lbl_prodigy_mp.text = "天骄灵力：100%"
+	_lbl_prodigy_mp.add_theme_color_override("font_color", XianxiaTheme.AZURE)
+	_lbl_prodigy_mp.add_theme_font_size_override("font_size", 11)
+	upper_vbox.add_child(_lbl_prodigy_mp)
+
+	_prodigy_mp_bar = ProgressBar.new()
+	_prodigy_mp_bar.name = "ProdigyMpBar"
+	_prodigy_mp_bar.custom_minimum_size = Vector2(0, 10)
+	_prodigy_mp_bar.show_percentage = false
+	_prodigy_mp_bar.value = 100.0
+	XianxiaTheme.apply_bar_variant(_prodigy_mp_bar, "jade")
+	upper_vbox.add_child(_prodigy_mp_bar)
+	if _prodigy_hp_bar and _prodigy_hp_bar.get_parent() == upper_vbox:
+		upper_vbox.move_child(_lbl_prodigy_mp, _prodigy_hp_bar.get_index() + 1)
+		upper_vbox.move_child(_prodigy_mp_bar, _lbl_prodigy_mp.get_index() + 1)
+
+	_charge_box = HBoxContainer.new()
+	_charge_box.name = "BossChargeBox"
+	_charge_box.visible = false
+	_charge_box.add_theme_constant_override("separation", 6)
+
+	_lbl_charge_warn = Label.new()
+	_lbl_charge_warn.text = "⚠ 首领蓄力中"
+	_lbl_charge_warn.add_theme_color_override("font_color", XianxiaTheme.CINNABAR)
+	_lbl_charge_warn.add_theme_font_size_override("font_size", 11)
+	_charge_box.add_child(_lbl_charge_warn)
+
+	_charge_bar = ProgressBar.new()
+	_charge_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_charge_bar.custom_minimum_size = Vector2(80, 12)
+	_charge_bar.show_percentage = false
+	XianxiaTheme.apply_bar_variant(_charge_bar, "cinnabar")
+	_charge_box.add_child(_charge_bar)
+
+	_btn_interrupt = Button.new()
+	_btn_interrupt.name = "BtnInterruptBoss"
+	_btn_interrupt.text = "破招切入"
+	_btn_interrupt.custom_minimum_size = Vector2(78, 24)
+	XianxiaTheme.apply_compact_button_variant(_btn_interrupt, "gold")
+	_btn_interrupt.pressed.connect(func() -> void:
+		var ctrl := get_tree().get_first_node_in_group("combat_controller")
+		if ctrl and ctrl.has_method("set_prodigy_snipe_boss"):
+			ctrl.call("set_prodigy_snipe_boss", true)
+	)
+	_charge_box.add_child(_btn_interrupt)
+	upper_vbox.add_child(_charge_box)
 
 
 func _build_active_expeditions_box() -> void:
@@ -322,6 +411,91 @@ func _refresh_sites() -> void:
 		card.add_child(vb)
 		_sites_vbox.add_child(card)
 
+	# Ancient Lost Sect Caves (v7)
+	var ancient_caves := GameData.get_ancient_cave_biomes()
+	if not ancient_caves.is_empty():
+		var hdr := Label.new()
+		hdr.text = "【远古失落宗门遗址】"
+		hdr.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+		hdr.add_theme_font_size_override("font_size", 13)
+		_sites_vbox.add_child(hdr)
+
+		var team_uids: Array = []
+		if GameState.active_squad_id >= 0:
+			var sq_info: Dictionary = GameState.get_squad_info(GameState.active_squad_id)
+			team_uids = sq_info.get("member_uids", []).duplicate()
+		if team_uids.is_empty():
+			var best_p := GameState.get_best_prodigy()
+			if not best_p.is_empty():
+				team_uids.append(int(best_p.get("uid", -1)))
+		var all_manuals := GameState.get_all_manuals()
+
+		for ac in ancient_caves:
+			var bid := String(ac.get("id", ""))
+			var min_order := int(ac.get("min_realm_order", 4))
+			var min_team := int(ac.get("min_team_size", 2))
+			var sect_name := String(ac.get("ancient_sect_name", ac.get("name", "远古遗址")))
+			var gate := GameState.check_ancient_cave_entry(ac, team_uids)
+			var gate_ok := bool(gate.get("ok", false))
+
+			var req_realm_name := "高阶"
+			for rid in GameData.REALM_ORDER:
+				var rcfg := GameData.get_realm(rid)
+				if int(rcfg.get("order", 0)) == min_order:
+					req_realm_name = String(rcfg.get("name", rid))
+					break
+
+			var pool_names: Array[String] = []
+			for raw_mid in ac.get("reward_manual_pool", []):
+				var mid := String(raw_mid)
+				var md: Dictionary = all_manuals.get(mid, {})
+				if not md.is_empty():
+					pool_names.append("[%s]%s" % [String(md.get("grade", "")), String(md.get("name", mid))])
+				else:
+					pool_names.append(mid)
+				if pool_names.size() >= 3:
+					break
+
+			var acard := PanelContainer.new()
+			XianxiaTheme.apply_panel_variant(acard, "card")
+			var avb := VBoxContainer.new()
+			avb.add_theme_constant_override("separation", 3)
+
+			var atop := HBoxContainer.new()
+			var albl := Label.new()
+			albl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			albl.text = "%s · %s" % [String(ac.get("name", bid)), sect_name]
+			albl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+			albl.add_theme_font_size_override("font_size", 13)
+			atop.add_child(albl)
+
+			var agl := Label.new()
+			agl.text = "准入达标" if gate_ok else "禁制未达"
+			agl.add_theme_color_override("font_color", XianxiaTheme.JADE if gate_ok else XianxiaTheme.CINNABAR)
+			agl.add_theme_font_size_override("font_size", 11)
+			atop.add_child(agl)
+			avb.add_child(atop)
+
+			var adesc := Label.new()
+			adesc.text = "门槛：%s以上 · 至少%d人结阵（当前%d人）\n秘藏功法预览：%s" % [
+				req_realm_name, min_team, team_uids.size(), "、".join(pool_names) if not pool_names.is_empty() else "失传古经"
+			]
+			adesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			adesc.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
+			adesc.add_theme_font_size_override("font_size", 11)
+			avb.add_child(adesc)
+
+			if not gate_ok:
+				var areason := Label.new()
+				areason.text = String(gate.get("reason", ""))
+				areason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				areason.add_theme_color_override("font_color", XianxiaTheme.CINNABAR)
+				areason.add_theme_font_size_override("font_size", 10)
+				avb.add_child(areason)
+
+			acard.add_child(avb)
+			_sites_vbox.add_child(acard)
+
 
 func _refresh_battle_bars() -> void:
 	var pwr := GameState.get_world_combat_power()
@@ -345,10 +519,61 @@ func _refresh_battle_bars() -> void:
 			var leap_txt := " [越阶逆伐]" if bool(eval.get("can_leap", false)) else ""
 			_lbl_prodigy_info.text = "上层天骄：%s (%s · 战力 %d%s)" % [best.get("name", ""), realm_name, int(eval.get("power", 0)), leap_txt]
 
+	if _lbl_trait_badge:
+		if bool(_live_snap.get("active", false)) and not String(_live_snap.get("trait_name", "")).is_empty():
+			var t_name: String = String(_live_snap.get("trait_name", ""))
+			var t_stacks: int = int(_live_snap.get("trait_stacks", 0))
+			var t_desc: String = String(_live_snap.get("trait_desc", ""))
+			var st_txt: String = " · %d层" % t_stacks if t_stacks > 0 else ""
+			_lbl_trait_badge.text = "流派特性：【%s%s】%s" % [t_name, st_txt, t_desc]
+			_lbl_trait_badge.add_theme_color_override("font_color", Color(String(_live_snap.get("trait_color", "#f0cc7a"))))
+		else:
+			var t_cfg: Dictionary = CombatTraitsDataScript.get_trait_for_resident(best)
+			_lbl_trait_badge.text = "流派特性：【%s】%s" % [String(t_cfg.get("name", "")), String(t_cfg.get("desc", ""))]
+			_lbl_trait_badge.add_theme_color_override("font_color", Color(String(t_cfg.get("color", "#f0cc7a"))))
+
+	if _charge_box:
+		var is_charging: bool = bool(_live_snap.get("active", false)) and bool(_live_snap.get("boss_charging", false))
+		_charge_box.visible = is_charging
+		if is_charging:
+			if _lbl_charge_warn:
+				_lbl_charge_warn.text = "⚠ 蓄力【%s】" % String(_live_snap.get("boss_charge_skill", "绝杀"))
+			if _charge_bar:
+				_charge_bar.value = float(_live_snap.get("boss_charge_pct", 0.0))
+
 	if _prodigy_hp_bar:
 		_prodigy_hp_bar.value = _live_prodigy_hp
 	if _lbl_prodigy_hp:
 		_lbl_prodigy_hp.text = "上层天骄血量：%.0f%%" % _live_prodigy_hp
+	var r_stats := GameState.get_unit_realm_stats(best) if not best.is_empty() else {}
+	var max_mp := float(r_stats.get("max_mp", 0.0))
+	var mp_regen := float(r_stats.get("mp_regen", 0.0))
+	var form_label := String(r_stats.get("form_label", ""))
+	if _prodigy_mp_bar:
+		_prodigy_mp_bar.value = _live_prodigy_mp if bool(_live_snap.get("active", false)) else (100.0 if max_mp > 0.0 else 0.0)
+	if _lbl_prodigy_mp:
+		if bool(_live_snap.get("active", false)):
+			_lbl_prodigy_mp.text = "天骄灵力：%.0f / %.0f (%.0f%% · +%.1f/s)" % [
+				float(_live_snap.get("prodigy_mp", 0.0)),
+				float(_live_snap.get("prodigy_max_mp", max_mp)),
+				_live_prodigy_mp,
+				mp_regen,
+			]
+		else:
+			_lbl_prodigy_mp.text = "天骄灵力上限：%.0f (+%.1f/s)" % [max_mp, mp_regen]
+	if _lbl_manual_vfx:
+		var m_dict: Dictionary = r_stats.get("manual_dict", {})
+		if m_dict.is_empty():
+			_lbl_manual_vfx.text = "主修功法特效：未装备功法" + ((" · 法相:%s" % form_label) if not form_label.is_empty() else "")
+		else:
+			var vfx_res := ManualVfxData.resolve_vfx(m_dict)
+			_lbl_manual_vfx.text = "功法特效：[%s]%s · %s (%s)%s" % [
+				String(m_dict.get("grade", "")),
+				String(m_dict.get("name", "")),
+				String(vfx_res.get("vfx_id", "")),
+				"定制" if bool(vfx_res.get("is_custom", false)) else "模板",
+				(" · 法相:%s" % form_label) if not form_label.is_empty() else "",
+			]
 	if _enemy_hp_bar:
 		_enemy_hp_bar.value = _live_enemy_hp
 	if _lbl_enemy_hp:

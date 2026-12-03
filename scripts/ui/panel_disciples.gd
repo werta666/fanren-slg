@@ -3,6 +3,7 @@ extends PanelContainer
 ## 生灵谱系 · 传道授法面板 (PanelDisciples) - 顶部名片卡 + 4 子页签（命格属性 / 功法破境 / 淬体疗养 / 社交族谱）
 
 const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
+const ManualVfxData := preload("res://scripts/data/manual_vfx_data.gd")
 
 const PILL_OPTIONS: Array[String] = ["", "pill_juqi", "pill_zhuji", "pill_jiejin", "pill_huaying", "pill_xisui", "pill_dujie"]
 
@@ -87,6 +88,7 @@ var _suppress_gear_signal: bool = false
 var _world_map: Node = null
 var _refresh_queued: bool = false
 var _btn_auto_assign_all: Button = null
+var _lbl_manual_vfx_tag: Label = null
 
 
 func _ready() -> void:
@@ -260,15 +262,25 @@ func _refresh_gear_dropdowns(sel: Dictionary) -> void:
 		_opt_manual.clear()
 		_manual_ids.append("")
 		_opt_manual.add_item("无功法（未修习）")
-		var candidates: Array[Dictionary] = []
+		var all_manuals: Dictionary = GameState.get_all_manuals()
+		var candidate_ids: Array[String] = []
 		for mid in GameData.ORDERED_MANUAL_IDS:
-			if mid.is_empty() or not GameData.MANUALS.has(mid):
+			if not mid.is_empty() and not candidate_ids.has(mid):
+				candidate_ids.append(mid)
+		for mid in GameState.owned_manuals:
+			if not mid.is_empty() and not candidate_ids.has(mid):
+				candidate_ids.append(mid)
+		if not cur_manual.is_empty() and not candidate_ids.has(cur_manual):
+			candidate_ids.append(cur_manual)
+		var candidates: Array[Dictionary] = []
+		for mid in candidate_ids:
+			if mid.is_empty() or not all_manuals.has(mid):
 				continue
 			var is_base := mid == "basic_breath"
 			var is_owned := GameState.owned_manuals.has(mid)
 			var is_current := mid == cur_manual
 			if is_base or is_owned or is_current:
-				var m: Dictionary = GameData.MANUALS[mid]
+				var m: Dictionary = all_manuals[mid]
 				var fit_info := GameData.preview_manual_fit(sel, mid)
 				candidates.append({
 					"id": mid,
@@ -614,13 +626,19 @@ func _refresh_selected_inspector() -> void:
 	var age := int(sel.get("age", 18))
 	var max_life := maxi(1, int(sel.get("max_lifespan", 75)))
 
+	var r_stats := GameState.get_unit_realm_stats(sel)
+	var max_hp := int(round(float(r_stats.get("max_hp", 80.0))))
+	var max_mp := int(round(float(r_stats.get("max_mp", 0.0))))
+	var form_label := String(r_stats.get("form_label", ""))
+	var form_str := (" · 法相:%s" % form_label) if not form_label.is_empty() else ""
+
 	_lbl_name_realm.text = "%s · %s" % [String(sel.name), String(sel.get("gender", "男"))]
-	_lbl_realm_badge.text = String(realm_cfg.get("name", "凡人")) + ((" · " + sub_name) if realm_id != "mortal" else "")
+	_lbl_realm_badge.text = String(realm_cfg.get("name", "凡人")) + ((" · " + sub_name) if realm_id != "mortal" else "") + form_str
 	_lbl_realm_badge.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if realm_id != "mortal" else XianxiaTheme.TEXT_SECONDARY)
 
 	var origin := String(sel.get("origin", "初代先民"))
-	_lbl_origin_meta.text = "第 %d 代 · %s · 寿元 %d / %d 岁 · 战力 %d" % [
-		int(sel.get("generation", 1)), origin, age, max_life, int(eval.get("power", 25))
+	_lbl_origin_meta.text = "第 %d 代 · %s · 寿元 %d/%d岁 · HP %d / MP %d · 战力 %d" % [
+		int(sel.get("generation", 1)), origin, age, max_life, max_hp, max_mp, int(eval.get("power", 25))
 	]
 	_lifespan_bar.value = clampf(float(age) / float(max_life) * 100.0, 0.0, 100.0)
 
@@ -663,7 +681,13 @@ func _refresh_tab_stats(sel: Dictionary) -> void:
 	if _stats_bars_grid:
 		for c in _stats_bars_grid.get_children():
 			c.queue_free()
+		var r_stats := GameState.get_unit_realm_stats(sel)
+		var max_hp := float(r_stats.get("max_hp", 80.0))
+		var max_mp := float(r_stats.get("max_mp", 0.0))
+		var mp_regen := float(r_stats.get("mp_regen", 0.0))
 		var stat_items := [
+			{"label": "气血", "val": max_hp, "max": maxf(max_hp, 200.0), "col": "cinnabar", "icon": ""},
+			{"label": "灵力", "val": max_mp, "max": maxf(max_mp, 100.0), "col": "jade", "icon": "", "suffix": " (+%.1f/s)" % mp_regen if mp_regen > 0.0 else ""},
 			{"label": "悟性", "val": float(sel.get("wuxing", 50)), "max": 100.0, "col": "jade", "icon": ""},
 			{"label": "根骨", "val": float(sel.get("gengu", 50)), "max": 100.0, "col": "gold", "icon": ""},
 			{"label": "气运", "val": float(sel.get("luck", sel.get("qiyun", 50))), "max": 100.0, "col": "gold", "icon": ""},
@@ -739,6 +763,29 @@ func _refresh_tab_gear(sel: Dictionary, eval: Dictionary) -> void:
 			String(sel.get("aptitude_grade", "凡庸")), String(sel.get("rarity_label", "平庸凡胎")),
 			qi_exp, qi_req, float(sel.get("manual_mastery", 0.0)), m_cap
 		]
+	if _tab_gear and _lbl_manual_vfx_tag == null:
+		_lbl_manual_vfx_tag = Label.new()
+		_lbl_manual_vfx_tag.name = "LblManualVfxTag"
+		_lbl_manual_vfx_tag.add_theme_font_size_override("font_size", 11)
+		_tab_gear.add_child(_lbl_manual_vfx_tag)
+		if _lbl_qi_title:
+			_tab_gear.move_child(_lbl_manual_vfx_tag, _lbl_qi_title.get_index() + 1)
+	if _lbl_manual_vfx_tag:
+		var cur_mid := String(sel.get("manual", ""))
+		var m_dict: Dictionary = GameState.get_all_manuals().get(cur_mid, {})
+		if m_dict.is_empty():
+			_lbl_manual_vfx_tag.text = "主修功法：暂无（未修习）"
+			_lbl_manual_vfx_tag.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
+		else:
+			var vfx_res := ManualVfxData.resolve_vfx(m_dict)
+			var m_grade := String(m_dict.get("grade", "凡下"))
+			var m_school := String(m_dict.get("school", "arcane"))
+			var v_id := String(vfx_res.get("vfx_id", "tpl_qi_pulse"))
+			var v_tag := "定制神通" if bool(vfx_res.get("is_custom", false)) else "流派模板"
+			_lbl_manual_vfx_tag.text = "主修功法：[%s] %s · 流派:%s · 特效:%s (%s)" % [
+				m_grade, String(m_dict.get("name", cur_mid)), m_school, v_id, v_tag
+			]
+			_lbl_manual_vfx_tag.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if bool(vfx_res.get("is_custom", false)) else XianxiaTheme.AZURE)
 	if _qi_exp_bar:
 		_qi_exp_bar.value = clampf((qi_exp / qi_req) * 100.0, 0.0, 100.0) if realm_id != "mortal" else 0.0
 

@@ -819,6 +819,12 @@ func _connect_game_state() -> void:
 	GameState.combat_finished.connect(func(_sid: String, _vic: bool, _rew: Dictionary) -> void:
 		_refresh_objectives()
 	)
+	GameState.cave_world_entered.connect(func(_w: Dictionary) -> void:
+		_refresh_objectives()
+	)
+	GameState.cave_world_exited.connect(func(_wid: String) -> void:
+		_refresh_objectives()
+	)
 	if GameState.has_signal("saved_bases_changed"):
 		GameState.connect("saved_bases_changed", func(_b: Array) -> void:
 			_refresh_saved_bases_dropdown()
@@ -1296,21 +1302,41 @@ func _refresh_objectives() -> void:
 		var done := bool(item.get("done", false))
 		if done:
 			done_count += 1
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
 		var lbl := Label.new()
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.text = "%s %s" % ["[完成]" if done else "[目标]", String(item.get("text", ""))]
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_color_override("font_color", XianxiaTheme.JADE if done else XianxiaTheme.GOLD_BRIGHT)
 		lbl.add_theme_font_size_override("font_size", 11)
-		_objectives_list.add_child(lbl)
+		row.add_child(lbl)
+		var act := String(item.get("action", ""))
+		if not done and not act.is_empty():
+			var act_btn := Button.new()
+			act_btn.text = String(item.get("action_label", "前往"))
+			act_btn.custom_minimum_size = Vector2(54, 20)
+			act_btn.add_theme_font_size_override("font_size", 10)
+			XianxiaTheme.apply_compact_button_variant(act_btn, "gold")
+			var act_copy := act
+			act_btn.pressed.connect(func() -> void:
+				AudioManager.play_sfx("ui_click")
+				_on_objective_action(act_copy)
+			)
+			row.add_child(act_btn)
+		_objectives_list.add_child(row)
 	if _btn_mini_obj:
 		_btn_mini_obj.text = "目标(%d/%d)" % [done_count, objs.size()]
 	if GameState.current_era < 4 and GameState.has_method("get_era_progress_report"):
 		var rep: Dictionary = GameState.call("get_era_progress_report")
+		var ms_yrs := int(rep.get("milestone_years", 0))
+		var ms_note := ("（已破壁-%d年）" % ms_yrs) if ms_yrs > 0 else ""
 		var rep_lbl := Label.new()
 		rep_lbl.name = "LblEraProgressReport"
-		rep_lbl.text = "纪元历练：第%d/%d年 | 核心设施 %d/%d (%d%%)" % [
+		rep_lbl.text = "纪元历练：第%d/%d年%s | 核心设施 %d/%d (%d%%)" % [
 			int(rep.get("year", GameState.year)),
 			int(rep.get("eff_min_year", 0)),
+			ms_note,
 			int(rep.get("tech_done", 0)),
 			int(rep.get("tech_total", 0)),
 			int(round(float(rep.get("tech_ratio", 0.0)) * 100.0)),
@@ -1319,6 +1345,100 @@ func _refresh_objectives() -> void:
 		rep_lbl.add_theme_color_override("font_color", XianxiaTheme.AZURE)
 		rep_lbl.add_theme_font_size_override("font_size", 11)
 		_objectives_list.add_child(rep_lbl)
+
+	if not GameState.active_situations.is_empty():
+		var sit_hdr := Label.new()
+		sit_hdr.text = "「大世局势」"
+		sit_hdr.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+		sit_hdr.add_theme_font_size_override("font_size", 11)
+		_objectives_list.add_child(sit_hdr)
+		for raw_sit in GameState.active_situations:
+			var sit: Dictionary = raw_sit
+			var sid: String = String(sit.get("id", ""))
+			var stitle: String = String(sit.get("title", "未知局势"))
+			var sstage: String = String(sit.get("stage", ""))
+			var m_left: int = int(sit.get("months_left", 0))
+			var ready: bool = bool(sit.get("ready_prompt", false))
+			var srow := HBoxContainer.new()
+			srow.add_theme_constant_override("separation", 4)
+			var slbl := Label.new()
+			slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slbl.text = "%s · %s" % [stitle, sstage] if ready else "%s · %s（%d月）" % [stitle, sstage, m_left]
+			slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			slbl.add_theme_color_override("font_color", XianxiaTheme.JADE if ready else XianxiaTheme.TEXT_MUTED)
+			slbl.add_theme_font_size_override("font_size", 11)
+			srow.add_child(slbl)
+			if ready:
+				var sbtn := Button.new()
+				sbtn.text = "[待抉择]"
+				sbtn.custom_minimum_size = Vector2(58, 20)
+				sbtn.add_theme_font_size_override("font_size", 10)
+				XianxiaTheme.apply_compact_button_variant(sbtn, "gold")
+				var sid_copy: String = sid
+				sbtn.pressed.connect(func() -> void:
+					AudioManager.play_sfx("ui_click")
+					GameState.open_situation(sid_copy)
+				)
+				srow.add_child(sbtn)
+			_objectives_list.add_child(srow)
+
+	if not GameState.cave_outposts.is_empty():
+		var cave_hdr := Label.new()
+		cave_hdr.text = "「洞府世界」"
+		cave_hdr.add_theme_color_override("font_color", XianxiaTheme.JADE)
+		cave_hdr.add_theme_font_size_override("font_size", 11)
+		_objectives_list.add_child(cave_hdr)
+		for raw_cuid in GameState.cave_outposts.keys():
+			var cuid: int = int(raw_cuid)
+			var op_v: Variant = GameState.cave_outposts[raw_cuid]
+			if not (op_v is Dictionary):
+				continue
+			var op: Dictionary = op_v
+			var crow := HBoxContainer.new()
+			crow.add_theme_constant_override("separation", 4)
+			var clbl := Label.new()
+			clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			clbl.text = "%s · 灵气 %.0f" % [String(op.get("name", "洞府")), float(op.get("aura_current", op.get("aura_base", 30.0)))]
+			clbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			clbl.add_theme_color_override("font_color", XianxiaTheme.AZURE)
+			clbl.add_theme_font_size_override("font_size", 11)
+			crow.add_child(clbl)
+			var cbtn := Button.new()
+			cbtn.text = "[进入]"
+			cbtn.custom_minimum_size = Vector2(54, 20)
+			cbtn.add_theme_font_size_override("font_size", 10)
+			XianxiaTheme.apply_compact_button_variant(cbtn, "jade")
+			var cuid_copy: int = cuid
+			cbtn.pressed.connect(func() -> void:
+				AudioManager.play_sfx("ui_click")
+				GameState.enter_cave_world(cuid_copy, [])
+			)
+			crow.add_child(cbtn)
+			_objectives_list.add_child(crow)
+
+
+func _on_objective_action(action: String) -> void:
+	match action:
+		"build":
+			if not _panel_build.visible:
+				_toggle_panel(_panel_build)
+		"cards":
+			if not _panel_cards.visible:
+				_toggle_panel(_panel_cards)
+		"disciples":
+			if not _panel_disciples.visible:
+				_toggle_panel(_panel_disciples)
+		"diplomacy":
+			if not _panel_diplomacy.visible:
+				_toggle_panel(_panel_diplomacy)
+			if _panel_diplomacy.has_method("_switch_tab"):
+				_panel_diplomacy.call("_switch_tab", "visitors")
+		"combat":
+			if not _panel_combat.visible:
+				_toggle_panel(_panel_combat)
+		"evolution":
+			if not _panel_evolution.visible:
+				_toggle_panel(_panel_evolution)
 
 
 func _refresh_idle_worker_button() -> void:
@@ -1592,13 +1712,16 @@ func _show_building_detail(b: Dictionary) -> void:
 				_btn_unassign_worker.disabled = assigned.is_empty()
 
 	var links: Array = b.get("active_links", [])
-	if links.is_empty():
-		_lbl_detail_links.text = "五行相生连线：暂无（邻近相生建筑可提速）"
+	var sp_tags: Array = GameState.fengshui_summary.get("spatial_tags", {}).get(b.uid, [])
+	var link_names: Array[String] = []
+	for l in links:
+		link_names.append(String(l.get("label", "")))
+	for st in sp_tags:
+		link_names.append(String(st))
+	if link_names.is_empty():
+		_lbl_detail_links.text = "五行相生/空间联动：暂无（邻近道路或相生建筑可提速）"
 	else:
-		var link_names: Array[String] = []
-		for l in links:
-			link_names.append(String(l.get("label", "")))
-		_lbl_detail_links.text = "相生共鸣：" + "；".join(link_names)
+		_lbl_detail_links.text = "相生与空间联动：" + "；".join(link_names)
 
 	_lbl_detail_desc.text = String(cfg.get("description", ""))
 

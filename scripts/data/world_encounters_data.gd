@@ -175,52 +175,52 @@ const SECT_TIERS: Dictionary = {
 
 const SECT_CATALOG: Array[Dictionary] = [
 	{
-		"id": "sect_qingshi", "name": "青石外院", "grade": 9, "grade_label": "九品外围宗门", "min_era": 1,
+		"id": "sect_qingshi", "name": "青石外院", "grade": 9, "tier": "downstream", "school": "sword", "grade_label": "九品外围宗门", "min_era": 1,
 		"tribute_silver": 40, "tribute_spirit": 0, "yearly_gift": {"spirit_stone": 25, "pill_juqi": 1},
 		"guard_realm_order": 2, "empower_max_order": 1,
 	},
 	{
-		"id": "sect_heishui", "name": "黑水剑派", "grade": 9, "grade_label": "九品外围宗门", "min_era": 1,
+		"id": "sect_heishui", "name": "黑水剑派", "grade": 9, "tier": "downstream", "school": "sword", "grade_label": "九品外围宗门", "min_era": 1,
 		"tribute_silver": 45, "tribute_spirit": 0, "yearly_gift": {"spirit_stone": 28, "pill": 2},
 		"guard_realm_order": 2, "empower_max_order": 1,
 	},
 	{
-		"id": "sect_baicao", "name": "百草仙堂", "grade": 7, "grade_label": "七品地方仙宗", "min_era": 1,
+		"id": "sect_baicao", "name": "百草仙堂", "grade": 7, "tier": "downstream", "school": "alchemy", "grade_label": "七品地方仙宗", "min_era": 1,
 		"tribute_silver": 65, "tribute_spirit": 12, "yearly_gift": {"spirit_stone": 45, "pill_juqi": 2, "herb": 15},
 		"guard_realm_order": 3, "empower_max_order": 2,
 	},
 	{
-		"id": "sect_feiyan", "name": "赤焰分舵", "grade": 7, "grade_label": "七品地方仙宗", "min_era": 1,
+		"id": "sect_feiyan", "name": "赤焰分舵", "grade": 7, "tier": "downstream", "school": "fire", "grade_label": "七品地方仙宗", "min_era": 1,
 		"tribute_silver": 70, "tribute_spirit": 15, "yearly_gift": {"spirit_stone": 48, "talisman_thunder": 2},
 		"guard_realm_order": 3, "empower_max_order": 2,
 	},
 	{
-		"id": "sect_qingyun", "name": "青云上宗", "grade": 5, "grade_label": "五品名门大派", "min_era": 2,
+		"id": "sect_qingyun", "name": "青云上宗", "grade": 5, "tier": "supreme", "school": "sword", "grade_label": "五品名门大派", "min_era": 2,
 		"tribute_silver": 100, "tribute_spirit": 30, "yearly_gift": {"spirit_stone": 75, "pill_zhuji": 1},
 		"guard_realm_order": 4, "empower_max_order": 3,
 	},
 	{
-		"id": "sect_tianjian", "name": "天剑玄宗", "grade": 5, "grade_label": "五品名门大派", "min_era": 2,
+		"id": "sect_tianjian", "name": "天剑玄宗", "grade": 5, "tier": "supreme", "school": "sword", "grade_label": "五品名门大派", "min_era": 2,
 		"tribute_silver": 105, "tribute_spirit": 35, "yearly_gift": {"spirit_stone": 80, "talisman_guard": 3, "pill_zhuji": 1},
 		"guard_realm_order": 4, "empower_max_order": 3,
 	},
 	{
-		"id": "sect_zixiao", "name": "紫霄丹鼎阁", "grade": 3, "grade_label": "三品上古圣地", "min_era": 3,
+		"id": "sect_zixiao", "name": "紫霄丹鼎阁", "grade": 3, "tier": "supreme", "school": "alchemy", "grade_label": "三品上古圣地", "min_era": 3,
 		"tribute_silver": 160, "tribute_spirit": 70, "yearly_gift": {"spirit_stone": 130, "pill_jiejin": 1},
 		"guard_realm_order": 5, "empower_max_order": 4,
 	},
 	{
-		"id": "sect_hunyuan", "name": "混元道宫", "grade": 3, "grade_label": "三品上古圣地", "min_era": 3,
+		"id": "sect_hunyuan", "name": "混元道宫", "grade": 3, "tier": "supreme", "school": "arcane", "grade_label": "三品上古圣地", "min_era": 3,
 		"tribute_silver": 165, "tribute_spirit": 75, "yearly_gift": {"spirit_stone": 140, "pill_xisui": 1},
 		"guard_realm_order": 5, "empower_max_order": 4,
 	},
 	{
-		"id": "sect_butian", "name": "补天古教", "grade": 1, "grade_label": "一品隐世古宗", "min_era": 3,
+		"id": "sect_butian", "name": "补天古教", "grade": 1, "tier": "supreme", "school": "holy", "grade_label": "一品隐世古宗", "min_era": 3,
 		"tribute_silver": 220, "tribute_spirit": 120, "yearly_gift": {"spirit_stone": 200, "pill_huaying": 1},
 		"guard_realm_order": 6, "empower_max_order": 5,
 	},
 	{
-		"id": "sect_taixu", "name": "太虚隐剑阁", "grade": 1, "grade_label": "一品隐世古宗", "min_era": 3,
+		"id": "sect_taixu", "name": "太虚隐剑阁", "grade": 1, "tier": "supreme", "school": "sword", "grade_label": "一品隐世古宗", "min_era": 3,
 		"tribute_silver": 230, "tribute_spirit": 130, "yearly_gift": {"spirit_stone": 210, "pill_dujie": 1},
 		"guard_realm_order": 6, "empower_max_order": 5,
 	},

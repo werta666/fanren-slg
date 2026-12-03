@@ -1,0 +1,130 @@
+extends Node
+class_name HD2DPostFX
+## HD-2D atmosphere controller: 2D HDR glow, tilt-shift DoF shader, day/night CanvasModulate, and ambient particles.
+
+const DOF_SHADER_PATH: String = "res://assets/shaders/tilt_shift_dof.gdshader"
+
+var _world_env: WorldEnvironment = null
+var _canvas_mod: CanvasModulate = null
+var _dof_layer: CanvasLayer = null
+var _dof_rect: ColorRect = null
+var _fireflies: CPUParticles2D = null
+var _leaves: CPUParticles2D = null
+var _time_acc: float = 0.0
+var _is_headless: bool = false
+
+func _ready() -> void:
+	_is_headless = DisplayServer.get_name() == "headless"
+	if not _is_headless and get_viewport() != null:
+		get_viewport().use_hdr_2d = true
+
+	_setup_world_environment()
+	_setup_canvas_modulate()
+	if not _is_headless:
+		_setup_tilt_shift_dof()
+		_setup_ambient_particles()
+
+func _setup_world_environment() -> void:
+	_world_env = WorldEnvironment.new()
+	_world_env.name = "HD2DWorldEnv"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_intensity = 0.42
+	env.glow_strength = 0.82
+	env.glow_bloom = 0.16
+	env.glow_hdr_threshold = 0.96
+	_world_env.environment = env
+	add_child(_world_env)
+
+func _setup_canvas_modulate() -> void:
+	_canvas_mod = CanvasModulate.new()
+	_canvas_mod.name = "HD2DDayNightModulate"
+	_canvas_mod.color = Color(1.0, 1.0, 1.0, 1.0)
+	add_child(_canvas_mod)
+
+func _setup_tilt_shift_dof() -> void:
+	if not ResourceLoader.exists(DOF_SHADER_PATH):
+		return
+	var sh: Resource = load(DOF_SHADER_PATH)
+	if not (sh is Shader):
+		return
+	_dof_layer = CanvasLayer.new()
+	_dof_layer.name = "TiltShiftLayer"
+	_dof_layer.layer = 1
+	add_child(_dof_layer)
+
+	_dof_rect = ColorRect.new()
+	_dof_rect.name = "TiltShiftRect"
+	_dof_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dof_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = sh as Shader
+	_dof_rect.material = mat
+	_dof_layer.add_child(_dof_rect)
+
+func _setup_ambient_particles() -> void:
+	var parent_2d: Node = get_parent()
+	if parent_2d == null:
+		return
+
+	_fireflies = CPUParticles2D.new()
+	_fireflies.name = "HD2DFireflies"
+	_fireflies.z_index = 89
+	_fireflies.amount = 24
+	_fireflies.lifetime = 5.5
+	_fireflies.preprocess = 2.0
+	_fireflies.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_fireflies.emission_rect_extents = Vector2(780.0, 440.0)
+	_fireflies.direction = Vector2(0.2, -1.0)
+	_fireflies.spread = 90.0
+	_fireflies.gravity = Vector2(0.0, -4.0)
+	_fireflies.initial_velocity_min = 6.0
+	_fireflies.initial_velocity_max = 16.0
+	_fireflies.scale_amount_min = 2.0
+	_fireflies.scale_amount_max = 3.5
+	_fireflies.color = Color(0.62, 0.98, 0.72, 0.55)
+	parent_2d.add_child.call_deferred(_fireflies)
+
+	_leaves = CPUParticles2D.new()
+	_leaves.name = "HD2DFallingLeaves"
+	_leaves.z_index = 89
+	_leaves.amount = 18
+	_leaves.lifetime = 8.0
+	_leaves.preprocess = 3.0
+	_leaves.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_leaves.emission_rect_extents = Vector2(820.0, 460.0)
+	_leaves.direction = Vector2(1.0, 0.6)
+	_leaves.spread = 28.0
+	_leaves.gravity = Vector2(4.0, 12.0)
+	_leaves.initial_velocity_min = 12.0
+	_leaves.initial_velocity_max = 24.0
+	_leaves.scale_amount_min = 2.2
+	_leaves.scale_amount_max = 4.0
+	_leaves.color = Color(0.88, 0.78, 0.42, 0.48)
+	parent_2d.add_child.call_deferred(_leaves)
+
+func _process(delta: float) -> void:
+	if _is_headless:
+		return
+	_time_acc += delta
+	var cam_pos := Vector2.ZERO
+	var p: Node = get_parent()
+	if p != null and p.has_node("WorldCamera"):
+		var cam_n: Node = p.get_node("WorldCamera")
+		if cam_n is Node2D:
+			cam_pos = (cam_n as Node2D).position
+	if _fireflies != null and is_instance_valid(_fireflies):
+		_fireflies.position = cam_pos
+	if _leaves != null and is_instance_valid(_leaves):
+		_leaves.position = cam_pos
+
+	if _canvas_mod != null:
+		var day_val: float = float(GameState.get("day")) if GameState.get("day") != null else 1.0
+		var cycle: float = fmod(day_val + _time_acc * 0.04, 30.0) / 30.0
+		var phase: float = 0.5 - 0.5 * cos(cycle * TAU)
+		var noon := Color(1.0, 0.99, 0.97, 1.0)
+		var dusk := Color(0.95, 0.84, 0.76, 1.0)
+		var night := Color(0.76, 0.80, 0.92, 1.0)
+		var target_col: Color = noon.lerp(dusk, clampf(phase * 1.6, 0.0, 1.0)) if phase < 0.5 else dusk.lerp(night, clampf((phase - 0.5) * 2.0, 0.0, 1.0))
+		_canvas_mod.color = _canvas_mod.color.lerp(target_col, minf(1.0, delta * 2.0))

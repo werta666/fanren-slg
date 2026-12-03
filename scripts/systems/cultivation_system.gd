@@ -6,6 +6,8 @@ const ProdigyData := preload("res://scripts/data/prodigy_data.gd")
 const BloodlineData := preload("res://scripts/data/bloodline_data.gd")
 const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
 const ProdigySystem := preload("res://scripts/systems/prodigy_system.gd")
+const AuraFieldSystem := preload("res://scripts/systems/aura_field_system.gd")
+const CharacterDramaSystem := preload("res://scripts/systems/character_drama_system.gd")
 
 static func calculate_monthly_qi_gain(res: Dictionary, sect_aura: float, season: String, buildings: Array, equipped_cards: Array, has_sect_camp: bool = false, lecture_aura: bool = false) -> Dictionary:
 	var root_id: String = res.get("root_id", res.get("root", "mortal_none"))
@@ -267,7 +269,7 @@ static func calculate_breakthrough_breakdown(res: Dictionary, pill_id: String, s
 		"warning": warning,
 	}
 
-static func attempt_resident_breakthrough(res: Dictionary, pill_id: String, sect_aura: float, rng: RandomNumberGenerator, use_flame_pill: bool = false, extra_card_bonus: float = 0.0) -> Dictionary:
+static func attempt_resident_breakthrough(res: Dictionary, pill_id: String, sect_aura: float, rng: RandomNumberGenerator, use_flame_pill: bool = false, extra_card_bonus: float = 0.0, local_aura: float = -1.0) -> Dictionary:
 	var bd := calculate_breakthrough_breakdown(res, pill_id, sect_aura, use_flame_pill, extra_card_bonus)
 	if String(bd.next_realm_id).is_empty():
 		return {"ok": false, "outcome": "maxed", "message": bd.warning, "breakdown": bd, "ascended": false}
@@ -288,6 +290,20 @@ static func attempt_resident_breakthrough(res: Dictionary, pill_id: String, sect
 		res["max_lifespan"] = int(new_cfg.lifespan)
 		res["shouyuan"] = int(new_cfg.lifespan)
 
+		var core_note := ""
+		var next_id := String(bd.next_realm_id)
+		if next_id in ["zhuji", "jindan", "foundation", "core"]:
+			var used_aura: float = local_aura if local_aura >= 0.0 else sect_aura
+			var dao_h: float = float(res.get("dao_heart", 80.0))
+			var r_id: String = String(res.get("root_id", res.get("root", "mortal_none")))
+			var grade_info: Dictionary = AuraFieldSystem.evaluate_core_grade(used_aura, dao_h, r_id)
+			var g_label: String = String(grade_info.get("label", "九品杂丹"))
+			res["core_grade"] = int(grade_info.get("grade", 9))
+			res["core_grade_label"] = g_label
+			res["core_power_mult"] = float(grade_info.get("power_mult", 1.0))
+			CharacterDramaSystem.add_memory(res, "破入%s，凝成【%s】" % [String(bd.next_realm_name), g_label], int(GameState.year), int(GameState.month))
+			core_note = " 凝成【%s】！" % g_label
+
 		if bool(old_cfg.get("ascends", false)) and bool(new_cfg.get("immortal", false)):
 			ascended = true
 
@@ -300,12 +316,12 @@ static func attempt_resident_breakthrough(res: Dictionary, pill_id: String, sect
 				awakened = String(rec[0])
 				res["physique"] = awakened
 				res["body"] = awakened
-			var msg := "【大道顿悟·完美破境】%s 破入 %s·%s！神识与心境同步蜕变" % [res.name, bd.next_realm_name, bd.next_sub_name]
+			var msg := "【大道顿悟·完美破境】%s 破入 %s·%s！神识与心境同步蜕变%s" % [res.name, bd.next_realm_name, bd.next_sub_name, core_note]
 			if not awakened.is_empty():
 				msg += "，并觉醒隐性体质【%s】！" % ProdigyData.PHYSIQUES.get(awakened, {}).get("label", awakened)
 			return {"ok": true, "outcome": "perfect_epiphany", "message": msg, "breakdown": bd, "ascended": ascended}
 
-		var ok_msg := "【水到渠成·破境成功】%s 顺利晋升 %s·%s！" % [res.name, bd.next_realm_name, bd.next_sub_name]
+		var ok_msg := "【水到渠成·破境成功】%s 顺利晋升 %s·%s！%s" % [res.name, bd.next_realm_name, bd.next_sub_name, core_note]
 		return {"ok": true, "outcome": "success", "message": ok_msg, "breakdown": bd, "ascended": ascended}
 	else:
 		# Failure: either qi deviation (3 months injury, softened by high manual_mastery) or tribulation heavy/artifact save

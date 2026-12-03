@@ -14,6 +14,17 @@ const GeneticsSystem := preload("res://scripts/systems/genetics_system.gd")
 const EncounterSystem := preload("res://scripts/systems/encounter_system.gd")
 const ChronicleSystem := preload("res://scripts/systems/chronicle_system.gd")
 const SaveSystem := preload("res://scripts/systems/save_system.gd")
+const EconomyMarketSystem := preload("res://scripts/systems/economy_market_system.gd")
+const ThreatRaidSystem := preload("res://scripts/systems/threat_raid_system.gd")
+const AuraFieldSystem := preload("res://scripts/systems/aura_field_system.gd")
+const CharacterDramaSystem := preload("res://scripts/systems/character_drama_system.gd")
+const EventChainEngine := preload("res://scripts/systems/event_chain_engine.gd")
+const LivingWorldAI := preload("res://scripts/systems/living_world_ai.gd")
+const CaveWorldSystem := preload("res://scripts/systems/cave_world_system.gd")
+const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
+const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
+const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
+const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
 
 signal resources_changed(resources: Dictionary)
 signal calendar_changed(year: int, month: int, season: String, month_progress: float)
@@ -60,8 +71,12 @@ signal caves_changed(caves: Array[Dictionary])
 signal encounter_prompted(enc: Dictionary)
 signal cave_dispatch_requested(cave_uid: int, explorer_uid: int)
 signal cave_return_requested(explorer_uid: int)
+signal cave_world_entered(world: Dictionary)
+signal cave_world_exited(world_id: String)
 signal affiliation_changed(sect: Dictionary)
 signal affiliations_changed(sects: Array[Dictionary])
+signal subordinate_sects_changed(sub_sects: Array[Dictionary])
+signal sects_universe_changed()
 signal suzerain_punitive_raid(sect: Dictionary)
 signal beast_raid_triggered(raid_info: Dictionary)
 signal npc_settlements_changed(settlements: Array[Dictionary])
@@ -147,9 +162,19 @@ var dao_evolution: Dictionary = {}
 
 var active_caves: Array[Dictionary] = []
 var active_cave_dispatches: Dictionary = {}
+var cave_outposts: Dictionary = {}
+var active_cave_world: Dictionary = {}
 var affiliated_sects: Array[Dictionary] = []
 var affiliated_sect: Dictionary = {}
+var sects_universe: Array[Dictionary] = []
+var subordinate_sects: Array[Dictionary] = []
+var sect_ranks: Dictionary = {}
+var sect_contrib: Dictionary = {}
 var pending_encounter: Dictionary = {}
+var aura_field: Dictionary = {}
+var active_situations: Array[Dictionary] = []
+var completed_chains: Array[String] = []
+var neighbor_relations: Dictionary = {}
 var discovered_flames: Array[String] = []
 var empower_cooldown_months: int = 12
 var sect_envoy_cooldown_months: int = 18
@@ -166,6 +191,7 @@ var dearth_intensity: float = 0.0
 var cleared_sites: Array[String] = []
 var active_expeditions: Array[Dictionary] = []
 var era_pace_mult: float = 1.0
+var era_milestone_years: int = 0
 var default_manual_templates: Dictionary = {"sword": "", "body": "", "alchemy": "", "general": ""}
 var card_decree_cooldowns: Dictionary = {}
 var recent_event_ids: Array[String] = []
@@ -463,13 +489,26 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	npc_settlements = []
 	race_weights = {"human": 0.0, "yao": 0.0, "demon": 0.0, "ghost": 0.0}
 	active_caves = []
+	active_cave_dispatches = {}
+	cave_outposts = {}
+	active_cave_world = {}
 	affiliated_sects = []
 	affiliated_sect = {}
+	sects_universe = []
+	subordinate_sects = []
+	sect_ranks = {}
+	sect_contrib = {}
+	_ensure_sects_universe()
 	pending_encounter = {}
+	aura_field = {}
+	active_situations = []
+	completed_chains = []
+	neighbor_relations = {}
 	discovered_flames = []
 	empower_cooldown_months = 12
 	sect_envoy_cooldown_months = 18
-	_beast_raid_cooldown_months = 18
+	_beast_raid_cooldown_months = 10
+	era_milestone_years = 0
 	_punitive_wars = []
 	_labor_warn_months = {}
 	cataclysm_index = 0
@@ -1163,7 +1202,9 @@ func get_era_progress_report() -> Dictionary:
 	var req_tech_ratio := float(next_cfg.get("req_tech_ratio", 0.0))
 	var base_min_year := float(next_cfg.get("min_year", 0))
 	var discount := 0.7 if tech_ratio >= 1.0 else 1.0
-	var eff_min_year := int(ceil(base_min_year * era_pace_mult * discount))
+	var raw_eff_year := int(ceil(base_min_year * era_pace_mult * discount))
+	var max_red := int(floor(float(raw_eff_year) * 0.40))
+	var eff_min_year := maxi(0, raw_eff_year - mini(era_milestone_years, max_red))
 	var pop := int(resources.get("population", 0))
 	var req_pop := int(next_cfg.get("req_pop", 0))
 	var bldgs_cnt := _count_completed_buildings()
@@ -1182,6 +1223,7 @@ func get_era_progress_report() -> Dictionary:
 		"next_era": next_era,
 		"year": year,
 		"eff_min_year": eff_min_year,
+		"milestone_years": mini(era_milestone_years, max_red),
 		"era_pace_mult": era_pace_mult,
 		"tech_done": tech_done,
 		"tech_total": tech_total,
@@ -1195,6 +1237,14 @@ func get_era_progress_report() -> Dictionary:
 		"req_spirit_stones": req_ss,
 		"ready": ready,
 	}
+
+func add_era_milestone_reduction(years_delta: int, reason: String = "") -> void:
+	if current_era >= 4 or years_delta <= 0:
+		return
+	era_milestone_years += years_delta
+	if not reason.is_empty():
+		log_message.emit("【纪元破壁】%s，下一纪元演进提前 %d 年！" % [reason, years_delta], "gold")
+	advance_era_if_ready()
 
 func advance_era_if_ready() -> bool:
 	if current_era >= 4:
@@ -1211,6 +1261,7 @@ func force_advance_era() -> bool:
 
 func _set_era(new_era: int) -> bool:
 	current_era = clampi(new_era, 0, 4)
+	era_milestone_years = 0
 	var era_info := GameData.get_era(current_era)
 	AudioManager.play_sfx("era_gong")
 	era_changed.emit(current_era, era_info)
@@ -1583,19 +1634,20 @@ func assign_disciple_gear(uid: int, manual_id: String, artifact_id: String) -> D
 	var d: Dictionary = residents[idx]
 	var cur_manual := String(d.get("manual", ""))
 	if manual_id != cur_manual:
+		var mdata := GameData.get_manual_data(manual_id, world_seed)
 		if manual_id.is_empty() or manual_id == "basic_breath":
 			d["manual"] = manual_id
-		elif GameData.MANUALS.has(manual_id) and owned_manuals.has(manual_id):
-			var gate_m := BloodlineData.can_learn_manual(d, GameData.MANUALS[manual_id])
+		elif not mdata.is_empty() and owned_manuals.has(manual_id):
+			var gate_m := BloodlineData.can_learn_manual(d, mdata)
 			if not bool(gate_m.get("ok", true)):
-				log_message.emit("【功法血脉锁限】%s 无法修习【%s】：%s" % [String(d.get("name", "修士")), String(GameData.MANUALS[manual_id].get("name", manual_id)), String(gate_m.get("reason", ""))], "warn")
+				log_message.emit("【功法血脉锁限】%s 无法修习【%s】：%s" % [String(d.get("name", "修士")), String(mdata.get("name", manual_id)), String(gate_m.get("reason", ""))], "warn")
 			else:
 				d["manual"] = manual_id
 				var mcap := get_resident_mastery_cap(d)
 				if float(d.get("manual_mastery", 0.0)) > mcap:
 					d["manual_mastery"] = mcap
-		elif GameData.MANUALS.has(manual_id):
-			log_message.emit("尚未获得功法玉简【%s】，请从洞府探秘、上宗宝库或卡牌获取。" % String(GameData.MANUALS[manual_id].get("name", manual_id)), "warn")
+		elif not mdata.is_empty():
+			log_message.emit("尚未获得功法玉简【%s】，请从洞府探秘、上宗宝库或卡牌获取。" % String(mdata.get("name", manual_id)), "warn")
 
 	var cur_art := String(d.get("artifact", ""))
 	if artifact_id != cur_art:
@@ -1679,7 +1731,7 @@ func attempt_breakthrough(uid: int) -> Dictionary:
 func set_default_manual_template(role_key: String, manual_id: String) -> bool:
 	if not default_manual_templates.has(role_key):
 		return false
-	if not manual_id.is_empty() and not GameData.MANUALS.has(manual_id):
+	if not manual_id.is_empty() and GameData.get_manual_data(manual_id, world_seed).is_empty():
 		return false
 	default_manual_templates[role_key] = manual_id
 	return true
@@ -1780,13 +1832,14 @@ func get_highest_realm_order() -> int:
 # ==================== ALCHEMY, DEMON-CORE TEMPERING & FLAMES ====================
 
 func grant_manual(manual_id: String) -> bool:
-	if not GameData.MANUALS.has(manual_id):
+	var mdata := GameData.get_manual_data(manual_id, world_seed)
+	if mdata.is_empty():
 		return false
 	if owned_manuals.has(manual_id):
 		return false
 	owned_manuals.append(manual_id)
 	inventory_changed.emit()
-	log_message.emit("收录新功法玉简：【%s】！" % String(GameData.MANUALS[manual_id].get("name", manual_id)), "gold")
+	log_message.emit("收录新功法玉简：【%s】！" % String(mdata.get("name", manual_id)), "gold")
 	return true
 
 func grant_pill_recipe(recipe_id: String) -> bool:
@@ -2177,7 +2230,12 @@ func export_save_payload() -> Dictionary:
 		"race_weights": race_weights.duplicate(true),
 		"dao_evolution": dao_evolution.duplicate(true),
 		"active_caves": active_caves.duplicate(true),
+		"cave_outposts": cave_outposts.duplicate(true),
 		"affiliated_sects": affiliated_sects.duplicate(true),
+		"sects_universe": sects_universe.duplicate(true),
+		"subordinate_sects": subordinate_sects.duplicate(true),
+		"sect_ranks": sect_ranks.duplicate(true),
+		"sect_contrib": sect_contrib.duplicate(true),
 		"discovered_flames": discovered_flames.duplicate(),
 		"empower_cooldown_months": empower_cooldown_months,
 		"sect_envoy_cooldown_months": sect_envoy_cooldown_months,
@@ -2207,6 +2265,10 @@ func export_save_payload() -> Dictionary:
 		"random_event_cooldown_months": _random_event_cooldown_months,
 		"market_price_pressure": market_price_pressure.duplicate(true),
 		"trade_stall_orders": trade_stall_orders.duplicate(true),
+		"aura_field": aura_field.duplicate(true),
+		"active_situations": active_situations.duplicate(true),
+		"completed_chains": completed_chains.duplicate(),
+		"neighbor_relations": neighbor_relations.duplicate(true),
 	}
 
 func _assign_dict_array(dst: Array[Dictionary], src: Variant) -> void:
@@ -2222,8 +2284,16 @@ func _assign_str_array(dst: Array[String], src: Variant) -> void:
 		for it in src:
 			dst.append(String(it))
 
+func to_dict() -> Dictionary:
+	return export_save_payload()
+
+func load_from_dict(data: Dictionary) -> bool:
+	return import_save_payload(data)
+
 func import_save_payload(data: Dictionary) -> bool:
-	if data.is_empty() or not data.has("world_seed"):
+	if data.is_empty():
+		return false
+	if not data.has("world_seed") and not data.has("year") and not data.has("residents") and not data.has("resources"):
 		return false
 	_cancel_pending_npc_tick()
 	map_size = clampi(int(data.get("map_size", DEFAULT_MAP_SIZE)), 64, 4096)
@@ -2275,8 +2345,28 @@ func import_save_payload(data: Dictionary) -> bool:
 	race_weights = (data.get("race_weights", {}) as Dictionary).duplicate(true)
 	dao_evolution = (data.get("dao_evolution", {}) as Dictionary).duplicate(true)
 	_assign_dict_array(active_caves, data.get("active_caves", []))
+	cave_outposts = {}
+	var raw_co: Variant = data.get("cave_outposts", {})
+	if raw_co is Dictionary:
+		for co_k in (raw_co as Dictionary).keys():
+			var co_v: Variant = (raw_co as Dictionary)[co_k]
+			if co_v is Dictionary:
+				cave_outposts[int(co_k)] = (co_v as Dictionary).duplicate(true)
+	active_cave_world = {}
 	_assign_dict_array(affiliated_sects, data.get("affiliated_sects", []))
 	affiliated_sect = affiliated_sects[0] if not affiliated_sects.is_empty() else {}
+	_assign_dict_array(sects_universe, data.get("sects_universe", []))
+	_assign_dict_array(subordinate_sects, data.get("subordinate_sects", []))
+	var raw_ranks: Variant = data.get("sect_ranks", {})
+	sect_ranks = (raw_ranks as Dictionary).duplicate(true) if raw_ranks is Dictionary else {}
+	var raw_contrib: Variant = data.get("sect_contrib", {})
+	sect_contrib = (raw_contrib as Dictionary).duplicate(true) if raw_contrib is Dictionary else {}
+	for aff in affiliated_sects:
+		var asid := String(aff.get("id", ""))
+		if not asid.is_empty() and not sect_contrib.has(asid):
+			sect_contrib[asid] = int(aff.get("contribution", 0))
+			sect_ranks[asid] = SectGenerator.get_rank_for_contrib(int(sect_contrib[asid]))
+	_ensure_sects_universe()
 	_assign_str_array(discovered_flames, data.get("discovered_flames", []))
 	empower_cooldown_months = int(data.get("empower_cooldown_months", 12))
 	sect_envoy_cooldown_months = int(data.get("sect_envoy_cooldown_months", 18))
@@ -2329,6 +2419,11 @@ func import_save_payload(data: Dictionary) -> bool:
 					"enabled": bool(it_d.get("enabled", false)),
 					"reserve": maxi(0, int(it_d.get("reserve", trade_stall_orders[rk].reserve))),
 				}
+
+	aura_field = (data.get("aura_field", {}) as Dictionary).duplicate(true)
+	_assign_dict_array(active_situations, data.get("active_situations", []))
+	_assign_str_array(completed_chains, data.get("completed_chains", []))
+	neighbor_relations = (data.get("neighbor_relations", {}) as Dictionary).duplicate(true)
 
 	pending_encounter = {}
 	selected_building_uid = -1
@@ -2453,6 +2548,7 @@ func explore_cave(cave_uid: int, explorer_uid: int = -1, immediate: bool = false
 		"story": "%s\n拟遣【%s】前去破禁探宝（个体战力 %d / 洞府凶险 %d）。" % [cave.desc, exp_name, exp_pow, int(cave.danger)],
 		"choices": [
 			{"id": "enter_cave", "label": "破禁入洞（遣【%s】探宝寻缘）" % exp_name},
+			{"id": "enter_cave_world", "label": "开辟洞府世界·率队入内（进入独立洞天地图）"},
 			{"id": "leave_cave", "label": "暂且退守，留待日后再探"},
 		],
 	}
@@ -2482,6 +2578,46 @@ func arrive_at_cave(cave_uid: int, explorer_uid: int = -1) -> Dictionary:
 func confirm_cave_return(explorer_uid: int) -> void:
 	if explorer_uid >= 0:
 		cave_return_requested.emit(explorer_uid)
+
+func enter_cave_world(cave_uid: int, team_uids: Array = []) -> bool:
+	var cave: Dictionary = {}
+	for c in active_caves:
+		if int(c.get("uid", -1)) == cave_uid:
+			cave = c
+			break
+	if cave.is_empty() and not cave_outposts.has(cave_uid):
+		return false
+	var resolved_team: Array = team_uids.duplicate()
+	if resolved_team.is_empty():
+		var best := get_best_prodigy()
+		if not best.is_empty():
+			resolved_team.append(int(best.get("uid", -1)))
+	var outpost: Dictionary = cave_outposts.get(cave_uid, {})
+	if outpost.is_empty():
+		outpost = CaveWorldSystem.create_outpost(cave, resolved_team, rng)
+		var gate := CaveWorldSystem.check_ancient_cave_entry(self, outpost, resolved_team)
+		if not bool(gate.get("ok", true)):
+			log_message.emit(String(gate.get("reason", "古宗秘境禁制未解，无法入内。")), "warn")
+			return false
+		cave_outposts[cave_uid] = outpost
+	else:
+		var gate_existing := CaveWorldSystem.check_ancient_cave_entry(self, outpost, resolved_team)
+		if not bool(gate_existing.get("ok", true)):
+			log_message.emit(String(gate_existing.get("reason", "古宗秘境禁制未解，无法入内。")), "warn")
+			return false
+		if not resolved_team.is_empty():
+			outpost["team_uids"] = resolved_team
+			cave_outposts[cave_uid] = outpost
+	active_cave_world = outpost
+	cave_world_entered.emit(active_cave_world)
+	return true
+
+func exit_cave_world() -> void:
+	if active_cave_world.is_empty():
+		return
+	var wid := String(active_cave_world.get("world_id", ""))
+	active_cave_world = {}
+	cave_world_exited.emit(wid)
 
 func inquire_world_rumors() -> Dictionary:
 	var cost := {"spirit_stone": 15} if current_era >= 2 else {"silver": 20}
@@ -2581,6 +2717,7 @@ func _execute_cave_exploration(cave_uid: int, explorer_uid: int = -1) -> Diction
 				_sync_disciples_projection()
 				residents_changed.emit(residents)
 
+		add_era_milestone_reduction(4, "破禁打通【%s】" % String(res.cave_name))
 		AudioManager.play_sfx("era_gong")
 		var loot_txt := "、".join(loot_list) if not loot_list.is_empty() else "零星灵气"
 		var report := "【探秘状况】%s 破开【%s】洞口残阵，避过机关暗箭，成功寻得洞天遗泽！\n【收获明细】%s\n【修为变化】%s" % [
@@ -2622,6 +2759,13 @@ func respond_encounter(encounter_id: String, choice_id: String) -> String:
 				return "__DISPATCHED__"
 			var cres := _execute_cave_exploration(cuid, exp_uid)
 			return String(cres.get("message", "探洞结束"))
+		elif choice_id == "enter_cave_world":
+			var cuid2 := int(enc.get("cave_uid", -1))
+			var exp_uid2 := int(enc.get("explorer_uid", -1))
+			var team: Array = [exp_uid2] if exp_uid2 >= 0 else []
+			if enter_cave_world(cuid2, team):
+				return "__ENTERED_CAVE_WORLD__"
+			return "洞府入口暂未开启。"
 		else:
 			msg = "暂且按兵不动，保留洞府坐标。"
 			log_message.emit(msg, "info")
@@ -2667,10 +2811,26 @@ func respond_encounter(encounter_id: String, choice_id: String) -> String:
 			msg = _apply_random_event_choice(enc, ch)
 		else:
 			msg = "此事就此揭过。"
+	elif String(enc.get("kind", "")) == "event_chain":
+		msg = EventChainEngine.resolve_choice(self, String(enc.get("situation_id", "")), choice_id)
+	elif String(enc.get("kind", "")) in ["character_drama", "cave_loot_hoard", "rival_poach"]:
+		msg = CharacterDramaSystem.resolve_choice(self, enc, choice_id)
 
 	AudioManager.play_sfx("era_gong")
 	log_message.emit(msg, "gold")
 	return msg
+
+
+func open_situation(situation_id: String) -> void:
+	if not pending_encounter.is_empty():
+		return
+	for sit in active_situations:
+		if String(sit.get("id", "")) == situation_id and bool(sit.get("ready_prompt", false)):
+			var prompt: Dictionary = EventChainEngine.build_prompt_for_situation(sit)
+			if not prompt.is_empty():
+				pending_encounter = prompt
+				encounter_prompted.emit(pending_encounter)
+			return
 
 func _roll_sect_errand_req(grade: int, is_initial: bool = false) -> Dictionary:
 	if is_initial:
@@ -2855,9 +3015,18 @@ func get_sect_vault_items(sect_id: String = "") -> Array[Dictionary]:
 	return GameData.get_sect_vault_items(sect)
 
 func add_sect_contribution(sect_id: String, delta: int) -> void:
+	if not sect_id.is_empty():
+		var next_c := maxi(0, int(sect_contrib.get(sect_id, 0)) + delta)
+		sect_contrib[sect_id] = next_c
+		sect_ranks[sect_id] = SectGenerator.get_rank_for_contrib(next_c)
 	for i in range(affiliated_sects.size()):
 		if sect_id.is_empty() or String(affiliated_sects[i].get("id", "")) == sect_id:
-			affiliated_sects[i]["contribution"] = maxi(0, int(affiliated_sects[i].get("contribution", 0)) + delta)
+			var sid := String(affiliated_sects[i].get("id", ""))
+			var updated_c := maxi(0, int(affiliated_sects[i].get("contribution", 0)) + delta)
+			affiliated_sects[i]["contribution"] = updated_c
+			if not sid.is_empty():
+				sect_contrib[sid] = updated_c
+				sect_ranks[sid] = SectGenerator.get_rank_for_contrib(updated_c)
 			_sync_affiliated_sect_mirror()
 			if not sect_id.is_empty():
 				return
@@ -2879,6 +3048,8 @@ func redeem_sect_vault_item(sect_id: String, item_id: String) -> Dictionary:
 			break
 	if chosen.is_empty():
 		return {"ok": false, "message": "上宗宝库中无此兑换项"}
+	if bool(chosen.get("locked", false)):
+		return {"ok": false, "message": "宗门职阶未解锁（需【%s】，贡献 %d）" % [String(chosen.get("unlock_rank_label", "")), int(chosen.get("required_contrib", 0))]}
 	var cost_c := int(chosen.get("cost_contrib", 30))
 	var cur_c := int(sect.get("contribution", 0))
 	if cur_c < cost_c:
@@ -3067,6 +3238,168 @@ func _find_affiliated_sect(sect_id: String = "") -> Dictionary:
 			return s
 	return {}
 
+func _ensure_sects_universe() -> void:
+	if sects_universe.is_empty():
+		sects_universe = SectGenerator.generate_universe(world_seed, ManualRegistry.get_all_manuals(world_seed))
+
+func get_all_manuals() -> Dictionary:
+	return ManualRegistry.get_all_manuals(world_seed)
+
+func get_sects_universe() -> Array[Dictionary]:
+	_ensure_sects_universe()
+	return sects_universe
+
+func find_universe_sect(sect_id: String) -> Dictionary:
+	_ensure_sects_universe()
+	for s in sects_universe:
+		if String(s.get("id", "")) == sect_id or String(s.get("name", "")) == sect_id:
+			return s
+	return {}
+
+func get_sect_contrib(sect_id: String) -> int:
+	var aff := _find_affiliated_sect(sect_id)
+	if not aff.is_empty():
+		return maxi(int(sect_contrib.get(sect_id, 0)), int(aff.get("contribution", 0)))
+	return int(sect_contrib.get(sect_id, 0))
+
+func get_sect_rank(sect_id: String) -> String:
+	var c := get_sect_contrib(sect_id)
+	var r := SectGenerator.get_rank_for_contrib(c)
+	sect_ranks[sect_id] = r
+	return r
+
+func add_universe_sect_contrib(sect_id: String, delta: int) -> int:
+	var cur := get_sect_contrib(sect_id)
+	var next_c := maxi(0, cur + delta)
+	sect_contrib[sect_id] = next_c
+	sect_ranks[sect_id] = SectGenerator.get_rank_for_contrib(next_c)
+	for i in range(affiliated_sects.size()):
+		if String(affiliated_sects[i].get("id", "")) == sect_id:
+			affiliated_sects[i]["contribution"] = next_c
+			_sync_affiliated_sect_mirror()
+			break
+	return next_c
+
+func get_sect_vault_items_for_sect(sect: Dictionary) -> Array[Dictionary]:
+	if sect.is_empty():
+		return []
+	var merged := sect.duplicate(true)
+	var sid := String(merged.get("id", ""))
+	if not merged.has("contribution"):
+		merged["contribution"] = get_sect_contrib(sid)
+	if not merged.has("world_seed"):
+		merged["world_seed"] = world_seed
+	return GameData.get_sect_vault_items(merged)
+
+func redeem_universe_vault_manual(sect_id: String, manual_id: String) -> Dictionary:
+	var sect := find_universe_sect(sect_id)
+	if sect.is_empty():
+		return {"ok": false, "message": "未找到该宗门"}
+	var items := get_sect_vault_items_for_sect(sect)
+	var chosen: Dictionary = {}
+	for it in items:
+		if String(it.get("kind", "")) == "manual" and (String(it.get("item_id", "")) == manual_id or String(it.get("id", "")) == manual_id):
+			chosen = it
+			break
+	if chosen.is_empty():
+		return {"ok": false, "message": "该宗门藏经阁中无此功法"}
+	var cur_c := get_sect_contrib(sect_id)
+	var req_c := int(chosen.get("required_contrib", 0))
+	if cur_c < req_c:
+		return {"ok": false, "message": "需达到【%s】（贡献 %d，当前 %d）方可兑换" % [String(chosen.get("unlock_rank_label", "")), req_c, cur_c]}
+	var cost_c := int(chosen.get("cost_contrib", 25))
+	if cur_c < cost_c:
+		return {"ok": false, "message": "宗门贡献不足（需 %d，当前 %d）" % [cost_c, cur_c]}
+	var target_id := String(chosen.get("item_id", ""))
+	if owned_manuals.has(target_id):
+		return {"ok": false, "message": "已收录该功法玉简，无需重复兑换"}
+	if not grant_manual(target_id):
+		return {"ok": false, "message": "未能收录功法玉简"}
+	add_universe_sect_contrib(sect_id, -cost_c)
+	AudioManager.play_sfx("pill_chime")
+	var msg := "从【%s】藏经阁兑换【%s】（耗贡献 %d）！" % [String(sect.get("name", sect_id)), String(chosen.get("name", target_id)), cost_c]
+	log_message.emit(msg, "gold")
+	return {"ok": true, "message": msg, "manual_id": target_id}
+
+func get_player_sect_grade() -> int:
+	var best_order := 0
+	for r in residents:
+		var r_order := int(GameData.get_realm(String(r.get("realm", "mortal"))).get("order", 0))
+		if r_order > best_order:
+			best_order = r_order
+	return clampi(9 - maxi(current_era, best_order / 2), 1, 9)
+
+func is_subordinate_sect(sect_id: String) -> bool:
+	for s in subordinate_sects:
+		if String(s.get("id", "")) == sect_id:
+			return true
+	return false
+
+func recruit_minor_sect(sect_id: String) -> Dictionary:
+	var sect := find_universe_sect(sect_id)
+	if sect.is_empty():
+		return {"ok": false, "message": "未找到目标小宗门"}
+	var check := SectGenerator.can_recruit_minor_sect(sect, get_player_sect_grade(), subordinate_sects)
+	if not bool(check.get("ok", false)):
+		return {"ok": false, "message": String(check.get("reason", "无法收编"))}
+	var sub := SectGenerator.recruit_minor_sect(sect, year)
+	subordinate_sects.append(sub)
+	subordinate_sects_changed.emit(subordinate_sects)
+	AudioManager.play_sfx("era_gong")
+	var msg := "【收服下宗】%s 已归附本宗，成为附属下宗！" % String(sub.get("name", sect_id))
+	log_message.emit(msg, "gold")
+	return {"ok": true, "sub_sect": sub, "message": msg}
+
+func dispatch_subordinate_errand(sect_id: String, errand_type: String = "gather") -> Dictionary:
+	for i in range(subordinate_sects.size()):
+		if String(subordinate_sects[i].get("id", "")) == sect_id:
+			var res := SectGenerator.dispatch_subordinate_errand(subordinate_sects[i], errand_type, rng)
+			if not bool(res.get("ok", false)):
+				return res
+			subordinate_sects[i] = res.get("sub_sect", subordinate_sects[i])
+			var rewards: Dictionary = res.get("rewards", {})
+			if not rewards.is_empty():
+				add_resources(rewards)
+			subordinate_sects_changed.emit(subordinate_sects)
+			AudioManager.play_sfx("ui_click")
+			log_message.emit(String(res.get("message", "下宗差事完成！")), "jade")
+			return res
+	return {"ok": false, "message": "未找到该附属下宗"}
+
+func collect_subordinate_tribute(sect_id: String) -> Dictionary:
+	for i in range(subordinate_sects.size()):
+		if String(subordinate_sects[i].get("id", "")) == sect_id:
+			var sub: Dictionary = subordinate_sects[i]
+			if int(sub.get("tribute_collected_year", -1)) >= year:
+				return {"ok": false, "message": "【%s】今年岁贡已收取" % String(sub.get("name", sect_id))}
+			var res := SectGenerator.collect_subordinate_tribute(sub)
+			if not bool(res.get("ok", false)):
+				return res
+			var updated: Dictionary = (res.get("sub_sect", sub) as Dictionary).duplicate(true)
+			updated["tribute_collected_year"] = year
+			subordinate_sects[i] = updated
+			var rewards: Dictionary = res.get("rewards", {})
+			if not rewards.is_empty():
+				add_resources(rewards)
+			subordinate_sects_changed.emit(subordinate_sects)
+			AudioManager.play_sfx("pill_chime")
+			log_message.emit(String(res.get("message", "收取岁贡！")), "gold")
+			return res
+	return {"ok": false, "message": "未找到该附属下宗"}
+
+func get_unit_realm_stats(uid_or_resident: Variant) -> Dictionary:
+	var res: Dictionary = {}
+	if uid_or_resident is Dictionary:
+		res = uid_or_resident as Dictionary
+	else:
+		res = get_resident(int(uid_or_resident))
+	if res.is_empty():
+		return {}
+	return RealmStatsSystem.compute_unit_stats(res, get_all_manuals())
+
+func check_ancient_cave_entry(cave_or_biome: Variant, team_uids: Array) -> Dictionary:
+	return CaveWorldSystem.check_ancient_cave_entry(self, cave_or_biome, team_uids)
+
 func _apply_master_empowerment(max_order: int, master_name: String) -> String:
 	empower_cooldown_months = rng.randi_range(72, 96)
 	if residents.is_empty():
@@ -3182,92 +3515,13 @@ func notify_cultivator_mortal_labor(uid: int) -> void:
 	residents_changed.emit(residents)
 
 func get_market_prices() -> Dictionary:
-	var season := get_season()
-	var base := {
-		"grain": 1.2, "wood": 1.5, "stone": 1.8, "coal": 2.4,
-		"iron": 3.2, "herb": 3.5, "spirit_stone": 12.0,
-		"pill": 16.0, "talisman_guard": 14.0, "talisman_thunder": 20.0,
-	}
-	var mults := {}
-	for k in base.keys():
-		mults[k] = 1.0
-	match season:
-		"春":
-			mults["grain"] = 1.20
-		"夏":
-			mults["herb"] = 0.85
-		"秋":
-			mults["wood"] = 1.25
-			mults["iron"] = 1.25
-		"冬":
-			mults["coal"] = 1.45
-	if not active_cataclysm_id.is_empty():
-		mults["pill"] = 1.60
-		mults["talisman_guard"] = 1.60
-		mults["talisman_thunder"] = 1.60
-
-	var result := {}
-	for k in base.keys():
-		var pressure := clampf(float(market_price_pressure.get(k, 1.0)), 0.30, 2.20)
-		var eff_mult := float(mults[k]) * pressure
-		var sell_p := snappedf(float(base[k]) * eff_mult, 0.1)
-		var buy_p := snappedf(sell_p * 1.25, 0.1)
-		var trend := "紧缺↑" if eff_mult >= 1.15 else ("饱和↓" if eff_mult <= 0.85 else "平稳")
-		result[k] = {"sell": sell_p, "buy": buy_p, "mult": eff_mult, "pressure": pressure, "trend_tag": trend}
-	return result
+	return EconomyMarketSystem.get_market_prices(get_season(), active_cataclysm_id, market_price_pressure)
 
 func _apply_market_pressure(res_key: String, delta_qty: int, is_sell: bool) -> void:
-	var cur := clampf(float(market_price_pressure.get(res_key, 1.0)), 0.30, 2.20)
-	var steps := float(maxi(1, absi(delta_qty))) / 10.0
-	if is_sell:
-		cur *= pow(0.92, steps)
-	else:
-		cur *= pow(1.07, steps)
-	market_price_pressure[res_key] = clampf(cur, 0.30, 2.20)
+	EconomyMarketSystem.apply_market_pressure(market_price_pressure, res_key, delta_qty, is_sell)
 
 func trade_market_resource(res_key: String, amount: int) -> Dictionary:
-	if amount == 0 or not resources.has(res_key):
-		return {"ok": false, "message": "无效交易数量"}
-	var prices := get_market_prices()
-	if not prices.has(res_key):
-		return {"ok": false, "message": "该物资暂不入坊市流通"}
-	var pinfo: Dictionary = prices[res_key]
-	var rname := GameData.get_res_cn(res_key)
-	if amount > 0:
-		if float(resources.get(res_key, 0.0)) < float(amount):
-			return {"ok": false, "message": "库存不足（%s 不足 %d），无法抛售" % [rname, amount]}
-		var sil_cur := float(resources.get("silver", 0.0))
-		var sil_cap := float(storage_caps.get("silver", 2000.0))
-		if sil_cur >= sil_cap:
-			return {"ok": false, "message": "银两已达金库上限（%.0f），请先消耗或扩建钱庄金库！" % sil_cap}
-		var gain := snappedf(float(amount) * float(pinfo.sell), 0.1)
-		spend_resources({res_key: amount})
-		add_resources({"silver": gain})
-		_apply_market_pressure(res_key, amount, true)
-		var msg := "坊市成交：售出 %s ×%d，得银两 +%.1f（市价 %.1f）" % [rname, amount, gain, float(pinfo.sell)]
-		AudioManager.play_sfx("ui_click")
-		log_message.emit(msg, "jade")
-		return {"ok": true, "qty": amount, "silver_delta": gain, "unit_price": pinfo.sell, "message": msg}
-	else:
-		var qty := absi(amount)
-		if res_key in STORAGE_CLAMP_KEYS:
-			var cur_res := float(resources.get(res_key, 0.0))
-			var cap_res := float(storage_caps.get(res_key, 999999.0))
-			if cur_res >= cap_res:
-				return {"ok": false, "message": "【%s】已达库容上限（%d/%d），请先建/升星仓库再购入！" % [rname, int(round(cur_res)), int(round(cap_res))]}
-			var room := int(floor(cap_res - cur_res))
-			if room <= 0:
-				return {"ok": false, "message": "【%s】已达库容上限（%d/%d），请先建/升星仓库再购入！" % [rname, int(round(cur_res)), int(round(cap_res))]}
-			qty = mini(qty, room)
-		var cost := snappedf(float(qty) * float(pinfo.buy), 0.1)
-		if not spend_resources({"silver": cost}):
-			return {"ok": false, "message": "银两不足（需 %.1f 银）" % cost}
-		add_resources({res_key: qty})
-		_apply_market_pressure(res_key, qty, false)
-		var msg := "坊市购入：%s ×%d，耗银两 %.1f" % [rname, qty, cost]
-		AudioManager.play_sfx("ui_click")
-		log_message.emit(msg, "info")
-		return {"ok": true, "qty": qty, "silver_delta": -cost, "unit_price": pinfo.buy, "message": msg}
+	return EconomyMarketSystem.trade_market_resource(self, res_key, amount)
 
 # ==================== LIVING NPC ECOLOGY, AUTO SETTINGS & VISITORS ====================
 
@@ -3882,6 +4136,15 @@ func _on_month_tick() -> void:
 
 	empower_cooldown_months = maxi(0, empower_cooldown_months - 1)
 	sect_envoy_cooldown_months = maxi(0, sect_envoy_cooldown_months - 1)
+	if not subordinate_sects.is_empty():
+		var sub_changed := false
+		for si in range(subordinate_sects.size()):
+			var cd := int(subordinate_sects[si].get("errand_cooldown", 0))
+			if cd > 0:
+				subordinate_sects[si]["errand_cooldown"] = cd - 1
+				sub_changed = true
+		if sub_changed:
+			subordinate_sects_changed.emit(subordinate_sects)
 
 	# Process delayed punitive wars from betrayed suzerains
 	var remaining_wars: Array[Dictionary] = []
@@ -4058,14 +4321,26 @@ func _on_month_tick() -> void:
 	if current_era >= 1:
 		_beast_raid_cooldown_months = maxi(0, _beast_raid_cooldown_months - 1)
 		if _beast_raid_cooldown_months <= 0:
-			var raid_prob := 0.12 if current_era == 1 else 0.18
+			var raid_prob := 0.35 if current_era == 1 else 0.40
 			if rng.randf() < raid_prob:
 				trigger_beast_raid()
-				_beast_raid_cooldown_months = rng.randi_range(18, 32)
+				_beast_raid_cooldown_months = rng.randi_range(8, 14)
 	else:
-		_beast_raid_cooldown_months = 18
+		_beast_raid_cooldown_months = 10
 
 	_tick_npc_settlements_month()
+	CaveWorldSystem.tick_month_outposts(self)
+	EventChainEngine.tick_month(self)
+	var drama_res: Dictionary = CharacterDramaSystem.tick_monthly_drama(self)
+	if not drama_res.is_empty():
+		var drama_choices: Array = drama_res.get("choices", [])
+		if drama_choices.is_empty():
+			var dmsg := String(drama_res.get("message", ""))
+			if not dmsg.is_empty():
+				log_message.emit(dmsg, String(drama_res.get("tone", "info")))
+		elif pending_encounter.is_empty():
+			pending_encounter = drama_res
+			encounter_prompted.emit(pending_encounter)
 	_tick_card_decrees_and_events_month()
 
 	if res_changed:
@@ -4487,28 +4762,28 @@ func get_current_objectives() -> Array[Dictionary]:
 			var s := float(stats_harvested.get("stone", 0.0))
 			list.append({"text": "框选/点选凡人，右键砍树收集木材 (%.0f/30)" % minf(w, 30.0), "done": w >= 30.0})
 			list.append({"text": "指派凡人采石收集石料 (%.0f/20)" % minf(s, 20.0), "done": s >= 20.0})
-			list.append({"text": "建造青松伐木场或深井矿硐", "done": _has_building("lumber") or _has_building("mine")})
-			list.append({"text": "扩建至 4 栋建筑与 6 人口迈入纪元1 (%d/4栋 · %d/6人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 4 and int(resources.population) >= 6})
+			list.append({"text": "建造青松伐木场或深井矿硐", "done": _has_building("lumber") or _has_building("mine"), "action": "build", "action_label": "去建造"})
+			list.append({"text": "扩建至 4 栋建筑与 6 人口迈入纪元1 (%d/4栋 · %d/6人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 4 and int(resources.population) >= 6, "action": "build", "action_label": "去建造"})
 		1:
 			var ir := maxf(float(resources.get("iron", 0.0)), float(stats_harvested.get("iron", 0.0)))
-			list.append({"text": "建造大户宅院/宗族祠堂/云来客栈等城镇建筑", "done": _has_building("gentry_manor") or _has_building("ancestral_hall") or _has_building("town_inn") or _has_building("market")})
+			list.append({"text": "建造大户宅院/宗族祠堂/云来客栈等城镇建筑", "done": _has_building("gentry_manor") or _has_building("ancestral_hall") or _has_building("town_inn") or _has_building("market"), "action": "build", "action_label": "去建造"})
 			list.append({"text": "采集矿脉积累寒铁 (%.0f/15)" % minf(ir, 15.0), "done": ir >= 15.0})
-			list.append({"text": "安排婚配繁衍或探索周边引气洞府", "done": _has_married_couple() or active_caves.is_empty()})
-			list.append({"text": "发展至 6 栋建筑与 10 人口叩开仙门 (%d/6栋 · %d/10人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 6 and int(resources.population) >= 10})
+			list.append({"text": "安排婚配繁衍或探索周边引气洞府", "done": _has_married_couple() or active_caves.is_empty(), "action": "diplomacy", "action_label": "去探洞"})
+			list.append({"text": "发展至 6 栋建筑与 10 人口叩开仙门 (%d/6栋 · %d/10人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 6 and int(resources.population) >= 10, "action": "build", "action_label": "去建造"})
 		2:
 			list.append({"text": "完成四选一入仙奇遇抉择", "done": not ascension_path.is_empty()})
-			list.append({"text": "建造城池与外门建筑（城门/粮仓/药园/演武坪）", "done": _count_tier("city") >= 1 or _count_tier("cave_mansion") >= 1})
-			list.append({"text": "积累 80 灵石并引导修士入仙途 (%.0f/80 · %d/1)" % [minf(float(resources.spirit_stone), 80.0), disciples.size()], "done": float(resources.spirit_stone) >= 80.0 and disciples.size() >= 1})
-			list.append({"text": "扩建至 9 栋建筑与 16 人口开辟仙家洞府 (%d/9栋 · %d/16人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 9 and int(resources.population) >= 16})
+			list.append({"text": "建造城池与外门建筑（城门/粮仓/药园/演武坪）", "done": _count_tier("city") >= 1 or _count_tier("cave_mansion") >= 1, "action": "build", "action_label": "去建造"})
+			list.append({"text": "积累 80 灵石并引导修士入仙途 (%.0f/80 · %d/1)" % [minf(float(resources.spirit_stone), 80.0), disciples.size()], "done": float(resources.spirit_stone) >= 80.0 and disciples.size() >= 1, "action": "disciples", "action_label": "看弟子"})
+			list.append({"text": "扩建至 9 栋建筑与 16 人口开辟仙家洞府 (%d/9栋 · %d/16人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 9 and int(resources.population) >= 16, "action": "build", "action_label": "去建造"})
 		3:
-			list.append({"text": "祈天抽卡构筑 6 张以上天道牌组 (%d/6)" % equipped_card_ids.size(), "done": equipped_card_ids.size() >= 6})
-			list.append({"text": "培养修士破境至筑基或金丹境", "done": get_highest_realm_order() >= 3})
-			list.append({"text": "出征清剿至少 1 处野外秘境 (%d/1)" % cleared_sites.size(), "done": cleared_sites.size() >= 1})
-			list.append({"text": "达 13 栋建筑、26 人口与 350 灵石晋升万古道统", "done": buildings.size() >= 13 and int(resources.population) >= 26 and float(resources.spirit_stone) >= 350.0})
+			list.append({"text": "祈天抽卡构筑 6 张以上天道牌组 (%d/6)" % equipped_card_ids.size(), "done": equipped_card_ids.size() >= 6, "action": "cards", "action_label": "配卡组"})
+			list.append({"text": "培养修士破境至筑基或金丹境", "done": get_highest_realm_order() >= 3, "action": "disciples", "action_label": "看弟子"})
+			list.append({"text": "出征清剿至少 1 处野外秘境 (%d/1)" % cleared_sites.size(), "done": cleared_sites.size() >= 1, "action": "combat", "action_label": "去出征"})
+			list.append({"text": "达 13 栋建筑、26 人口与 350 灵石晋升万古道统", "done": buildings.size() >= 13 and int(resources.population) >= 26 and float(resources.spirit_stone) >= 350.0, "action": "build", "action_label": "去建造"})
 		_:
-			list.append({"text": "定鼎纯血 T5 或双道合流 T3 宗门道统", "done": dao_evolution.get("mode", "") in ["pure_t5", "hybrid_t3"]})
-			list.append({"text": "培养修士渡过渡劫境飞升仙界（解锁地仙～道祖）", "done": immortal_unlocked})
-			list.append({"text": "踏碎九天成仙路终局秘境", "done": cleared_sites.has("immortal_road_gate")})
+			list.append({"text": "定鼎纯血 T5 或双道合流 T3 宗门道统", "done": dao_evolution.get("mode", "") in ["pure_t5", "hybrid_t3"], "action": "evolution", "action_label": "看道统"})
+			list.append({"text": "培养修士渡过渡劫境飞升仙界（解锁地仙～道祖）", "done": immortal_unlocked, "action": "disciples", "action_label": "看弟子"})
+			list.append({"text": "踏碎九天成仙路终局秘境", "done": cleared_sites.has("immortal_road_gate"), "action": "combat", "action_label": "去出征"})
 	return list
 
 func get_active_sect_skills() -> Array[Dictionary]:
@@ -5004,66 +5279,10 @@ func load_chronicles() -> Array[Dictionary]:
 # ==================== TIERED BEAST RAIDS & AI NEIGHBOR SETTLEMENTS ====================
 
 func trigger_beast_raid(force_tier: int = 0) -> Dictionary:
-	if current_era == 0 and force_tier <= 0:
-		return {}
-	var is_horde := (current_era >= 2 and (force_tier >= 2 or rng.randf() < 0.55))
-	var count := rng.randi_range(3, 5) if is_horde else rng.randi_range(1, 2)
-	var max_t := clampi(force_tier if force_tier > 0 else current_era, 1, 3)
-	var beasts: Array[Dictionary] = []
-	var total_pow := 0
-	for _i in range(count):
-		var bt := rng.randi_range(1, max_t)
-		var bcfg := GameData.get_beast_tier(bt)
-		var pw := int(bcfg.get("power", 110))
-		total_pow += pw
-		beasts.append({
-			"tier": bt,
-			"name": String(bcfg.get("name", "妖兽")),
-			"sprite": String(bcfg.get("sprite", "unit_beast_wolf")),
-			"power": pw,
-			"hp": pw * 2,
-		})
-	var raid := {
-		"id": "raid_%d_%d" % [year, rng.randi_range(100, 999)],
-		"era": current_era,
-		"is_horde": is_horde,
-		"title": "【妖兽兽潮袭村】" if is_horde else "【山林妖兽侵扰】",
-		"beasts": beasts,
-		"total_power": total_pow,
-	}
-	AudioManager.play_sfx("cataclysm_horn")
-	beast_raid_triggered.emit(raid)
-	var rmsg := "%s %d 只妖兽自荒野逼近山门（总战力 %d）！" % [raid.title, count, total_pow]
-	log_message.emit(rmsg, "danger")
-	_note_skip_major("妖兽袭村", rmsg)
-	return raid
+	return ThreatRaidSystem.trigger_raid(self, force_tier)
 
 func resolve_beast_raid(raid_info: Dictionary, victory: bool) -> Dictionary:
-	var is_horde := bool(raid_info.get("is_horde", false))
-	if victory:
-		var beasts: Array = raid_info.get("beasts", [])
-		var gain := {"beast_blood": 0, "spirit_stone": 15 if is_horde else 5}
-		for b in beasts:
-			var bt := int(b.get("tier", 1))
-			var bcfg := GameData.get_beast_tier(bt)
-			var drops: Dictionary = bcfg.get("drops", {})
-			for dk in drops.keys():
-				gain[dk] = int(gain.get(dk, 0)) + int(drops[dk])
-		add_resources(gain)
-		if not affiliated_sects.is_empty():
-			add_sect_contribution("", 20 if is_horde else 10)
-		if disciples.size() >= 2:
-			record_shared_survival(int(disciples[0].uid), int(disciples[1].uid), "联手抗击兽潮")
-		AudioManager.play_sfx("era_gong")
-		var vmsg := "【守山大捷】成功击退%s！缴获妖丹精血与灵石！" % ("兽潮" if is_horde else "妖兽")
-		log_message.emit(vmsg, "gold")
-		return {"ok": true, "rewards": gain, "message": vmsg}
-	else:
-		add_resources({"morale": -10.0, "grain": -15.0})
-		AudioManager.play_sfx("cataclysm_horn")
-		var fmsg := "【防线失守】妖兽冲破外围，损毁部分存粮，士气 -10！"
-		log_message.emit(fmsg, "danger")
-		return {"ok": false, "message": fmsg}
+	return ThreatRaidSystem.resolve_raid(self, raid_info, victory)
 
 func _spawn_npc_settlements(count: int) -> void:
 	npc_settlements = []
@@ -5140,206 +5359,12 @@ func _spawn_npc_settlements(count: int) -> void:
 func _tick_npc_settlements_month() -> void:
 	if npc_settlements.is_empty():
 		return
-	if _npc_tick_task_id >= 0:
-		if not WorkerThreadPool.is_task_completed(_npc_tick_task_id):
-			return
-		WorkerThreadPool.wait_for_task_completion(_npc_tick_task_id)
-		_npc_tick_task_id = -1
-		_apply_async_npc_tick_result()
-
-	var snap_list: Array = npc_settlements.duplicate(true)
-	var snap_era := current_era
-	var sect_names: Array[String] = []
-	for sc in GameData.SECT_CATALOG:
-		sect_names.append(String(sc.name))
-	var bnames: Dictionary = {}
-	for bid_k in ["brick_house", "market", "town_clinic", "town_constable", "smithy", "immortal_abode"]:
-		bnames[bid_k] = String(GameData.get_building(bid_k).get("name", bid_k))
-	var seed_base := rng.randi()
-
-	_npc_tick_task_id = WorkerThreadPool.add_task(func() -> void:
-		var local_rng := RandomNumberGenerator.new()
-		local_rng.seed = seed_base
-		var res_deltas: Dictionary = {"silver": 0.0, "grain": 0.0, "spirit_stone": 0.0, "morale": 0.0}
-		var logs: Array[Dictionary] = []
-		var dirty := false
-		var expand_plan: Array[Dictionary] = [
-			{"id": "brick_house", "goal": "扩建民居", "offset": Vector2i(-4, -2), "power_gain": 25},
-			{"id": "market", "goal": "兴建坊市", "offset": Vector2i(4, -2), "power_gain": 20},
-			{"id": "town_clinic", "goal": "兴建医馆", "offset": Vector2i(-2, 3), "power_gain": 15},
-			{"id": "town_constable", "goal": "修筑箭楼", "offset": Vector2i(2, 3), "power_gain": 65},
-			{"id": "smithy", "goal": "铸器锻兵", "offset": Vector2i(-5, 0), "power_gain": 55},
-			{"id": "immortal_abode", "goal": "招募修士", "offset": Vector2i(5, 0), "power_gain": 90},
-		]
-		var updated_indices: Array[int] = []
-		for i in range(snap_list.size()):
-			var n: Dictionary = snap_list[i]
-			if String(n.get("stance", "neutral")) == "annexed":
-				continue
-			dirty = true
-			updated_indices.append(i)
-			var tier := String(n.get("tier", "village"))
-			var pop := int(n.get("population", 10))
-			var pw := int(n.get("power", 300))
-			var sil := float(n.get("silver", 200.0))
-			var ai_res: Dictionary = n.get("ai_resources", {"grain": 90.0, "wood": 70.0, "stone": 50.0, "silver": sil}).duplicate(true)
-			var b_list: Array = n.get("buildings", []).duplicate(true)
-			var cult_cnt := int(n.get("cultivator_count", 0))
-
-			var grain_prod := 3.5 + float(pop) * 0.25
-			var wood_prod := 5.0
-			var stone_prod := 3.5
-			var sil_prod := 14.0
-			var has_ids: Array[String] = []
-			for b_item in b_list:
-				var bid := String(b_item.get("id", ""))
-				has_ids.append(bid)
-				match bid:
-					"farm": grain_prod += 6.0
-					"lumber": wood_prod += 7.0
-					"market": sil_prod += 18.0
-					"brick_house", "hut": sil_prod += 3.0
-					"smithy":
-						stone_prod += 3.0
-						pw += 4
-					"immortal_abode":
-						pw += 12
-			ai_res["grain"] = maxf(0.0, float(ai_res.get("grain", 90.0)) + grain_prod - float(pop) * 0.35)
-			ai_res["wood"] = float(ai_res.get("wood", 70.0)) + wood_prod
-			ai_res["stone"] = float(ai_res.get("stone", 50.0)) + stone_prod
-			ai_res["silver"] = float(ai_res.get("silver", sil)) + sil_prod
-
-			if float(ai_res.grain) >= 30.0 and local_rng.randf() < 0.50:
-				pop += 1
-			var ai_bt := String(n.get("bloodline_type", "human"))
-			var ai_bp := float(n.get("bloodline_purity", 0.25))
-			if local_rng.randf() < 0.22 and ai_bp < 0.95:
-				ai_bp = clampf(ai_bp + 0.04, 0.10, 1.00)
-				n["bloodline_purity"] = snappedf(ai_bp, 0.01)
-			var ai_bstats := BloodlineData.get_bloodline_stats({"bloodline_type": ai_bt, "bloodline_purity": ai_bp})
-			var ai_tenths := int(ai_bstats.get("tenths", 1))
-			pw += int(round(float(local_rng.randi_range(12, 30) + cult_cnt * 6) * float(ai_bstats.get("atk_mult", 1.0))))
-			if ai_tenths >= 6:
-				var sm_cur: Array = n.get("sale_manuals", [])
-				var race_unlock := "dragon_king_sutra" if ai_bt == "dragon" else ("demon_nine_star_edict" if (ai_bt == "demon" and ai_tenths >= 7) else ("ghost_six_paths_sutra" if (ai_bt == "ghost" and ai_tenths >= 7) else ""))
-				if not race_unlock.is_empty() and not sm_cur.has(race_unlock):
-					sm_cur.append(race_unlock)
-					n["sale_manuals"] = sm_cur
-
-			var next_plan: Dictionary = {}
-			for pl in expand_plan:
-				if not has_ids.has(String(pl.id)):
-					next_plan = pl
-					break
-			var goal := "积蓄破境"
-			if not next_plan.is_empty():
-				goal = String(next_plan.goal)
-				if b_list.size() < 8 and float(ai_res.wood) >= 75.0 and float(ai_res.stone) >= 55.0 and float(ai_res.silver) >= 120.0:
-					ai_res["wood"] = float(ai_res.wood) - 65.0
-					ai_res["stone"] = float(ai_res.stone) - 45.0
-					ai_res["silver"] = float(ai_res.silver) - 100.0
-					var built_id := String(next_plan.id)
-					b_list.append({"id": built_id, "offset": next_plan.offset})
-					pw += int(next_plan.power_gain)
-					if built_id == "immortal_abode":
-						cult_cnt += 1
-					var sres_n: Dictionary = n.get("sale_resources", {}).duplicate(true)
-					sres_n["wood"] = int(sres_n.get("wood", 40)) + 10
-					sres_n["grain"] = int(sres_n.get("grain", 60)) + 15
-					n["sale_resources"] = sres_n
-					logs.append({"msg": "【邻村扩建】%s 耗资筑起【%s】！" % [String(n.name), String(bnames.get(built_id, built_id))], "tone": "info"})
-			elif cult_cnt < 5 and float(ai_res.silver) >= 220.0:
-				goal = "招募修士"
-				ai_res["silver"] = float(ai_res.silver) - 140.0
-				cult_cnt += 1
-				pw += 45
-
-			if tier == "village" and pop >= 18:
-				tier = "town"
-				n["sprite"] = "bldg_npc_town"
-				cult_cnt = maxi(cult_cnt, 2)
-				var extra_m := "hundred_beast_body"
-				var sm: Array = n.get("sale_manuals", [])
-				if not sm.has(extra_m):
-					sm.append(extra_m)
-					n["sale_manuals"] = sm
-				logs.append({"msg": "【邻村兴盛】%s 人口日繁，扩建晋升为中立城镇！" % String(n.name), "tone": "info"})
-			elif tier == "town" and pop >= 35:
-				tier = "city"
-				n["sprite"] = "bldg_npc_town"
-				cult_cnt = maxi(cult_cnt, 4)
-				logs.append({"msg": "【群雄并立】%s 气象大成，已化作方圆百里的中立雄城！" % String(n.name), "tone": "info"})
-
-			if String(n.get("affiliated_sect_name", "")).is_empty() and snap_era >= 2 and not sect_names.is_empty() and local_rng.randf() < 0.04:
-				n["affiliated_sect_name"] = sect_names[local_rng.randi_range(0, sect_names.size() - 1)]
-
-			if bool(n.get("trade_active", false)) and String(n.get("stance", "neutral")) != "hostile":
-				res_deltas["silver"] += 12.0
-				if snap_era >= 2:
-					res_deltas["spirit_stone"] += 3.0
-				ai_res["silver"] = float(ai_res.silver) + 15.0
-				if cult_cnt < 5 and local_rng.randf() < 0.12:
-					cult_cnt += 1
-
-			if String(n.get("stance", "neutral")) == "vassal":
-				res_deltas["silver"] += 15.0
-				res_deltas["grain"] += 10.0
-				if tier != "village":
-					res_deltas["spirit_stone"] += 4.0
-			elif String(n.get("stance", "neutral")) == "hostile" and pw >= 350 and local_rng.randf() < 0.08:
-				res_deltas["morale"] -= 2.0
-				logs.append({"msg": "【邻村挑衅】敌对势力【%s】遣巡山小队袭扰边境，民心 -2！" % String(n.name), "tone": "warn"})
-
-			n["tier"] = tier
-			n["population"] = pop
-			n["power"] = pw
-			n["silver"] = snappedf(float(ai_res.silver), 0.1)
-			n["buildings"] = b_list
-			n["ai_resources"] = ai_res
-			n["ai_goal"] = goal
-			n["cultivator_count"] = cult_cnt
-			snap_list[i] = n
-
-		_npc_tick_mutex.lock()
-		_npc_tick_result = {
-			"dirty": dirty,
-			"settlements": snap_list,
-			"updated_indices": updated_indices,
-			"res_deltas": res_deltas,
-			"logs": logs,
-		}
-		_npc_tick_mutex.unlock()
-	, false, "NeighborSettlementMonthlyTick")
+	LivingWorldAI.tick_month(self)
 
 func _apply_async_npc_tick_result() -> void:
 	_npc_tick_mutex.lock()
-	var res: Dictionary = _npc_tick_result
 	_npc_tick_result = {}
 	_npc_tick_mutex.unlock()
-	if res.is_empty() or not bool(res.get("dirty", false)):
-		return
-	var next_list: Array = res.get("settlements", [])
-	if next_list.size() == npc_settlements.size():
-		for idx in res.get("updated_indices", []):
-			var i := int(idx)
-			if i >= 0 and i < npc_settlements.size():
-				var cur_n: Dictionary = npc_settlements[i]
-				var nxt_n: Dictionary = next_list[i]
-				if int(cur_n.get("uid", -1)) == int(nxt_n.get("uid", -2)):
-					nxt_n["stance"] = cur_n.get("stance", nxt_n.get("stance", "neutral"))
-					nxt_n["relation"] = cur_n.get("relation", nxt_n.get("relation", 50))
-					npc_settlements[i] = nxt_n
-					_refresh_neighbor_market(i)
-	var deltas: Dictionary = res.get("res_deltas", {})
-	var non_zero := {}
-	for k in deltas.keys():
-		if absf(float(deltas[k])) > 0.001:
-			non_zero[k] = float(deltas[k])
-	if not non_zero.is_empty():
-		add_resources(non_zero)
-	for lg in res.get("logs", []):
-		log_message.emit(String(lg.get("msg", "")), String(lg.get("tone", "info")))
-	npc_settlements_changed.emit(npc_settlements)
 
 func _find_neighbor_idx(n_uid: int) -> int:
 	for i in range(npc_settlements.size()):
@@ -5744,7 +5769,8 @@ func diplomacy_attack_neighbor(n_uid: int, raid_mode: String = "plunder") -> Dic
 		return {"ok": true, "victory": false, "message": lmsg}
 
 func _recompute_all() -> void:
-	fengshui_summary = GameData.evaluate_fengshui(buildings)
+	fengshui_summary = GameData.evaluate_fengshui(buildings, 2, roads)
+	aura_field = AuraFieldSystem.rebuild_field(buildings, Callable(), roads)
 	var bmap: Dictionary = fengshui_summary.get("building_bonuses", {})
 	var links: Array = fengshui_summary.get("links", [])
 	for i in range(buildings.size()):
@@ -6053,17 +6079,10 @@ func on_caravan_trip_completed(neighbor_uid: int) -> Dictionary:
 	log_message.emit(msg, "gold")
 	return {"ok": true, "rewards": rew, "message": msg}
 
-const TRADE_STALL_KEYS: Array[String] = [
-	"grain", "wood", "stone", "coal", "iron", "herb",
-	"spirit_stone", "pill", "talisman_guard", "talisman_thunder",
-]
+const TRADE_STALL_KEYS: Array[String] = EconomyMarketSystem.TRADE_STALL_KEYS
 
 func _build_default_trade_stall_orders() -> Dictionary:
-	var out: Dictionary = {}
-	for rk in TRADE_STALL_KEYS:
-		var def_res := 150 if rk in ["grain", "wood", "stone"] else (60 if rk in ["coal", "iron", "herb", "spirit_stone"] else 10)
-		out[rk] = {"enabled": false, "reserve": def_res}
-	return out
+	return EconomyMarketSystem.build_default_trade_stall_orders()
 
 func get_trade_stall_orders() -> Dictionary:
 	if trade_stall_orders.is_empty():
@@ -6079,69 +6098,10 @@ func set_trade_stall_order(res_key: String, enabled: bool, reserve: int) -> void
 	AudioManager.play_sfx("ui_click")
 
 func get_trade_road_score(b_pos: Vector2i) -> float:
-	var score := 0.0
-	for dy in range(-5, 6):
-		for dx in range(-5, 6):
-			var gp := b_pos + Vector2i(dx, dy)
-			if roads.has(gp):
-				var rd: Variant = roads[gp]
-				if rd is Dictionary and not bool((rd as Dictionary).get("under_construction", false)):
-					var rtype := String((rd as Dictionary).get("type", "mud"))
-					score += (1.8 if rtype in ["stone", "spirit"] else (1.3 if rtype == "brick" else 0.8))
-	return clampf(score / 22.0, 0.0, 1.0)
+	return EconomyMarketSystem.get_trade_road_score(roads, b_pos)
 
 func process_passing_merchant_purchase(building_uid: int) -> Dictionary:
-	var b := get_building_by_uid(building_uid)
-	if b.is_empty() or not is_building_operational(b):
-		return {"ok": false, "message": "商铺未就绪"}
-	var orders := get_trade_stall_orders()
-	var prices := get_market_prices()
-	var road_score := get_trade_road_score(b.get("grid_pos", valley_center))
-	var lvl := maxi(1, int(b.get("level", 1)))
-	var b_bonus := 1.0 + road_score * 0.22 + float(lvl - 1) * 0.08
-	var total_silver := 0.0
-	var total_ss := 0.0
-	var bought_parts: Array[String] = []
-	var max_batch := 20 + lvl * 10
-
-	for rk in TRADE_STALL_KEYS:
-		var ord: Dictionary = orders.get(rk, {})
-		if not bool(ord.get("enabled", false)):
-			continue
-		var reserve := maxi(0, int(ord.get("reserve", 50)))
-		var avail := int(floor(float(resources.get(rk, 0.0)))) - reserve
-		if avail <= 0:
-			continue
-		var batch_cap := 6 if rk in ["pill", "talisman_guard", "talisman_thunder"] else max_batch
-		var qty := mini(avail, rng.randi_range(maxi(1, batch_cap / 2), batch_cap))
-		if qty <= 0:
-			continue
-		var unit_p := float((prices.get(rk, {}) as Dictionary).get("sell", 2.0)) * b_bonus
-		if not spend_resources({rk: qty}):
-			continue
-		_apply_market_pressure(rk, qty, true)
-		if rk in ["pill", "talisman_guard", "talisman_thunder"]:
-			var ss_gain := maxi(1, int(round(float(qty) * unit_p * 0.15)))
-			total_ss += float(ss_gain)
-		else:
-			total_silver += snappedf(float(qty) * unit_p, 0.1)
-		bought_parts.append("%s×%d" % [GameData.get_res_cn(rk), qty])
-		if bought_parts.size() >= 3:
-			break
-
-	if bought_parts.is_empty():
-		return {"ok": false, "message": "暂无超出保留线的上架货物"}
-	var rew := {}
-	if total_silver > 0.0:
-		rew["silver"] = snappedf(total_silver, 0.1)
-	if total_ss > 0.0:
-		rew["spirit_stone"] = total_ss
-	if not rew.is_empty():
-		add_resources(rew)
-	var gain_txt := ("银两+%.0f " % total_silver if total_silver > 0.0 else "") + ("灵石+%.0f" % total_ss if total_ss > 0.0 else "")
-	var msg := "【行商采购】路过商队于【%s】购走 %s，入账 %s" % [String(b.get("name", "坊市")), "、".join(bought_parts), gain_txt.strip_edges()]
-	log_message.emit(msg, "gold")
-	return {"ok": true, "silver": total_silver, "spirit_stone": total_ss, "items": bought_parts, "popup": "%s %s" % [bought_parts[0], gain_txt.strip_edges()], "message": msg}
+	return EconomyMarketSystem.process_passing_merchant_purchase(self, building_uid)
 
 func cast_card_decree(card_id: String) -> Dictionary:
 	if not owned_card_ids.has(card_id):

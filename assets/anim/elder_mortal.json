@@ -1,0 +1,119 @@
+{
+  "id": "elder_mortal",
+  "frame_w": 64,
+  "frame_h": 80,
+  "pivot": [
+    32,
+    76
+  ],
+  "anims": {
+    "idle_se": {
+      "row": 0,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "idle_ne": {
+      "row": 1,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "walk_se": {
+      "row": 2,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "walk_ne": {
+      "row": 3,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "work_chop_se": {
+      "row": 4,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "work_chop_ne": {
+      "row": 5,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "work_mine_se": {
+      "row": 6,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "work_mine_ne": {
+      "row": 7,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "work_farm_se": {
+      "row": 8,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "work_farm_ne": {
+      "row": 9,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "carry_walk_se": {
+      "row": 10,
+      "frames": 6,
+      "fps": 9,
+      "loop": true
+    },
+    "carry_walk_ne": {
+      "row": 11,
+      "frames": 6,
+      "fps": 9,
+      "loop": true
+    },
+    "rest_se": {
+      "row": 12,
+      "frames": 4,
+      "fps": 4,
+      "loop": true
+    },
+    "sleep_se": {
+      "row": 13,
+      "frames": 4,
+      "fps": 3,
+      "loop": true
+    },
+    "hurt_se": {
+      "row": 14,
+      "frames": 3,
+      "fps": 10,
+      "loop": false
+    },
+    "hurt_ne": {
+      "row": 15,
+      "frames": 3,
+      "fps": 10,
+      "loop": false
+    },
+    "die_se": {
+      "row": 16,
+      "frames": 5,
+      "fps": 8,
+      "loop": false
+    },
+    "die_ne": {
+      "row": 17,
+      "frames": 5,
+      "fps": 8,
+      "loop": false
+    }
+  }
+}

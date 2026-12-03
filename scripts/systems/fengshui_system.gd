@@ -28,9 +28,10 @@ const LINK_BONUSES: Dictionary = {
 	"水->木": 0.30,
 }
 
-static func evaluate(buildings: Array, radius: int = 2) -> Dictionary:
+static func evaluate(buildings: Array, radius: int = 2, roads: Dictionary = {}) -> Dictionary:
 	var links: Array[Dictionary] = []
 	var building_bonuses: Dictionary = {}
+	var spatial_tags: Dictionary = {}
 	var seen_pairs: Dictionary = {}
 
 	for b in buildings:
@@ -76,6 +77,46 @@ static func evaluate(buildings: Array, radius: int = 2) -> Dictionary:
 					"bonus_pct": int(round(pct * 100.0)),
 				})
 
+	# Spatial functional synergies: road-linked commerce, academy/ancestral housing, spirit/flame workshops
+	for b in buildings:
+		if bool(b.get("under_construction", false)) and not bool(b.get("upgrade_in_progress", false)):
+			continue
+		var uid: int = b.uid
+		var bid := String(b.get("id", ""))
+		var pos_b: Vector2i = b.get("grid_pos", Vector2i.ZERO)
+		var tags: Array[String] = []
+		if not roads.is_empty() and bid in ["market", "town_inn", "sect_guild", "city_guild_hall"]:
+			var has_road := false
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if roads.has(pos_b + d):
+					has_road = true
+					break
+			if has_road:
+				building_bonuses[uid] = float(building_bonuses.get(uid, 0.0)) + 0.25
+				tags.append("通衢商路 +25%")
+		if bid in ["hut", "brick_house", "gentry_manor", "city_mansion_block"]:
+			for other in buildings:
+				if bool(other.get("under_construction", false)):
+					continue
+				if String(other.get("id", "")) in ["ancestral_hall", "town_academy", "city_imperial_college"]:
+					var p_o: Vector2i = other.get("grid_pos", Vector2i.ZERO)
+					if absi(pos_b.x - p_o.x) + absi(pos_b.y - p_o.y) <= 3:
+						building_bonuses[uid] = float(building_bonuses.get(uid, 0.0)) + 0.15
+						tags.append("书香族庇 +15%")
+						break
+		if bid in ["alchemy_pavilion", "smithy", "city_artifact_workshop", "sect_pill_sanctuary"]:
+			for other in buildings:
+				if bool(other.get("under_construction", false)):
+					continue
+				if String(other.get("id", "")) in ["cave_flame_chamber", "spirit_array", "immortal_abode"]:
+					var p_o: Vector2i = other.get("grid_pos", Vector2i.ZERO)
+					if absi(pos_b.x - p_o.x) + absi(pos_b.y - p_o.y) <= 3:
+						building_bonuses[uid] = float(building_bonuses.get(uid, 0.0)) + 0.20
+						tags.append("地火聚灵 +20%")
+						break
+		if not tags.is_empty():
+			spatial_tags[uid] = tags
+
 	var total_aura := 0.0
 	var bonus_sum := 0.0
 	for b in buildings:
@@ -98,6 +139,7 @@ static func evaluate(buildings: Array, radius: int = 2) -> Dictionary:
 		"avg_bonus_pct": avg_pct,
 		"links": links,
 		"building_bonuses": building_bonuses,
+		"spatial_tags": spatial_tags,
 	}
 
 static func preview_at(building_id: String, grid_pos: Vector2i, existing_buildings: Array, radius: int = 2) -> Array[Dictionary]:

@@ -82,7 +82,7 @@ func open_modal(enc: Dictionary) -> void:
 			btn.pressed.connect(func() -> void:
 				AudioManager.play_sfx("ui_click")
 				var outcome := GameState.respond_encounter(eid_copy, cid_copy)
-				if outcome == "__DISPATCHED__" or cid_copy in ["leave_cave", "decline"] or outcome.is_empty():
+				if outcome == "__DISPATCHED__" or outcome == "__ENTERED_CAVE_WORLD__" or cid_copy in ["leave_cave", "decline"] or outcome.is_empty():
 					_pending_return_uid = -1
 					visible = false
 					return

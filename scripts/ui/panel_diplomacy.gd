@@ -3,6 +3,8 @@ extends PanelContainer
 ## 交涉互动总面板 (PanelDiplomacy) - 上宗交涉 / 邻邦外交 / 散修传闻 / 四季坊市
 
 const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
+const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
+const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
 
 const MARKET_ORDER := [
 	"grain", "wood", "stone", "coal", "iron", "herb",
@@ -56,6 +58,11 @@ var _current_tab: String = "sects"
 var _focus_neighbor_uid: int = -1
 var _world_map: Node = null
 var _vault_expanded: Dictionary = {}
+var _universe_vault_expanded: Dictionary = {}
+var _universe_filter: String = "supreme"
+var _universe_section: VBoxContainer = null
+var _universe_grid: GridContainer = null
+var _universe_filter_btns: Dictionary = {}
 var _refresh_queued: bool = false
 var _cave_live_timer: float = 0.0
 var _cave_status_nodes: Dictionary = {}
@@ -109,6 +116,11 @@ func _ready() -> void:
 	)
 	if GameState.has_signal("affiliations_changed"):
 		GameState.connect("affiliations_changed", func(_s: Array) -> void:
+			if visible:
+				_queue_refresh()
+		)
+	if GameState.has_signal("subordinate_sects_changed"):
+		GameState.connect("subordinate_sects_changed", func(_s: Array) -> void:
 			if visible:
 				_queue_refresh()
 		)
@@ -305,6 +317,7 @@ func _refresh_sects() -> void:
 		lbl.add_theme_font_size_override("font_size", 12)
 		card.add_child(lbl)
 		_sects_grid.add_child(card)
+		_refresh_sect_universe()
 		return
 
 	for sect in sects:
@@ -553,11 +566,17 @@ func _refresh_sects() -> void:
 
 				var vbtn := Button.new()
 				vbtn.name = "BtnRedeemVault_%s_%s" % [sid, vid]
-				vbtn.custom_minimum_size = Vector2(68, 22)
+				vbtn.custom_minimum_size = Vector2(74, 22)
 				vbtn.add_theme_font_size_override("font_size", 10)
+				var is_locked := bool(vit.get("locked", false))
 				if already:
 					vbtn.text = "已收录"
 					vbtn.disabled = true
+					XianxiaTheme.apply_compact_button_variant(vbtn, "slate")
+				elif is_locked:
+					vbtn.text = "需%s" % String(vit.get("unlock_rank_label", "高阶"))
+					vbtn.disabled = true
+					vbtn.tooltip_text = "需贡献 %d 解锁" % int(vit.get("required_contrib", 0))
 					XianxiaTheme.apply_compact_button_variant(vbtn, "slate")
 				elif contrib < vcost:
 					vbtn.text = "差%d" % (vcost - contrib)
@@ -634,6 +653,268 @@ func _refresh_sects() -> void:
 
 		card.add_child(vb)
 		_sects_grid.add_child(card)
+	_refresh_sect_universe()
+
+
+func _ensure_universe_section() -> void:
+	if _tab_sects == null or _universe_section != null:
+		return
+	_universe_section = VBoxContainer.new()
+	_universe_section.name = "SectUniverseSection"
+	_universe_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_universe_section.add_theme_constant_override("separation", 6)
+
+	var header := Label.new()
+	header.text = "诸天万宗图鉴（九宗百派 · 六阶藏经阁 · 收服下宗）"
+	header.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+	header.add_theme_font_size_override("font_size", 14)
+	_universe_section.add_child(header)
+
+	var filter_row := HFlowContainer.new()
+	filter_row.add_theme_constant_override("h_separation", 6)
+	filter_row.add_theme_constant_override("v_separation", 4)
+	var filters := [
+		["supreme", "绝世九宗"],
+		["upstream", "上游"],
+		["midstream", "中游"],
+		["downstream", "下游"],
+		["minor", "可拉拢小宗"],
+		["subordinate", "已收服下宗"],
+	]
+	for fpair in filters:
+		var fkey: String = fpair[0]
+		var flabel: String = fpair[1]
+		var fbtn := Button.new()
+		fbtn.name = "BtnUniverseFilter_" + fkey
+		fbtn.text = flabel
+		fbtn.custom_minimum_size = Vector2(96, 26)
+		fbtn.add_theme_font_size_override("font_size", 11)
+		fbtn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_universe_filter = fkey
+			_refresh_sect_universe()
+		)
+		filter_row.add_child(fbtn)
+		_universe_filter_btns[fkey] = fbtn
+	_universe_section.add_child(filter_row)
+
+	_universe_grid = GridContainer.new()
+	_universe_grid.name = "SectUniverseGrid"
+	_universe_grid.columns = 2
+	_universe_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_universe_grid.add_theme_constant_override("h_separation", 8)
+	_universe_grid.add_theme_constant_override("v_separation", 8)
+	_universe_section.add_child(_universe_grid)
+	_tab_sects.add_child(_universe_section)
+
+
+func _refresh_sect_universe() -> void:
+	_ensure_universe_section()
+	if _universe_grid == null:
+		return
+	for fkey in _universe_filter_btns.keys():
+		var b: Button = _universe_filter_btns[fkey]
+		if b:
+			XianxiaTheme.apply_compact_button_variant(b, "gold" if String(fkey) == _universe_filter else "slate")
+
+	for c in _universe_grid.get_children():
+		_universe_grid.remove_child(c)
+		c.queue_free()
+
+	var all_sects: Array[Dictionary] = GameState.get_sects_universe()
+	var filtered: Array[Dictionary] = []
+	if _universe_filter == "subordinate":
+		for sub in GameState.subordinate_sects:
+			filtered.append(sub)
+	else:
+		for s in all_sects:
+			if String(s.get("tier", "")) == _universe_filter:
+				filtered.append(s)
+
+	if filtered.is_empty():
+		var empty_card := PanelContainer.new()
+		empty_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		XianxiaTheme.apply_panel_variant(empty_card, "card")
+		var elbl := Label.new()
+		elbl.text = "当前分类暂无宗门（可先在「可拉拢小宗」中收编末流小派）。" if _universe_filter == "subordinate" else "当前分类暂无宗门记录。"
+		elbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
+		elbl.add_theme_font_size_override("font_size", 12)
+		empty_card.add_child(elbl)
+		_universe_grid.add_child(empty_card)
+		return
+
+	var all_manuals := GameState.get_all_manuals()
+	for s in filtered:
+		var sid := String(s.get("id", ""))
+		var sname := String(s.get("name", "宗门"))
+		var tier := String(s.get("tier", "downstream"))
+		var grade_label := String(s.get("grade_label", "%d品宗门" % int(s.get("grade", 9))))
+		var contrib := GameState.get_sect_contrib(sid)
+		var rank_key := GameState.get_sect_rank(sid)
+		var rank_label := String(SectUniverseData.RANK_LABELS.get(rank_key, "记名弟子"))
+		var is_sub := GameState.is_subordinate_sect(sid)
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(460, 0)
+		XianxiaTheme.apply_panel_variant(card, "card")
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 4)
+
+		var head := HBoxContainer.new()
+		var t_lbl := Label.new()
+		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t_lbl.text = "【%s】%s · %s" % [sname, grade_label, String(s.get("school", ""))]
+		t_lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if tier == "supreme" else XianxiaTheme.TEXT_PRIMARY)
+		t_lbl.add_theme_font_size_override("font_size", 13)
+		head.add_child(t_lbl)
+
+		var r_lbl := Label.new()
+		r_lbl.text = "%s · 贡献:%d" % [rank_label, contrib]
+		r_lbl.add_theme_color_override("font_color", XianxiaTheme.JADE)
+		r_lbl.add_theme_font_size_override("font_size", 11)
+		head.add_child(r_lbl)
+		vb.add_child(head)
+
+		var desc_lbl := Label.new()
+		desc_lbl.text = String(s.get("desc", ""))
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
+		desc_lbl.add_theme_font_size_override("font_size", 11)
+		vb.add_child(desc_lbl)
+
+		var act_row := HBoxContainer.new()
+		act_row.add_theme_constant_override("separation", 6)
+
+		var v_open := bool(_universe_vault_expanded.get(sid, false))
+		var btn_vault := Button.new()
+		btn_vault.name = "BtnUniverseVault_" + sid
+		btn_vault.custom_minimum_size = Vector2(118, 24)
+		btn_vault.add_theme_font_size_override("font_size", 11)
+		btn_vault.text = "收起藏经阁" if v_open else "藏经阁(6阶)"
+		XianxiaTheme.apply_compact_button_variant(btn_vault, "gold" if v_open else "slate")
+		var sid_v := sid
+		btn_vault.pressed.connect(func() -> void:
+			_universe_vault_expanded[sid_v] = not bool(_universe_vault_expanded.get(sid_v, false))
+			_refresh_sect_universe()
+		)
+		act_row.add_child(btn_vault)
+
+		if tier == "minor" and not is_sub:
+			var rec_chk := SectGenerator.can_recruit_minor_sect(s, GameState.get_player_sect_grade(), GameState.subordinate_sects)
+			var can_rec := bool(rec_chk.get("ok", false))
+			var btn_rec := Button.new()
+			btn_rec.name = "BtnRecruitMinor_" + sid
+			btn_rec.custom_minimum_size = Vector2(106, 24)
+			btn_rec.add_theme_font_size_override("font_size", 11)
+			btn_rec.text = "拉拢为下宗"
+			btn_rec.disabled = not can_rec
+			btn_rec.tooltip_text = "收编为本宗附属下宗，可派遣差事与收取岁贡" if can_rec else String(rec_chk.get("reason", ""))
+			XianxiaTheme.apply_compact_button_variant(btn_rec, "jade" if can_rec else "slate")
+			var sid_r := sid
+			btn_rec.pressed.connect(func() -> void:
+				var res := GameState.recruit_minor_sect(sid_r)
+				_handle_action_result(res, "已收服下宗！", "收编失败。")
+				_queue_refresh()
+			)
+			act_row.add_child(btn_rec)
+
+		if is_sub:
+			var sub_data := s
+			for sub_item in GameState.subordinate_sects:
+				if String(sub_item.get("id", "")) == sid:
+					sub_data = sub_item
+					break
+			var cd := int(sub_data.get("errand_cooldown", 0))
+			var trib_done := int(sub_data.get("tribute_collected_year", -1)) >= GameState.year
+
+			var btn_err := Button.new()
+			btn_err.name = "BtnSubErrand_" + sid
+			btn_err.custom_minimum_size = Vector2(96, 24)
+			btn_err.add_theme_font_size_override("font_size", 11)
+			btn_err.text = ("差事(冷%d)" % cd) if cd > 0 else "派遣差事"
+			btn_err.disabled = cd > 0
+			XianxiaTheme.apply_compact_button_variant(btn_err, "jade" if cd <= 0 else "slate")
+			var sid_e := sid
+			btn_err.pressed.connect(func() -> void:
+				var res := GameState.dispatch_subordinate_errand(sid_e, "gather")
+				_handle_action_result(res, "差事派遣成功！", "差事冷却中。")
+				_queue_refresh()
+			)
+			act_row.add_child(btn_err)
+
+			var btn_trib := Button.new()
+			btn_trib.name = "BtnSubTribute_" + sid
+			btn_trib.custom_minimum_size = Vector2(96, 24)
+			btn_trib.add_theme_font_size_override("font_size", 11)
+			btn_trib.text = "今年已收贡" if trib_done else "收取岁贡"
+			btn_trib.disabled = trib_done
+			XianxiaTheme.apply_compact_button_variant(btn_trib, "gold" if not trib_done else "slate")
+			var sid_t := sid
+			btn_trib.pressed.connect(func() -> void:
+				var res := GameState.collect_subordinate_tribute(sid_t)
+				_handle_action_result(res, "岁贡已入库！", "今年岁贡已收取。")
+				_queue_refresh()
+			)
+			act_row.add_child(btn_trib)
+
+		vb.add_child(act_row)
+
+		if v_open:
+			var v_items := GameState.get_sect_vault_items_for_sect(s)
+			for vit in v_items:
+				if String(vit.get("kind", "")) != "manual":
+					continue
+				var mid := String(vit.get("item_id", ""))
+				var mdict: Dictionary = all_manuals.get(mid, {})
+				var mgrade := String(mdict.get("grade", "凡下"))
+				var urank := String(vit.get("unlock_rank_label", vit.get("unlock_rank", "记名")))
+				var req_c := int(vit.get("required_contrib", 0))
+				var cost_c := int(vit.get("cost_contrib", 25))
+				var locked := bool(vit.get("locked", false))
+				var owned := GameState.owned_manuals.has(mid)
+
+				var mrow := HBoxContainer.new()
+				mrow.add_theme_constant_override("separation", 4)
+				var mlbl := Label.new()
+				mlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				mlbl.text = "[%s·%s] %s (%d贡献)" % [urank, mgrade, String(mdict.get("name", vit.get("name", mid))), cost_c]
+				mlbl.add_theme_font_size_override("font_size", 11)
+				mlbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED if (owned or locked) else XianxiaTheme.TEXT_PRIMARY)
+				mrow.add_child(mlbl)
+
+				var mbtn := Button.new()
+				mbtn.name = "BtnUnivRedeem_%s_%s" % [sid, mid]
+				mbtn.custom_minimum_size = Vector2(72, 22)
+				mbtn.add_theme_font_size_override("font_size", 10)
+				if owned:
+					mbtn.text = "已收录"
+					mbtn.disabled = true
+					XianxiaTheme.apply_compact_button_variant(mbtn, "slate")
+				elif locked:
+					mbtn.text = "需%d贡献" % req_c
+					mbtn.disabled = true
+					XianxiaTheme.apply_compact_button_variant(mbtn, "slate")
+				elif contrib < cost_c:
+					mbtn.text = "差%d" % (cost_c - contrib)
+					mbtn.disabled = true
+					XianxiaTheme.apply_compact_button_variant(mbtn, "slate")
+				else:
+					mbtn.text = "兑换"
+					XianxiaTheme.apply_compact_button_variant(mbtn, "jade")
+					var sid_m := sid
+					var mid_m := mid
+					mbtn.pressed.connect(func() -> void:
+						var res := GameState.redeem_universe_vault_manual(sid_m, mid_m)
+						_handle_action_result(res, "兑换成功！", "兑换失败。")
+						_queue_refresh()
+					)
+				mrow.add_child(mbtn)
+				vb.add_child(mrow)
+
+		card.add_child(vb)
+		_universe_grid.add_child(card)
 
 
 func _refresh_neighbors() -> void:

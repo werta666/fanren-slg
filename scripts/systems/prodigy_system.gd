@@ -319,7 +319,11 @@ static func evaluate(d: Dictionary, insight_bonus: float = 0.0) -> Dictionary:
 	if body_flat > 0:
 		notes.append("盘古炼体【%s】提供 +%d 保底战力（一力破万法）。" % [String(body_cult.get("tier_name", "")), body_flat])
 	var qi_power := int(round(base_p * float(bm.get("power", 1.0)) * (0.45 + float(fit) / 110.0) * maxf(0.5, 1.0 + float(rm.get("bonus", 0)) / 100.0) * float(art_cfg.get("bonus_power", 1.0)) * (0.85 + 0.15 * manual_qi_mult) * flame_mult * blood_combat_mult))
-	var final_power: int = qi_power + body_flat
+	var core_mult: float = clampf(float(d.get("core_power_mult", 1.0)), 1.0, 2.0)
+	var core_label: String = String(d.get("core_grade_label", ""))
+	if not core_label.is_empty():
+		notes.append("结丹品阶【%s】（战力 ×%.2f）。" % [core_label, core_mult])
+	var final_power: int = int(round(float(qi_power + body_flat) * core_mult))
 	var train_speed: float = float(rm.get("speed", 0.0)) * float(bm.get("qi_mult", 1.0)) * manual_qi_mult * (float(fit) / 75.0) * float(bstats.get("qi_mult", 1.0))
 	var can_leap: bool = (bool(bm.get("leap", false)) and fit >= 78) or (root == "five" and manual == "chaos_five") or int(bstats.get("tenths", 1)) >= 8
 	var mastery_cap: float = BloodlineData.get_manual_mastery_cap(d, manual_cfg)
@@ -351,6 +355,7 @@ static func evaluate(d: Dictionary, insight_bonus: float = 0.0) -> Dictionary:
 		"atk_mult": float(bstats.get("atk_mult", 1.0)),
 		"def_mult": float(bstats.get("def_mult", 1.0)),
 		"mastery_cap": mastery_cap,
+		"core_grade_label": core_label,
 	}
 
 static func preview_manual_fit(resident: Dictionary, manual_id: String) -> Dictionary:

@@ -1,0 +1,83 @@
+{
+  "id": "ghost_wisp",
+  "frame_w": 64,
+  "frame_h": 72,
+  "pivot": [
+    32,
+    68
+  ],
+  "anims": {
+    "idle_se": {
+      "row": 0,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "idle_ne": {
+      "row": 1,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "walk_se": {
+      "row": 2,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    "walk_ne": {
+      "row": 3,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    "attack_se": {
+      "row": 4,
+      "frames": 4,
+      "fps": 10,
+      "loop": false
+    },
+    "attack_ne": {
+      "row": 5,
+      "frames": 4,
+      "fps": 10,
+      "loop": false
+    },
+    "skill_se": {
+      "row": 6,
+      "frames": 4,
+      "fps": 10,
+      "loop": false
+    },
+    "skill_ne": {
+      "row": 7,
+      "frames": 4,
+      "fps": 10,
+      "loop": false
+    },
+    "hurt_se": {
+      "row": 8,
+      "frames": 2,
+      "fps": 10,
+      "loop": false
+    },
+    "hurt_ne": {
+      "row": 9,
+      "frames": 2,
+      "fps": 10,
+      "loop": false
+    },
+    "die_se": {
+      "row": 10,
+      "frames": 4,
+      "fps": 8,
+      "loop": false
+    },
+    "die_ne": {
+      "row": 11,
+      "frames": 4,
+      "fps": 8,
+      "loop": false
+    }
+  }
+}
