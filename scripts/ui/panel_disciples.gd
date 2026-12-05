@@ -668,8 +668,40 @@ func _refresh_selected_inspector() -> void:
 		_lbl_tag_whereabouts.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
 	else:
 		var ord_str := String(sel.get("cultivator_order", "idle"))
-		_lbl_tag_whereabouts.text = "[去向: 在山(%s)]" % (ord_str if realm_id != "mortal" else String(sel.get("job", "劳作")))
+		var ord_cn := "悬壶行医" if ord_str == "heal_patients" else ord_str
+		_lbl_tag_whereabouts.text = "[去向: 在山(%s)]" % (ord_cn if realm_id != "mortal" else String(sel.get("job", "劳作")))
 		_lbl_tag_whereabouts.add_theme_color_override("font_color", XianxiaTheme.AZURE)
+	if _btn_cure_illness and realm_id != "mortal" and _btn_cure_illness.get_parent():
+		var hbox := _btn_cure_illness.get_parent()
+		var doc_btn: Button = hbox.get_node_or_null("BtnToggleHealerOrder")
+		if doc_btn == null:
+			doc_btn = Button.new()
+			doc_btn.name = "BtnToggleHealerOrder"
+			doc_btn.custom_minimum_size = Vector2(96, 28)
+			doc_btn.add_theme_font_size_override("font_size", 11)
+			hbox.add_child(doc_btn)
+			doc_btn.pressed.connect(func() -> void:
+				if _selected_uid < 0:
+					return
+				var cur_s: Dictionary = {}
+				for rr in GameState.residents:
+					if int(rr.get("uid", -1)) == _selected_uid:
+						cur_s = rr
+						break
+				if cur_s.is_empty():
+					return
+				var next_o := "idle" if String(cur_s.get("cultivator_order", "idle")) == "heal_patients" else "heal_patients"
+				GameState.set_resident_cultivator_order(_selected_uid, next_o)
+				refresh()
+			)
+		var is_doc := String(sel.get("cultivator_order", "idle")) == "heal_patients"
+		doc_btn.visible = true
+		doc_btn.text = "取消行医" if is_doc else "指派行医"
+		XianxiaTheme.apply_compact_button_variant(doc_btn, "gold" if is_doc else "jade")
+	elif _btn_cure_illness and _btn_cure_illness.get_parent():
+		var doc_btn_m: Node = _btn_cure_illness.get_parent().get_node_or_null("BtnToggleHealerOrder")
+		if doc_btn_m is Control:
+			(doc_btn_m as Control).visible = false
 
 	_refresh_tab_stats(sel)
 	_refresh_tab_gear(sel, eval)
@@ -1200,7 +1232,14 @@ func _refresh_tab_social(sel: Dictionary) -> void:
 				var other_res := GameState.get_resident(other_uid)
 				var oname := String(other_res.get("name", "门人#%d" % other_uid)) if not other_res.is_empty() else "故人#%d" % other_uid
 				var r_val: Variant = rels[other_k]
-				var r_desc := String(r_val)
+				var r_desc := ""
+				if r_val is Dictionary:
+					var rd: Dictionary = r_val
+					var st_s := String(rd.get("status", rd.get("tag", "相识")))
+					var aff_i := int(rd.get("affection", 0))
+					r_desc = "%s (好感 %d)" % [st_s, aff_i] if aff_i != 0 else st_s
+				else:
+					r_desc = str(r_val)
 				var lbl := Label.new()
 				lbl.text = "- %s：【%s】" % [oname, r_desc]
 				lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if r_desc.contains("生死之交") else XianxiaTheme.JADE)

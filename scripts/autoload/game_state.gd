@@ -86,10 +86,11 @@ signal immortal_realm_unlocked(ascender_name: String)
 signal custom_vein_spawned(vein: Dictionary)
 signal saved_bases_changed(bases: Array[Dictionary])
 signal log_message(text: String, tone: String)
+signal climate_changed(weather_id: String, ambient_temp: float)
 
 const MAX_EQUIPPED_CARDS := 8
 const MAX_AFFILIATED_SECTS := 2
-const VALID_CULTIVATOR_ORDERS := ["idle", "meditate", "seclude", "study", "brew", "craft", "sword_patrol", "explore_cave"]
+const VALID_CULTIVATOR_ORDERS := ["idle", "meditate", "seclude", "study", "brew", "craft", "sword_patrol", "explore_cave", "heal_patients"]
 const SECONDS_PER_DAY := 1.0
 const DAYS_PER_MONTH := 30
 const SECONDS_PER_MONTH := 30.0
@@ -129,9 +130,14 @@ var game_started: bool = false
 var sim_speed: int = 1
 var elapsed_seconds: float = 0.0
 var year: int = 1
-var month: int = 1
+var month: int = 3
 var day: int = 1
 var month_progress: float = 0.0
+var current_weather: String = "clear"
+var ambient_temp: float = 9.0
+var heat_map: Dictionary = {}
+var frost_map: Dictionary = {}
+var winter_clothes_active: bool = false
 var current_era: int = 0
 var ascension_path: String = ""
 var ascension_pending: bool = false
@@ -313,13 +319,7 @@ func _process(delta: float) -> void:
 	calendar_changed.emit(year, month, get_season(), month_progress)
 
 func get_season() -> String:
-	if month <= 3:
-		return "春"
-	if month <= 6:
-		return "夏"
-	if month <= 9:
-		return "秋"
-	return "冬"
+	return GameData.SeasonClimateData.get_season_for_month(month)
 
 func start_new_game(seed_val: int = -1, chosen_map_size: int = DEFAULT_MAP_SIZE, neighbor_count: int = 2) -> void:
 	_cancel_pending_npc_tick()
@@ -381,9 +381,14 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	sim_speed = 1
 	elapsed_seconds = 0.0
 	year = 1
-	month = 1
+	month = 3
 	day = 1
 	month_progress = 0.0
+	current_weather = "clear"
+	ambient_temp = 9.0
+	heat_map = {}
+	frost_map = {}
+	winter_clothes_active = false
 	current_era = 0
 	ascension_path = ""
 	ascension_pending = false
@@ -607,13 +612,17 @@ func can_place_building(building_id: String, grid_pos: Vector2i) -> Dictionary:
 		return {"ok": false, "reason": "需先由天道卡牌或典籍解锁技艺【%s】" % GameData.get_tech_cn(tech_req)}
 	if grid_pos.x < 2 or grid_pos.x > map_size - 3 or grid_pos.y < 2 or grid_pos.y > map_size - 3:
 		return {"ok": false, "reason": "超出宗门地脉边界"}
-	if not get_building_at(grid_pos).is_empty():
-		return {"ok": false, "reason": "该地块已有建筑"}
+	var spr := String(cfg.get("sprite", ""))
+	for fp in GameData.PlacementValidator.get_footprint(building_id, grid_pos, spr):
+		if fp.x < 2 or fp.x > map_size - 3 or fp.y < 2 or fp.y > map_size - 3:
+			return {"ok": false, "reason": "超出宗门地脉边界"}
+		if not get_building_at(fp).is_empty():
+			return {"ok": false, "reason": "该地块已有建筑"}
 	if not can_afford(cfg.get("cost", {})):
 		return {"ok": false, "reason": "宗门资源不足"}
 	return {"ok": true, "reason": ""}
 
-func place_building(building_id: String, grid_pos: Vector2i, free: bool = false) -> Dictionary:
+func place_building(building_id: String, grid_pos: Vector2i, free: bool = false, flip_h: bool = false) -> Dictionary:
 	var cfg := GameData.get_building(building_id)
 	if cfg.is_empty():
 		return {}
@@ -647,8 +656,13 @@ func place_building(building_id: String, grid_pos: Vector2i, free: bool = false)
 		"build_progress": 0.0 if is_under else b_work,
 		"build_total": b_work,
 		"assigned_worker_uids": [] as Array[int],
+		"crop_id": GameData.CropData.get_default_crop_for_building(building_id) if GameData.CropData.is_crop_building(building_id) else "",
+		"heating_active": (int(cfg.get("heat_radius", 0)) > 0 and ambient_temp < 10.0),
+		"force_heat": false,
+		"flip_h": flip_h,
 	}
 	buildings.append(b)
+	_rebuild_climate_fields()
 
 	if not is_under:
 		_apply_race_weight(cfg.race, 12.0)
@@ -1148,7 +1162,13 @@ func transmute_building(uid: int, target_id: String, free: bool = false) -> bool
 
 func get_building_at(grid_pos: Vector2i) -> Dictionary:
 	for b in buildings:
-		if b.grid_pos == grid_pos:
+		var bid := String(b.get("id", ""))
+		var bpos: Vector2i = b.get("grid_pos", Vector2i.ZERO)
+		if bpos == grid_pos:
+			return b
+		var cfg := GameData.get_building(bid)
+		var spr := String(cfg.get("sprite", ""))
+		if grid_pos in GameData.PlacementValidator.get_footprint(bid, bpos, spr):
 			return b
 	return {}
 
@@ -2207,6 +2227,9 @@ func export_save_payload() -> Dictionary:
 		"month": month,
 		"day": day,
 		"month_progress": month_progress,
+		"current_weather": current_weather,
+		"ambient_temp": ambient_temp,
+		"winter_clothes_active": winter_clothes_active,
 		"current_era": current_era,
 		"ascension_path": ascension_path,
 		"ascension_pending": ascension_pending,
@@ -2315,6 +2338,16 @@ func import_save_payload(data: Dictionary) -> bool:
 	resources = (data.get("resources", {}) as Dictionary).duplicate(true)
 	storage_caps = (data.get("storage_caps", BASE_STORAGE_CAPS) as Dictionary).duplicate(true)
 	_assign_dict_array(buildings, data.get("buildings", []))
+	for bi in range(buildings.size()):
+		var b_d: Dictionary = buildings[bi]
+		var bid_d := String(b_d.get("id", ""))
+		if GameData.CropData.is_crop_building(bid_d) and String(b_d.get("crop_id", "")).is_empty():
+			b_d["crop_id"] = GameData.CropData.get_default_crop_for_building(bid_d)
+			buildings[bi] = b_d
+	current_weather = String(data.get("current_weather", "clear"))
+	var minfo_ld: Dictionary = GameData.SeasonClimateData.get_month_info(month)
+	ambient_temp = float(data.get("ambient_temp", float(minfo_ld.get("base_temp", 15.0))))
+	winter_clothes_active = bool(data.get("winter_clothes_active", false))
 	roads = (data.get("roads", {}) as Dictionary).duplicate(true)
 	_assign_str_array(owned_card_ids, data.get("owned_card_ids", []))
 	_assign_str_array(equipped_card_ids, data.get("equipped_card_ids", []))
@@ -3342,11 +3375,19 @@ func recruit_minor_sect(sect_id: String) -> Dictionary:
 	var check := SectGenerator.can_recruit_minor_sect(sect, get_player_sect_grade(), subordinate_sects)
 	if not bool(check.get("ok", false)):
 		return {"ok": false, "message": String(check.get("reason", "无法收编"))}
+	var rcost: Dictionary = SectGenerator.get_recruit_cost(sect)
+	if not can_afford(rcost):
+		return {"ok": false, "message": "拉拢条件不足：需灵石 %d、银两 %d、灵谷 %d" % [int(rcost.get("spirit_stone", 0)), int(rcost.get("silver", 0)), int(rcost.get("grain", 0))]}
+	spend_resources(rcost)
 	var sub := SectGenerator.recruit_minor_sect(sect, year)
 	subordinate_sects.append(sub)
 	subordinate_sects_changed.emit(subordinate_sects)
 	AudioManager.play_sfx("era_gong")
-	var msg := "【收服下宗】%s 已归附本宗，成为附属下宗！" % String(sub.get("name", sect_id))
+	var upkeep: Dictionary = sub.get("monthly_upkeep", {})
+	var msg := "【收服下宗】耗资灵石%d/银两%d/灵谷%d，【%s】归附本宗（月供灵石%d/银%d）！" % [
+		int(rcost.get("spirit_stone", 0)), int(rcost.get("silver", 0)), int(rcost.get("grain", 0)),
+		String(sub.get("name", sect_id)), int(upkeep.get("spirit_stone", 0)), int(upkeep.get("silver", 0))
+	]
 	log_message.emit(msg, "gold")
 	return {"ok": true, "sub_sect": sub, "message": msg}
 
@@ -3483,6 +3524,83 @@ func set_resident_auto_assist(uid: int, enabled: bool) -> bool:
 	_sync_disciples_projection()
 	residents_changed.emit(residents)
 	disciples_changed.emit(disciples)
+	return true
+
+
+func _rebuild_climate_fields() -> void:
+	var res: Dictionary = GameData.ClimateTemperatureSystem.rebuild_heat_field(buildings, ambient_temp)
+	heat_map = res.get("heat_map", {})
+	frost_map = res.get("frost_map", {})
+	var hemp_on := false
+	for b in buildings:
+		if is_building_operational(b) and String(b.get("crop_id", "")) == "warm_hemp":
+			hemp_on = true
+			break
+	winter_clothes_active = hemp_on
+
+
+func get_tile_temperature(grid_pos: Vector2i) -> float:
+	return GameData.ClimateTemperatureSystem.sample_temperature(grid_pos, ambient_temp, heat_map)
+
+
+func is_tile_frost_protected(grid_pos: Vector2i) -> bool:
+	return GameData.ClimateTemperatureSystem.is_frost_protected(grid_pos, frost_map)
+
+
+func set_building_crop(uid: int, crop_id: String) -> bool:
+	var idx := _find_building_idx(uid)
+	if idx < 0:
+		return false
+	var b: Dictionary = buildings[idx]
+	if not GameData.CropData.is_crop_building(String(b.get("id", ""))):
+		return false
+	b["crop_id"] = crop_id
+	buildings[idx] = b
+	_rebuild_climate_fields()
+	building_updated.emit(b)
+	return true
+
+
+func toggle_building_force_heat(uid: int) -> bool:
+	var idx := _find_building_idx(uid)
+	if idx < 0:
+		return false
+	var b: Dictionary = buildings[idx]
+	var next_val := not bool(b.get("force_heat", false))
+	b["force_heat"] = next_val
+	if next_val:
+		b["heating_active"] = true
+	elif ambient_temp >= 10.0:
+		b["heating_active"] = false
+	buildings[idx] = b
+	_rebuild_climate_fields()
+	building_updated.emit(b)
+	return true
+
+
+func cultivator_cure_resident(healer_uid: int, target_uid: int) -> bool:
+	var h_idx := _find_resident_idx(healer_uid)
+	var t_idx := _find_resident_idx(target_uid)
+	if h_idx < 0 or t_idx < 0:
+		return false
+	var h: Dictionary = residents[h_idx]
+	if int(GameData.get_realm(String(h.get("realm", "mortal"))).get("order", 0)) < 1:
+		return false
+	var t: Dictionary = residents[t_idx]
+	if String(t.get("health_state", "healthy")) != "sick":
+		return false
+	if int(resources.get("herb", 0)) >= 1:
+		spend_resources({"herb": 1})
+	t["health_state"] = "healthy"
+	t["illness_name"] = ""
+	t["strike_reason"] = ""
+	t["sick_days"] = 0
+	t["warmth"] = maxf(float(t.get("warmth", 60.0)), 90.0)
+	t["mood"] = minf(100.0, float(t.get("mood", 75.0)) + 12.0)
+	residents[t_idx] = t
+	_sync_disciples_projection()
+	residents_changed.emit(residents)
+	log_message.emit("【悬壶行医】修士 %s 运功施诊，治愈了 %s 的病症并平息罢工！" % [String(h.get("name", "修士")), String(t.get("name", "凡人"))], "jade")
 	return true
 
 func finish_resident_rest(uid: int) -> void:
@@ -3939,14 +4057,35 @@ func _on_day_tick() -> void:
 		r["mood"] = snappedf(mood, 0.1)
 
 		var hstate := String(r.get("health_state", "healthy"))
+		var is_mortal_unit := int(GameData.get_realm(realm_id).get("order", 0)) == 0
+		var cold_thresh_d := -2.0 if winter_clothes_active else 4.0
+		var r_tile_temp := ambient_temp
+		if is_mortal_unit:
+			var ab_uid := int(r.get("assigned_building_uid", -1))
+			if ab_uid >= 0:
+				var ab_d := get_building_by_uid(ab_uid)
+				if not ab_d.is_empty():
+					r_tile_temp = get_tile_temperature(ab_d.get("grid_pos", valley_center))
+			else:
+				r_tile_temp = get_tile_temperature(valley_center)
+
 		if hstate == "healthy" and realm_id == "mortal" and int(r.get("age", 18)) >= int(float(r.get("max_lifespan", 75)) * 0.85):
 			r["health_state"] = "elderly_frail"
 			hstate = "elderly_frail"
 			unassign_worker(int(r.get("uid", -1)))
+		elif hstate == "healthy" and is_mortal_unit and r_tile_temp < cold_thresh_d and rng.randf() < 0.04:
+			r["health_state"] = "sick"
+			r["sick_days"] = 0
+			r["illness_name"] = "风寒"
+			r["strike_reason"] = "风寒罢工"
+			hstate = "sick"
+			unassign_worker(int(r.get("uid", -1)))
+			log_message.emit("【严寒风寒】%s 受冻染上风寒并罢工！请建篝火/熔炉或指派修士行医诊治。" % String(r.get("name", "村民")), "warn")
 		elif hstate == "healthy" and (fat >= 90.0 or float(resources.get("grain", 0.0)) < 3.0) and rng.randf() < 0.0015:
 			r["health_state"] = "sick"
 			r["sick_days"] = 0
 			r["illness_name"] = GameData.ILLNESS_NAMES[rng.randi_range(0, GameData.ILLNESS_NAMES.size() - 1)]
+			r["strike_reason"] = "染疾罢工"
 			hstate = "sick"
 			unassign_worker(int(r.get("uid", -1)))
 		elif hstate == "sick":
@@ -3957,6 +4096,7 @@ func _on_day_tick() -> void:
 			if sdays >= force_days or rng.randf() < rec_chance:
 				r["health_state"] = "healthy"
 				r["illness_name"] = ""
+				r["strike_reason"] = ""
 				r["sick_days"] = 0
 				hstate = "healthy"
 
@@ -3968,9 +4108,18 @@ func _on_day_tick() -> void:
 				if spend_resources({"pill": 1}) or spend_resources({"herb": 2}):
 					r["health_state"] = "healthy"
 					r["illness_name"] = ""
+					r["strike_reason"] = ""
 
 		residents[i] = r
 		dirty = true
+
+	# Passive cultivator healers cure 1 sick resident per day per assigned doctor
+	for hr in residents:
+		if String(hr.get("cultivator_order", "idle")) == "heal_patients" and int(GameData.get_realm(String(hr.get("realm", "mortal"))).get("order", 0)) >= 1:
+			for sr in residents:
+				if String(sr.get("health_state", "healthy")) == "sick":
+					cultivator_cure_resident(int(hr.get("uid", -1)), int(sr.get("uid", -1)))
+					break
 
 	if dirty:
 		_sync_disciples_projection()
@@ -4011,6 +4160,14 @@ func _advance_calendar_month() -> void:
 
 func _on_month_tick() -> void:
 	var season := get_season()
+	var w_roll: Dictionary = GameData.SeasonClimateData.roll_weather(month, rng)
+	current_weather = String(w_roll.get("id", "clear"))
+	ambient_temp = float(w_roll.get("ambient_temp", 15.0))
+	var heat_res: Dictionary = GameData.ClimateTemperatureSystem.tick_monthly_heating(self)
+	_rebuild_climate_fields()
+	climate_changed.emit(current_weather, ambient_temp)
+	if int(heat_res.get("starved", 0)) > 0:
+		log_message.emit("【供暖缺柴】本月有 %d 座取暖设施因木/煤/灵石不足而熄火！" % int(heat_res.get("starved", 0)), "warn")
 	for mk in market_price_pressure.keys():
 		market_price_pressure[mk] = snappedf(lerpf(float(market_price_pressure[mk]), 1.0, 0.18), 0.01)
 	var aura_mult := 1.0
@@ -4085,12 +4242,26 @@ func _on_month_tick() -> void:
 					prod_totals["spirit_stone"] = float(prod_totals.spirit_stone) + float(prod.get("spirit_stone", 0.0)) * total_mult * aura_mult
 			_:
 				if bool(st.requires):
-					for pk in ["grain", "wood", "stone", "iron", "silver", "coal", "herb", "spirit_stone", "spirit_jade", "pill", "morale"]:
-						if prod.has(pk):
-							var p_amt := float(prod[pk]) * total_mult
-							if pk in ["spirit_stone", "spirit_jade"]:
-								p_amt *= aura_mult
-							prod_totals[pk] = float(prod_totals.get(pk, 0.0)) + p_amt
+					if GameData.CropData.is_crop_building(String(b.id)):
+						var cid := String(b.get("crop_id", ""))
+						if cid.is_empty():
+							cid = GameData.CropData.get_default_crop_for_building(String(b.id))
+						var f_prot := is_tile_frost_protected(b.get("grid_pos", valley_center))
+						var crop_mult: float = GameData.CropData.get_effective_yield_mult(cid, season, f_prot, current_weather)
+						var ccfg: Dictionary = GameData.CropData.get_crop(cid)
+						var main_res := String(ccfg.get("resource_key", "grain"))
+						var base_out := float(prod.get("grain", prod.get("herb", 2.0)))
+						prod_totals[main_res] = float(prod_totals.get(main_res, 0.0)) + base_out * total_mult * crop_mult
+						var bonus_res: Dictionary = ccfg.get("bonus_resource", {})
+						for bk in bonus_res.keys():
+							prod_totals[bk] = float(prod_totals.get(bk, 0.0)) + float(bonus_res[bk]) * total_mult * crop_mult
+					else:
+						for pk in ["grain", "wood", "stone", "iron", "silver", "coal", "herb", "spirit_stone", "spirit_jade", "pill", "morale"]:
+							if prod.has(pk):
+								var p_amt := float(prod[pk]) * total_mult
+								if pk in ["spirit_stone", "spirit_jade"]:
+									p_amt *= aura_mult
+								prod_totals[pk] = float(prod_totals.get(pk, 0.0)) + p_amt
 
 	# Population grain consumption per resident based on realm
 	var pop := residents.size()
@@ -4138,11 +4309,32 @@ func _on_month_tick() -> void:
 	sect_envoy_cooldown_months = maxi(0, sect_envoy_cooldown_months - 1)
 	if not subordinate_sects.is_empty():
 		var sub_changed := false
+		var kept_subs: Array[Dictionary] = []
 		for si in range(subordinate_sects.size()):
-			var cd := int(subordinate_sects[si].get("errand_cooldown", 0))
+			var sub_s: Dictionary = subordinate_sects[si]
+			var cd := int(sub_s.get("errand_cooldown", 0))
 			if cd > 0:
-				subordinate_sects[si]["errand_cooldown"] = cd - 1
+				sub_s["errand_cooldown"] = cd - 1
 				sub_changed = true
+			var upkeep: Dictionary = sub_s.get("monthly_upkeep", {})
+			if upkeep.is_empty():
+				upkeep = SectGenerator.get_subordinate_monthly_upkeep(sub_s)
+				sub_s["monthly_upkeep"] = upkeep
+			if not upkeep.is_empty():
+				if can_afford(upkeep):
+					spend_resources(upkeep)
+					sub_s["loyalty"] = mini(100, int(sub_s.get("loyalty", 70)) + 1)
+				else:
+					var next_loy := int(sub_s.get("loyalty", 70)) - 18
+					sub_s["loyalty"] = next_loy
+					sub_changed = true
+					if next_loy <= 0:
+						log_message.emit("【下宗离叛】因长期拖欠供养资源，【%s】断绝附属关系自行离去！" % String(sub_s.get("name", "下宗")), "danger")
+						continue
+					else:
+						log_message.emit("【供养告急】无力支付下宗【%s】本月供养（灵石%d/银%d），忠诚降至 %d！" % [String(sub_s.get("name", "下宗")), int(upkeep.get("spirit_stone", 0)), int(upkeep.get("silver", 0)), next_loy], "warn")
+			kept_subs.append(sub_s)
+		subordinate_sects = kept_subs
 		if sub_changed:
 			subordinate_sects_changed.emit(subordinate_sects)
 
@@ -4514,6 +4706,8 @@ func _step_social_ecology() -> void:
 			continue
 		var rels_a: Dictionary = (ra.get("relationships", {}) as Dictionary).duplicate(true)
 		for k_uid in rels_a.keys():
+			if not (rels_a[k_uid] is Dictionary):
+				continue
 			var rec: Dictionary = rels_a[k_uid]
 			if int(rec.get("cooldown", 0)) > 0:
 				rec["cooldown"] = int(rec.get("cooldown", 0)) - 1
@@ -5322,13 +5516,31 @@ func _spawn_npc_settlements(count: int) -> void:
 		var gx := clampi(valley_center.x + off.x + rng.randi_range(-6, 6), 12, map_size - 13)
 		var gy := clampi(valley_center.y + off.y + rng.randi_range(-6, 6), 12, map_size - 13)
 		var tier_s := String(pr.tier)
+		var has_blood := rng.randf() < 0.55
+		var bt_pool := ["dragon", "yao", "demon", "ghost", "human"]
+		var chosen_bt := String(bt_pool[rng.randi_range(0, bt_pool.size() - 1)]) if has_blood else "human"
+		var chosen_bp := snappedf(rng.randf_range(0.15, 0.65), 0.05) if has_blood else 0.0
 		var init_bldgs: Array[Dictionary] = [
 			{"id": "hut", "offset": Vector2i(-3, 1)},
 			{"id": "farm", "offset": Vector2i(3, 1)},
 			{"id": "lumber", "offset": Vector2i(0, -3)},
 		]
 		if tier_s != "village":
-			init_bldgs.append({"id": "market", "offset": Vector2i(2, -2)})
+			init_bldgs.append({"id": "market", "offset": Vector2i(-3, -2)})
+		var init_manuals: Array[String] = []
+		var low_pool: Array[String] = ["qingshi_qi", "bull_bone", "houtu_qi", "wood_elixir", "iron_skin"]
+		var mid_pool: Array[String] = ["hundred_beast_body", "soul_banner", "flame_palm", "qingfeng_step"]
+		var m_roll := rng.randf()
+		if tier_s == "village":
+			if m_roll >= 0.55:
+				init_manuals.append(low_pool[rng.randi_range(0, low_pool.size() - 1)])
+		else:
+			if m_roll >= 0.30:
+				init_manuals.append(low_pool[rng.randi_range(0, low_pool.size() - 1)])
+			if m_roll >= 0.80:
+				var m2 := mid_pool[rng.randi_range(0, mid_pool.size() - 1)]
+				if not init_manuals.has(m2):
+					init_manuals.append(m2)
 		npc_settlements.append({
 			"uid": uid,
 			"name": String(pr.name),
@@ -5338,14 +5550,15 @@ func _spawn_npc_settlements(count: int) -> void:
 			"population": int(pr.pop),
 			"power": int(pr.power),
 			"silver": float(pr.silver),
-			"bloodline_type": String(pr.get("blood_type", "human")),
-			"bloodline_purity": float(pr.get("blood_purity", 0.25)),
+			"has_special_bloodline": has_blood,
+			"bloodline_type": chosen_bt,
+			"bloodline_purity": chosen_bp,
 			"favor": rng.randi_range(5, 20),
 			"stance": "neutral",
 			"affiliated_sect_name": "",
 			"trade_active": false,
 			"trade_goods": ["grain", "wood", "iron", "herb"],
-			"sale_manuals": (pr.manuals as Array).duplicate(),
+			"sale_manuals": init_manuals,
 			"sale_recipes": (pr.recipes as Array).duplicate(),
 			"sale_resources": (pr.res as Dictionary).duplicate(true),
 			"buildings": init_bldgs,

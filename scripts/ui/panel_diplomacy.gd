@@ -765,7 +765,14 @@ func _refresh_sect_universe() -> void:
 		var head := HBoxContainer.new()
 		var t_lbl := Label.new()
 		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t_lbl.text = "【%s】%s · %s" % [sname, grade_label, String(s.get("school", ""))]
+		const SCHOOL_CN := {
+			"sword": "剑道", "body": "炼体", "fire": "火道", "ice": "冰道",
+			"thunder": "雷法", "wood": "木灵", "shadow": "影道", "holy": "圣光",
+			"alchemy": "丹鼎", "array": "阵道", "witch": "巫道", "pangu": "盘古", "arcane": "玄法",
+		}
+		var raw_school := String(s.get("school", ""))
+		var school_cn := String(SCHOOL_CN.get(raw_school, raw_school))
+		t_lbl.text = "【%s】%s · %s" % [sname, grade_label, school_cn]
 		t_lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if tier == "supreme" else XianxiaTheme.TEXT_PRIMARY)
 		t_lbl.add_theme_font_size_override("font_size", 13)
 		head.add_child(t_lbl)
@@ -778,7 +785,24 @@ func _refresh_sect_universe() -> void:
 		vb.add_child(head)
 
 		var desc_lbl := Label.new()
-		desc_lbl.text = String(s.get("desc", ""))
+		var extra_cost := ""
+		if tier == "minor" and not is_sub:
+			var rcost_d: Dictionary = SectGenerator.get_recruit_cost(s)
+			var up_d: Dictionary = SectGenerator.get_subordinate_monthly_upkeep(s)
+			extra_cost = "\n拉拢代价：灵石 %d / 银两 %d / 灵谷 %d · 月供：灵石 %d / 银两 %d" % [
+				int(rcost_d.get("spirit_stone", 0)), int(rcost_d.get("silver", 0)), int(rcost_d.get("grain", 0)),
+				int(up_d.get("spirit_stone", 0)), int(up_d.get("silver", 0))
+			]
+		elif is_sub:
+			var loy_v := 70
+			var up_s: Dictionary = SectGenerator.get_subordinate_monthly_upkeep(s)
+			for sub_it in GameState.subordinate_sects:
+				if String(sub_it.get("id", "")) == sid:
+					loy_v = int(sub_it.get("loyalty", 70))
+					up_s = sub_it.get("monthly_upkeep", up_s)
+					break
+			extra_cost = "\n附属忠诚：%d%% · 每月供养：灵石 %d / 银两 %d" % [loy_v, int(up_s.get("spirit_stone", 0)), int(up_s.get("silver", 0))]
+		desc_lbl.text = String(s.get("desc", "")) + extra_cost
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
 		desc_lbl.add_theme_font_size_override("font_size", 11)
@@ -803,14 +827,25 @@ func _refresh_sect_universe() -> void:
 
 		if tier == "minor" and not is_sub:
 			var rec_chk := SectGenerator.can_recruit_minor_sect(s, GameState.get_player_sect_grade(), GameState.subordinate_sects)
-			var can_rec := bool(rec_chk.get("ok", false))
+			var rcost := SectGenerator.get_recruit_cost(s)
+			var afford_rec := GameState.can_afford(rcost)
+			var can_rec := bool(rec_chk.get("ok", false)) and afford_rec
 			var btn_rec := Button.new()
 			btn_rec.name = "BtnRecruitMinor_" + sid
 			btn_rec.custom_minimum_size = Vector2(106, 24)
 			btn_rec.add_theme_font_size_override("font_size", 11)
 			btn_rec.text = "拉拢为下宗"
 			btn_rec.disabled = not can_rec
-			btn_rec.tooltip_text = "收编为本宗附属下宗，可派遣差事与收取岁贡" if can_rec else String(rec_chk.get("reason", ""))
+			if can_rec:
+				btn_rec.tooltip_text = "耗资灵石%d/银%d/谷%d 收编为下宗，此后每月供养灵石%d/银%d" % [
+					int(rcost.get("spirit_stone", 0)), int(rcost.get("silver", 0)), int(rcost.get("grain", 0)),
+					int(SectGenerator.get_subordinate_monthly_upkeep(s).get("spirit_stone", 0)),
+					int(SectGenerator.get_subordinate_monthly_upkeep(s).get("silver", 0))
+				]
+			elif not bool(rec_chk.get("ok", false)):
+				btn_rec.tooltip_text = String(rec_chk.get("reason", ""))
+			else:
+				btn_rec.tooltip_text = "资源不足：需灵石 %d / 银两 %d / 灵谷 %d" % [int(rcost.get("spirit_stone", 0)), int(rcost.get("silver", 0)), int(rcost.get("grain", 0))]
 			XianxiaTheme.apply_compact_button_variant(btn_rec, "jade" if can_rec else "slate")
 			var sid_r := sid
 			btn_rec.pressed.connect(func() -> void:
@@ -998,13 +1033,15 @@ func _refresh_neighbors() -> void:
 		var aff_sect_str := String(n.get("affiliated_sect_name", ""))
 		var cult_n := int(n.get("cultivator_count", 0))
 		var n_bs := GameData.BloodlineData.get_bloodline_stats(n)
+		var has_sp_blood := bool(n.get("has_special_bloodline", float(n.get("bloodline_purity", 0.0)) > 0.05 or String(n.get("bloodline_type", "human")) != "human"))
+		var blood_txt := String(n_bs.badge_text) if has_sp_blood else "凡俗常脉(无传承)"
 		var meta := Label.new()
 		var sil_cur := float(n.get("silver", 0.0))
 		var sil_resv := float(n.get("silver_reserve", 80.0))
 		var sil_spendable := maxf(0.0, sil_cur - sil_resv)
 		meta.text = "人口:%d | 修士:%d | 战力:%.0f (我方%.2fx) | 好感:%d | 血脉:%s | %s%s\n可用购银:%.0f (保底留存%.0f)" % [
 			int(n.get("population", 0)), cult_n, npow, ratio, favor,
-			String(n_bs.badge_text),
+			blood_txt,
 			"已通商" if bool(n.get("trade_active", false)) else "未通商",
 			(" | 宗:%s" % aff_sect_str) if not aff_sect_str.is_empty() else "",
 			sil_spendable, sil_resv

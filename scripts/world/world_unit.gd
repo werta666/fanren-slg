@@ -26,6 +26,8 @@ enum State {
 	BUILDING,
 	ROAD_BUILDING,
 	WORKING_BUILDING,
+	WARMING_UP,
+	HEALING_PATIENT,
 }
 
 const SPIRIT_GLOW_SHADER_PATH := "res://assets/shaders/spirit_glow.gdshader"
@@ -40,6 +42,8 @@ const GATHER_DURATION := 2.6
 const UnitAnimator := preload("res://scripts/world/unit_animator.gd")
 const UnitAura := preload("res://scripts/world/unit_aura.gd")
 const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
+const SeasonClimateDataScript := preload("res://scripts/data/season_climate_data.gd")
+const VfxLibraryScript := preload("res://scripts/world/vfx_library.gd")
 const MINE_RES := ["stone", "coal", "iron", "spirit_stone", "spirit_jade"]
 
 var uid: int = 0
@@ -73,6 +77,11 @@ var mood: float = 80.0
 var fatigue: float = 10.0
 var health_state: String = "healthy"
 var illness_name: String = ""
+var strike_reason: String = ""
+var warmth: float = 100.0
+var is_cold: bool = false
+var _heal_target_uid: int = -1
+var _heal_cd: float = 0.0
 var personality: String = "diligent"
 var charm: int = 50
 var away_months: int = 0
@@ -365,7 +374,7 @@ func _state_anim(moving: bool) -> String:
 				return "study"
 			State.BREWING_ALCHEMY, State.CRAFTING:
 				return "craft"
-			State.GATHERING, State.BUILDING, State.ROAD_BUILDING, State.WORKING_BUILDING:
+			State.GATHERING, State.BUILDING, State.ROAD_BUILDING, State.WORKING_BUILDING, State.HEALING_PATIENT:
 				return "cast"
 			State.SICK_REST:
 				return "sleep"
@@ -377,7 +386,7 @@ func _state_anim(moving: bool) -> String:
 			return "work_mine"
 		State.WORKING_BUILDING:
 			return "work_farm"
-		State.RESTING:
+		State.RESTING, State.WARMING_UP:
 			return "rest"
 		State.SICK_REST:
 			return "sleep"
@@ -450,6 +459,8 @@ func sync_from_resident(
 	fatigue = float(r.get("fatigue", 10.0))
 	health_state = String(r.get("health_state", "healthy"))
 	illness_name = String(r.get("illness_name", ""))
+	strike_reason = String(r.get("strike_reason", ""))
+	warmth = 100.0 if int(GameData.get_realm(realm_id).get("order", 0)) >= 1 else float(r.get("warmth", 100.0))
 	personality = String(r.get("personality", "diligent"))
 	charm = int(r.get("charm", 50))
 	away_months = int(r.get("away_months", 0))
@@ -681,7 +692,11 @@ func _get_state_text() -> String:
 		State.RESTING:
 			return "茶肆歇息"
 		State.SICK_REST:
-			return "卧病静养"
+			return "风寒·罢工" if illness_name == "风寒" else "染疾·罢工"
+		State.WARMING_UP:
+			return "烤火取暖"
+		State.HEALING_PATIENT:
+			return "悬壶行医"
 		State.BUILDING:
 			return "施工营建" if _arrived_at_order_spot else "前往工地"
 		State.ROAD_BUILDING:
@@ -721,6 +736,14 @@ func _update_label() -> void:
 		_label.visible = true
 		_label.text = unit_name
 		_label.add_theme_color_override("font_color", Color("#f0cc7a"))
+	elif health_state == "sick" and resident_uid >= 0:
+		_label.visible = true
+		_label.text = "[%s·罢工] %s" % [illness_name if not illness_name.is_empty() else "染疾", unit_name]
+		_label.add_theme_color_override("font_color", Color("#ef4444"))
+	elif is_cold and not _is_cultivator and resident_uid >= 0:
+		_label.visible = true
+		_label.text = "[受寒] %s" % unit_name
+		_label.add_theme_color_override("font_color", Color("#7dd3fc"))
 	elif is_selected:
 		_label.visible = true
 		_label.text = "%s · %s" % [unit_name, _get_state_text()]
@@ -1068,9 +1091,17 @@ func command_cultivator_order(order_type: String, sync_gamestate: bool = true) -
 		"brew": next_st = State.BREWING_ALCHEMY
 		"craft": next_st = State.CRAFTING
 		"sword_patrol": next_st = State.SWORD_PATROL
+		"heal_patients": next_st = State.HEALING_PATIENT
 		_:
 			stop_orders()
 			return
+
+	if next_st == State.HEALING_PATIENT:
+		_arrived_at_order_spot = false
+		_heal_target_uid = -1
+		_waypoints.clear()
+		_change_state(State.HEALING_PATIENT)
+		return
 
 	if next_st == State.SWORD_PATROL:
 		_arrived_at_order_spot = true
@@ -1352,7 +1383,11 @@ func _change_state(next_state: int) -> void:
 
 
 func _draw() -> void:
-	draw_circle(Vector2(0.0, 2.0), 8.0, Color(0.02, 0.03, 0.05, 0.45))
+	var sun_p: Dictionary = SeasonClimateDataScript.get_sun_params(int(GameState.month) if GameState != null else 3, fmod(float(GameState.day if GameState != null else 1) * 0.27, 1.0))
+	var sh_off := Vector2(float(sun_p.get("skew_x", 0.35)) * 4.5, 2.5)
+	draw_set_transform(sh_off, 0.0, Vector2(1.0, 0.55))
+	draw_circle(Vector2.ZERO, 8.5, sun_p.get("shadow_color", Color(0.02, 0.03, 0.05, 0.40)))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if is_selected:
 		draw_arc(Vector2(0.0, 1.0), 14.0, 0.0, TAU, 24, Color("#3ea88e"), 2.2)
 		draw_arc(Vector2(0.0, 1.0), 16.5, 0.0, TAU, 24, Color(0.941, 0.800, 0.478, 0.65), 1.2)
@@ -1418,7 +1453,59 @@ func _process(delta: float) -> void:
 	if is_prodigy or _is_cultivator or state == State.GATHERING:
 		queue_redraw()
 
+	if _is_cultivator:
+		warmth = 100.0
+		is_cold = false
+	elif resident_uid >= 0 and visitor_uid < 0 and ai_settlement_uid < 0 and GameState.has_method("get_tile_temperature"):
+		var tile_t: float = float(GameState.get_tile_temperature(current_grid))
+		var cold_thresh: float = -2.0 if bool(GameState.get("winter_clothes_active")) else 4.0
+		if tile_t < cold_thresh:
+			warmth = maxf(0.0, warmth - dt * clampf((cold_thresh - tile_t) * 0.45, 0.8, 5.0))
+		else:
+			warmth = minf(100.0, warmth + dt * 5.0)
+		is_cold = warmth < 35.0
+		if is_cold and health_state == "healthy" and not (state in [State.WARMING_UP, State.SICK_REST, State.RESTING]) and _world_map != null:
+			var warm_spot: Vector2i = _world_map.call("find_nearest_warm_spot", current_grid)
+			if warm_spot.x >= 0 and _set_path_to(warm_spot):
+				_arrived_at_order_spot = false
+				_change_state(State.WARMING_UP)
+
+	if _heal_cd > 0.0:
+		_heal_cd = maxf(0.0, _heal_cd - dt)
+
 	match state:
+		State.WARMING_UP:
+			if not _arrived_at_order_spot:
+				if _step_move(dt, 1.0):
+					_arrived_at_order_spot = true
+			else:
+				warmth = minf(100.0, warmth + dt * 16.0)
+				if warmth >= 90.0:
+					is_cold = false
+					if not _resume_saved_order():
+						if not try_auto_assign():
+							_change_state(State.IDLE)
+		State.HEALING_PATIENT:
+			if _is_cultivator and _world_map != null and _heal_cd <= 0.0:
+				var sick_u: WorldUnit = _world_map.call("find_nearest_sick_unit", current_grid)
+				if sick_u != null and is_instance_valid(sick_u):
+					if current_grid.distance_to(Vector2(sick_u.current_grid)) > 2.0:
+						if _waypoints.is_empty():
+							_set_path_to(sick_u.current_grid)
+						_step_move(dt, 1.3)
+					else:
+						_waypoints.clear()
+						VfxLibraryScript.spawn(_world_map.ysort_root, "tpl_lotus_bloom", sick_u.position, {"tint": Color("#4ade80"), "scale": 0.9})
+						if GameState.has_method("cultivator_cure_resident"):
+							GameState.cultivator_cure_resident(resident_uid, sick_u.resident_uid)
+						_world_map.call("_spawn_unit_popup", sick_u.position + Vector2(0, -40), "妙手回春！", Color("#4ade80"))
+						_heal_cd = 2.0
+				else:
+					# No sick unit right now: patrol gently while staying on healer duty
+					_step_move(dt, 0.8)
+					if _waypoints.is_empty() and _rng.randf() < 0.02:
+						var pat_g: Vector2i = _world_map.call("request_patrol_destination", current_grid, _world_map.valley_center)
+						_set_path_to(pat_g)
 		State.IDLE:
 			if _sprite and _sprite.visible:
 				_sprite.position.y = sin(_walk_phase * 0.5) * 0.6

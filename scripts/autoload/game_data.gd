@@ -27,6 +27,10 @@ const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
 const ManualVfxData := preload("res://scripts/data/manual_vfx_data.gd")
 const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
 const CaveWorldsData := preload("res://scripts/data/cave_worlds_data.gd")
+const SeasonClimateData := preload("res://scripts/data/season_climate_data.gd")
+const CropData := preload("res://scripts/data/crop_data.gd")
+const PlacementValidator := preload("res://scripts/world/placement_validator.gd")
+const ClimateTemperatureSystem := preload("res://scripts/systems/climate_temperature_system.gd")
 
 const ERAS := EraData.ERAS
 const ASCENSION_PATHS := EraData.ASCENSION_PATHS

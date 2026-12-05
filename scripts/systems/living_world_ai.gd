@@ -145,16 +145,17 @@ static func tick_month(gs: Node) -> void:
 		if float(ai_res.get("grain", 0.0)) >= 30.0 and rng.randf() < 0.50:
 			pop += 1
 
+		var has_sp_blood: bool = bool(n.get("has_special_bloodline", float(n.get("bloodline_purity", 0.0)) > 0.05))
 		var ai_bt: String = String(n.get("bloodline_type", "human"))
-		var ai_bp: float = float(n.get("bloodline_purity", 0.25))
-		if rng.randf() < 0.22 and ai_bp < 0.95:
+		var ai_bp: float = float(n.get("bloodline_purity", 0.0))
+		if has_sp_blood and rng.randf() < 0.22 and ai_bp < 0.95:
 			ai_bp = clampf(ai_bp + 0.04, 0.10, 1.00)
 			n["bloodline_purity"] = snappedf(ai_bp, 0.01)
 		var ai_bstats: Dictionary = BloodlineData.get_bloodline_stats({"bloodline_type": ai_bt, "bloodline_purity": ai_bp})
-		var ai_tenths: int = int(ai_bstats.get("tenths", 1))
+		var ai_tenths: int = int(ai_bstats.get("tenths", 1)) if has_sp_blood else 0
 		pw += int(round(float(rng.randi_range(12, 30) + cult_cnt * 6) * float(ai_bstats.get("atk_mult", 1.0))))
-		if ai_tenths >= 6:
-			var sm_cur: Array = n.get("sale_manuals", [])
+		var sm_cur: Array = n.get("sale_manuals", [])
+		if has_sp_blood and ai_tenths >= 6 and cult_cnt >= 2:
 			var race_unlock: String = ""
 			if ai_bt == "dragon":
 				race_unlock = "dragon_king_sutra"
@@ -164,6 +165,18 @@ static func tick_month(gs: Node) -> void:
 				race_unlock = "ghost_six_paths_sutra"
 			if not race_unlock.is_empty() and not sm_cur.has(race_unlock):
 				sm_cur.append(race_unlock)
+				n["sale_manuals"] = sm_cur
+		elif cult_cnt >= 1 and sm_cur.size() < 4 and rng.randf() < 0.08:
+			var tier_pool: Array[String] = ["qingshi_qi", "bull_bone", "houtu_qi", "wood_elixir"]
+			if tier == "town":
+				tier_pool = ["hundred_beast_body", "soul_banner", "flame_palm", "qingfeng_step"]
+			elif tier == "city":
+				tier_pool = ["qingyun_sword_scroll", "dragon_scale_art", "ziwei_array_canon"]
+			elif tier == "sect":
+				tier_pool = ["wanshou_taming_script", "qingyun_sword_scroll", "ziwei_array_canon"]
+			var cand_m := tier_pool[rng.randi_range(0, tier_pool.size() - 1)]
+			if not sm_cur.has(cand_m):
+				sm_cur.append(cand_m)
 				n["sale_manuals"] = sm_cur
 
 		var next_plan: Dictionary = {}
@@ -179,7 +192,17 @@ static func tick_month(gs: Node) -> void:
 				ai_res["stone"] = float(ai_res["stone"]) - 45.0
 				ai_res["silver"] = float(ai_res["silver"]) - 100.0
 				var built_id: String = String(next_plan["id"])
-				b_list.append({"id": built_id, "offset": next_plan["offset"]})
+				var used_offs: Dictionary = {Vector2i(0, 0): true, Vector2i(1, 0): true, Vector2i(0, 1): true, Vector2i(1, 1): true}
+				for ex_b in b_list:
+					if ex_b is Dictionary:
+						used_offs[ex_b.get("offset", Vector2i.ZERO)] = true
+				var cand_off: Vector2i = next_plan["offset"]
+				if used_offs.has(cand_off):
+					for alt_off in [Vector2i(-4, -3), Vector2i(4, -3), Vector2i(-4, 3), Vector2i(4, 3), Vector2i(0, -4), Vector2i(0, 4)]:
+						if not used_offs.has(alt_off):
+							cand_off = alt_off
+							break
+				b_list.append({"id": built_id, "offset": cand_off})
 				pw += int(next_plan["power_gain"])
 				if built_id == "immortal_abode":
 					cult_cnt += 1

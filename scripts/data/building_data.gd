@@ -56,6 +56,11 @@ static func _b(
 		"dao": p_extra.get("dao", []),
 		"transmute_to": p_extra.get("transmute_to", []),
 		"interactive_actions": p_extra.get("interactive_actions", []),
+		"heat_radius": int(p_extra.get("heat_radius", 0)),
+		"heat_power": float(p_extra.get("heat_power", 0.0)),
+		"heat_fuel": p_extra.get("heat_fuel", {}),
+		"frost_protect": bool(p_extra.get("frost_protect", false)),
+		"insulation": float(p_extra.get("insulation", 8.0 if p_cat == "housing" else 0.0)),
 		"description": p_desc,
 	}
 
@@ -82,7 +87,7 @@ static func _build_catalog() -> Dictionary:
 	add.call(_b("village_kiln", "青灰土陶炭窑", "village", "村子", "workshop", "火", "mortal", 0, "bldg_village_smithy", {"stone": 25, "wood": 20}, {"coal": 1.2}, "焖烧木炭陶瓦的村落土窑。"))
 	add.call(_b("village_well", "甘泉青石井台", "village", "村子", "civic", "水", "mortal", 0, "bldg_village_shrine", {"stone": 30}, {"morale": 0.4}, "清冽井水减少村落疫病，安稳人心。", {"mood_bonus": 1.5, "heal_power": 0.4}))
 	add.call(_b("village_militia_yard", "木栅围墙与乡勇哨台", "village", "村子", "defense", "金", "mortal", 0, "bldg_village_palisade", {"wood": 30, "stone": 25}, {"array_power": 8.0}, "村落木栅矮墙与土石防卫台，协同守御妖狼突袭。", {"defense_power": 14.0, "tower_range": 4.0, "tower_dmg": 10.0}))
-	add.call(_b("village_sheepfold", "山坡牧畜圈舍", "village", "村子", "gather", "土", "mortal", 0, "bldg_farm", {"wood": 30, "grain": 10}, {"grain": 2.0}, "圈养山羊家畜，提供肉食与毛皮。"))
+	add.call(_b("village_sheepfold", "山坡牧畜圈舍", "village", "村子", "gather", "土", "mortal", 0, "bldg_sheepfold", {"wood": 30, "grain": 10}, {"grain": 2.0}, "圈养山羊家畜，提供肉食与毛皮。"))
 	add.call(_b("village_charcoal_camp", "林边烧炭营", "village", "村子", "gather", "火", "mortal", 0, "bldg_coal_pit", {"wood": 20, "stone": 10}, {"coal": 1.5}, "伐木顺带烧制木炭的林间营地。", {"gather_speed_mult": 1.1, "yield_bonus": 0.20, "depot_for": ["coal"]}))
 	add.call(_b("village_cellar", "地窖储藏室", "village", "村子", "storage", "土", "mortal", 0, "bldg_village_granary", {"wood": 20, "stone": 25}, {}, "深挖避寒地窖，扩充粮食与药草存储。", {"storage_cap": {"grain": 90, "herb": 60}}))
 
@@ -190,6 +195,11 @@ static func _build_catalog() -> Dictionary:
 	add.call(_b("sword_stele", "护山剑碑", "sect", "宗门", "defense", "金", "human", 4, "bldg_sect_thunder_tower", {"stone": 160, "iron": 110, "spirit_stone": 240, "spirit_jade": 15}, {"sword_power": 36.0, "array_power": 28.0}, "蕴含太古剑意之护山石碑，自动斩杀来犯强敌并供剑修参悟剑意。", {"defense_power": 75.0, "tower_range": 8.0, "tower_dmg": 58.0, "dao": ["剑道"], "interactive_actions": ["comprehend_sword_intent"]}))
 	add.call(_b("soul_pagoda", "镇魂塔", "sect", "宗门", "defense", "阴煞", "ghost", 4, "bldg_soul_altar", {"stone": 155, "spirit_stone": 230, "spirit_jade": 16}, {"soul_power": 32.0, "array_power": 26.0}, "镇压八方怨煞、护持门人心魔不侵的九层镇魂宝塔。", {"defense_power": 70.0, "tower_range": 8.0, "tower_dmg": 52.0, "dao": ["魂道", "阵道"], "interactive_actions": ["refine_soul", "pacify_dao_heart"]}))
 
+	# v8: 3 Seasonal Heating Buildings
+	add.call(_b("village_bonfire", "暖冬篝火堆", "village", "村子", "civic", "火", "mortal", 0, "bldg_bonfire", {"wood": 15, "stone": 10}, {"morale": 0.4}, "冬日御寒篝火堆，入冬自动烧木供暖（半径4格 +14°C），防止凡人受寒罢工。", {"heat_radius": 4, "heat_power": 14.0, "heat_fuel": {"wood": 1.5}, "mood_bonus": 1.5, "requires_workers": false}))
+	add.call(_b("hearth_furnace", "石砌烘炭熔炉", "town", "城镇", "workshop", "火", "mortal", 1, "bldg_hearth_furnace", {"stone": 45, "iron": 15, "coal": 10}, {"coal": 0.5}, "石砌高效烘炭大熔炉，烧煤（缺煤自动烧木）供暖半径6格 +22°C，温暖工坊。", {"heat_radius": 6, "heat_power": 22.0, "heat_fuel": {"coal": 1.2}, "requires_workers": false}))
+	add.call(_b("spirit_heat_array", "地火聚温灵阵", "city", "城池", "cultivation", "火", "human", 2, "bldg_spirit_heat_array", {"stone": 75, "spirit_stone": 55, "coal": 15}, {"aura": 10.0}, "引动地脉火气的护田聚温灵阵！耗灵石维持半径9格 +30°C 并保护农田药园免受冬季霜冻。", {"heat_radius": 9, "heat_power": 30.0, "heat_fuel": {"spirit_stone": 1.0}, "frost_protect": true, "requires_workers": false}))
+
 	return m
 
 static var BUILDINGS: Dictionary = _build_catalog()
@@ -199,17 +209,17 @@ const ORDERED_IDS: Array[String] = [
 	"hut", "farm", "lumber", "coal_pit", "mine",
 	"village_granary", "village_warehouse", "village_teahouse", "village_clinic", "village_shrine",
 	"village_smithy", "village_watchtower", "village_dock", "village_herb_shed", "village_kiln",
-	"village_well", "village_militia_yard", "village_sheepfold", "village_charcoal_camp", "village_cellar",
+	"village_well", "village_militia_yard", "village_sheepfold", "village_charcoal_camp", "village_cellar", "village_bonfire",
 	# town (20)
 	"brick_house", "gentry_manor", "ancestral_hall", "town_inn", "market",
 	"lumber_mill", "waterwheel_farm", "body_dojo", "ancient_tree", "town_granary",
 	"town_warehouse", "town_vault", "town_theater", "town_academy", "town_clinic",
-	"town_wood_yard", "town_coal_depot", "town_herb_house", "town_constable", "town_winehouse",
+	"town_wood_yard", "town_coal_depot", "town_herb_house", "town_constable", "town_winehouse", "hearth_furnace",
 	# city (20)
 	"city_wall_gate", "city_yamen", "city_granary", "deep_coal_mine", "iron_foundry_mine",
 	"herb_garden", "training", "city_warehouse", "city_treasury", "city_spirit_vault",
 	"city_bathhouse", "city_tavern", "city_hospital", "city_imperial_college", "city_artifact_workshop",
-	"city_cultivator_inn", "city_mansion_block", "city_tower_wall", "city_silkworm_yard", "city_guild_hall", "spirit_stone_pit", "duel_arena",
+	"city_cultivator_inn", "city_mansion_block", "city_tower_wall", "city_silkworm_yard", "city_guild_hall", "spirit_stone_pit", "duel_arena", "spirit_heat_array",
 	# cave_mansion (24)
 	"immortal_abode", "spirit_vein_mine", "spirit_timber_yard", "alchemy_pavilion", "smithy",
 	"talisman_hall", "beast_pen", "demon_pool", "demon_forge", "yellow_spring_forge",

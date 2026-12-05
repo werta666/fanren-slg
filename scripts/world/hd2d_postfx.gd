@@ -2,6 +2,8 @@ extends Node
 class_name HD2DPostFX
 ## HD-2D atmosphere controller: 2D HDR glow, tilt-shift DoF shader, day/night CanvasModulate, and ambient particles.
 
+const SeasonClimateDataScript := preload("res://scripts/data/season_climate_data.gd")
+const SunShadowSystemScript := preload("res://scripts/world/sun_shadow_system.gd")
 const DOF_SHADER_PATH: String = "res://assets/shaders/tilt_shift_dof.gdshader"
 
 var _world_env: WorldEnvironment = null
@@ -10,6 +12,7 @@ var _dof_layer: CanvasLayer = null
 var _dof_rect: ColorRect = null
 var _fireflies: CPUParticles2D = null
 var _leaves: CPUParticles2D = null
+var _snow: CPUParticles2D = null
 var _time_acc: float = 0.0
 var _is_headless: bool = false
 
@@ -104,6 +107,25 @@ func _setup_ambient_particles() -> void:
 	_leaves.color = Color(0.88, 0.78, 0.42, 0.48)
 	parent_2d.add_child.call_deferred(_leaves)
 
+	_snow = CPUParticles2D.new()
+	_snow.name = "HD2DSnow"
+	_snow.z_index = 90
+	_snow.amount = 36
+	_snow.lifetime = 6.5
+	_snow.preprocess = 2.0
+	_snow.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_snow.emission_rect_extents = Vector2(820.0, 460.0)
+	_snow.direction = Vector2(0.35, 1.0)
+	_snow.spread = 24.0
+	_snow.gravity = Vector2(2.0, 14.0)
+	_snow.initial_velocity_min = 16.0
+	_snow.initial_velocity_max = 32.0
+	_snow.scale_amount_min = 2.0
+	_snow.scale_amount_max = 3.6
+	_snow.color = Color(0.94, 0.97, 1.0, 0.72)
+	_snow.emitting = false
+	parent_2d.add_child.call_deferred(_snow)
+
 func _process(delta: float) -> void:
 	if _is_headless:
 		return
@@ -118,13 +140,23 @@ func _process(delta: float) -> void:
 		_fireflies.position = cam_pos
 	if _leaves != null and is_instance_valid(_leaves):
 		_leaves.position = cam_pos
+	if _snow != null and is_instance_valid(_snow):
+		_snow.position = cam_pos
+
+	var cur_month: int = int(GameState.month) if GameState != null else 3
+	var cur_season: String = SeasonClimateDataScript.get_season_for_month(cur_month)
+	if _snow != null and is_instance_valid(_snow):
+		_snow.emitting = (cur_season == "冬")
+	if _fireflies != null and is_instance_valid(_fireflies):
+		_fireflies.emitting = (cur_season == "夏" or cur_season == "春")
+		_fireflies.color = Color(0.98, 0.78, 0.88, 0.50) if cur_season == "春" else Color(0.62, 0.98, 0.72, 0.55)
+	if _leaves != null and is_instance_valid(_leaves):
+		_leaves.emitting = (cur_season == "秋" or cur_season == "春")
+
+	var day_val: float = float(GameState.get("day")) if GameState.get("day") != null else 1.0
+	var day_phase: float = fmod(day_val + _time_acc * 0.04, 1.0)
+	var sun_p: Dictionary = SunShadowSystemScript.update_sun(cur_month, day_phase)
 
 	if _canvas_mod != null:
-		var day_val: float = float(GameState.get("day")) if GameState.get("day") != null else 1.0
-		var cycle: float = fmod(day_val + _time_acc * 0.04, 30.0) / 30.0
-		var phase: float = 0.5 - 0.5 * cos(cycle * TAU)
-		var noon := Color(1.0, 0.99, 0.97, 1.0)
-		var dusk := Color(0.95, 0.84, 0.76, 1.0)
-		var night := Color(0.76, 0.80, 0.92, 1.0)
-		var target_col: Color = noon.lerp(dusk, clampf(phase * 1.6, 0.0, 1.0)) if phase < 0.5 else dusk.lerp(night, clampf((phase - 0.5) * 2.0, 0.0, 1.0))
+		var target_col: Color = sun_p.get("light_tint", Color.WHITE)
 		_canvas_mod.color = _canvas_mod.color.lerp(target_col, minf(1.0, delta * 2.0))

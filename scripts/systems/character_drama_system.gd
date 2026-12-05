@@ -31,7 +31,7 @@ static func _has_relation_tag(res_a: Dictionary, uid_b: int, tag: String) -> boo
 	if not (rels_v is Dictionary):
 		return false
 	var rels: Dictionary = rels_v
-	if rels.has(uid_b) and String(rels[uid_b]) == tag:
+	if rels.has(uid_b) and rels[uid_b] is String and String(rels[uid_b]) == tag:
 		return true
 	var key_s: String = str(uid_b)
 	if rels.has(key_s):

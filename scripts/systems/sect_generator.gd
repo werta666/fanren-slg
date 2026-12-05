@@ -211,6 +211,28 @@ static func get_vault_manuals_for_rank(sect: Dictionary, contrib_or_rank: Varian
 	return out
 
 ## Subordinate Minor Sect Recruitment & Command Helpers
+static func get_recruit_cost(sect: Dictionary) -> Dictionary:
+	var g := clampi(int(sect.get("grade", 9)), 7, 9)
+	match g:
+		7:
+			return {"spirit_stone": 260, "silver": 480, "grain": 180}
+		8:
+			return {"spirit_stone": 180, "silver": 340, "grain": 140}
+		_:
+			return {"spirit_stone": 120, "silver": 240, "grain": 100}
+
+
+static func get_subordinate_monthly_upkeep(sect: Dictionary) -> Dictionary:
+	var g := clampi(int(sect.get("grade", 9)), 7, 9)
+	match g:
+		7:
+			return {"spirit_stone": 20, "silver": 36}
+		8:
+			return {"spirit_stone": 14, "silver": 26}
+		_:
+			return {"spirit_stone": 10, "silver": 18}
+
+
 static func can_recruit_minor_sect(sect: Dictionary, player_sect_grade: int = 9, subordinate_sects: Array = []) -> Dictionary:
 	if not bool(sect.get("recruitable", false)):
 		return {"ok": false, "reason": "仅末流小派可收编为附属宗门"}
@@ -218,9 +240,11 @@ static func can_recruit_minor_sect(sect: Dictionary, player_sect_grade: int = 9,
 	for sub in subordinate_sects:
 		if typeof(sub) == TYPE_DICTIONARY and String(sub.get("id", "")) == sid:
 			return {"ok": false, "reason": "该宗门已是本宗附属下属"}
+	if player_sect_grade > 6:
+		return {"ok": false, "reason": "仅大宗门可招揽下宗（需本宗达 6 品以上：晋升洞府时代或金丹坐镇）"}
 	var target_grade := int(sect.get("grade", 9))
-	if player_sect_grade > target_grade + 1:
-		return {"ok": false, "reason": "本宗品阶尚不足以震慑收编（需 %d 品以上）" % maxi(1, target_grade + 1)}
+	if player_sect_grade >= target_grade:
+		return {"ok": false, "reason": "本宗品阶尚不足以震慑收编（需高于 %d 品）" % target_grade}
 	return {"ok": true, "reason": ""}
 
 static func recruit_minor_sect(sect: Dictionary, world_year: int = 1) -> Dictionary:
@@ -230,6 +254,7 @@ static func recruit_minor_sect(sect: Dictionary, world_year: int = 1) -> Diction
 	sub["joined_year"] = world_year
 	sub["errand_cooldown"] = 0
 	sub["tribute_collected_year"] = -1
+	sub["monthly_upkeep"] = get_subordinate_monthly_upkeep(sect)
 	return sub
 
 static func collect_subordinate_tribute(sub_sect: Dictionary) -> Dictionary:

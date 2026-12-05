@@ -15,6 +15,7 @@ const CULTIVATOR_ORDER_LABELS := {
 	"sword_patrol": "御剑巡山",
 	"build": "协助营建",
 	"explore_cave": "探洞寻宝",
+	"heal_patients": "悬壶行医",
 }
 const CAP_LABELS := {
 	"grain": "灵谷", "wood": "灵木", "stone": "青石", "coal": "焦煤",
@@ -203,6 +204,9 @@ var _space_hold_active: bool = false
 var _space_press_ms: int = 0
 var _space_prev_speed: int = 4
 var _space_temp_pause_timer: float = 0.0
+var _btn_cult_heal: Button = null
+var _btn_heat_overlay: Button = null
+var _bldg_climate_box: VBoxContainer = null
 
 var _log_lines: Array[Dictionary] = []
 var _log_fade_timer: float = LOG_FADE_DURATION
@@ -333,6 +337,27 @@ func _apply_pixel_9slice_skins() -> void:
 	XianxiaTheme.set_btn_icon(_btn_cult_build, "ui_icon_build_hammer")
 	XianxiaTheme.apply_compact_button_variant(_btn_cult_stop, "cinnabar")
 	XianxiaTheme.set_btn_icon(_btn_cult_stop, "ui_act_stop")
+
+	if _btn_cult_sword and _btn_cult_sword.get_parent():
+		_btn_cult_heal = Button.new()
+		_btn_cult_heal.name = "BtnCultHeal"
+		_btn_cult_heal.text = "医疗"
+		_btn_cult_heal.tooltip_text = "指派修士悬壶行医，自动救治受寒/染疾罢工的凡人"
+		_btn_cult_heal.custom_minimum_size = Vector2(54, 26)
+		_btn_cult_heal.add_theme_font_size_override("font_size", 11)
+		XianxiaTheme.apply_compact_button_variant(_btn_cult_heal, "jade")
+		_btn_cult_sword.get_parent().add_child(_btn_cult_heal)
+
+	if _btn_fengshui and _btn_fengshui.get_parent():
+		_btn_heat_overlay = Button.new()
+		_btn_heat_overlay.name = "BtnHeatOverlay"
+		_btn_heat_overlay.text = "[T]温度"
+		_btn_heat_overlay.toggle_mode = true
+		_btn_heat_overlay.tooltip_text = "显示取暖热力图与防冻灵阵覆盖范围 (快捷键 T)"
+		_btn_heat_overlay.custom_minimum_size = Vector2(64, 24)
+		_btn_heat_overlay.add_theme_font_size_override("font_size", 11)
+		XianxiaTheme.apply_compact_button_variant(_btn_heat_overlay, "slate")
+		_btn_fengshui.get_parent().add_child(_btn_heat_overlay)
 
 	for act_btn in [
 		_btn_order_chop, _btn_order_mine, _btn_order_coal, _btn_order_iron,
@@ -652,6 +677,13 @@ func _connect_controls() -> void:
 	_btn_cult_sword.pressed.connect(func() -> void: _send_unit_order("sword_patrol"))
 	_btn_cult_build.pressed.connect(func() -> void: _send_unit_order("build"))
 	_btn_cult_stop.pressed.connect(func() -> void: _send_unit_order("stop"))
+	if _btn_cult_heal:
+		_btn_cult_heal.pressed.connect(func() -> void: _send_unit_order("heal_patients"))
+	if _btn_heat_overlay:
+		_btn_heat_overlay.toggled.connect(func(on: bool) -> void:
+			if _world_map and _world_map.has_method("set_heat_overlay_enabled"):
+				_world_map.call("set_heat_overlay_enabled", on)
+		)
 
 	if _btn_minimap_home:
 		_btn_minimap_home.pressed.connect(_on_minimap_home_pressed)
@@ -707,6 +739,10 @@ func _connect_game_state() -> void:
 	GameState.calendar_changed.connect(_on_calendar_changed)
 	if GameState.has_signal("day_changed"):
 		GameState.connect("day_changed", _on_day_changed)
+	if GameState.has_signal("climate_changed"):
+		GameState.connect("climate_changed", func(_wid: String, _t: float) -> void:
+			_on_day_changed(GameState.year, GameState.month, GameState.day, GameState.get_season())
+		)
 	if GameState.has_signal("skip_summary_ready"):
 		GameState.connect("skip_summary_ready", func(summary: Dictionary) -> void:
 			if _modal_skip_summary and _modal_skip_summary.has_method("open_modal"):
@@ -1007,7 +1043,16 @@ func _on_calendar_changed(yr: int, mon: int, season: String, _prog: float) -> vo
 
 func _on_day_changed(yr: int, mon: int, d: int, season: String) -> void:
 	if _lbl_year:
-		_lbl_year.text = "第%d年·%d月%d日·%s" % [yr, mon, d, season]
+		var wid := String(GameState.get("current_weather")) if GameState.get("current_weather") != null else "clear"
+		var winfo: Dictionary = GameData.SeasonClimateData.get_weather_info(wid)
+		var temp_v: float = float(GameState.get("ambient_temp")) if GameState.get("ambient_temp") != null else 15.0
+		_lbl_year.text = "第%d年·%d月%d日·%s · %s %.0f°C" % [yr, mon, d, season, String(winfo.get("name", "晴朗")), temp_v]
+		if temp_v <= 4.0:
+			_lbl_year.add_theme_color_override("font_color", Color("#7dd3fc"))
+		elif temp_v >= 29.0:
+			_lbl_year.add_theme_color_override("font_color", Color("#fb923c"))
+		else:
+			_lbl_year.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
 
 
 func _on_affiliation_changed(_sect: Dictionary) -> void:
@@ -1637,6 +1682,7 @@ func _highlight_cultivator_order(cur_order: String, assist_on: bool = false) -> 
 		[_btn_cult_brew, "brew", "slate"],
 		[_btn_cult_craft, "craft", "slate"],
 		[_btn_cult_sword, "sword_patrol", "gold"],
+		[_btn_cult_heal, "heal_patients", "jade"],
 		[_btn_cult_stop, "idle", "cinnabar"],
 	]
 	for pair in map:
@@ -1918,6 +1964,7 @@ func _refresh_building_interactive_actions(b: Dictionary, cfg: Dictionary) -> vo
 
 	var actions: Array = cfg.get("interactive_actions", [])
 	var is_op := GameState.is_building_operational(b)
+	_refresh_building_climate_panel(b, cfg, is_op)
 	_bldg_actions_flow.visible = is_op and not actions.is_empty()
 	if not _bldg_actions_flow.visible:
 		return
@@ -2144,3 +2191,84 @@ func _show_expedition_report(report: Dictionary) -> void:
 	if _exp_report_body:
 		_exp_report_body.text = "\n".join(lines)
 	_exp_report_modal.visible = true
+
+
+func _refresh_building_climate_panel(b: Dictionary, cfg: Dictionary, is_op: bool) -> void:
+	if _bldg_climate_box == null and _transmute_vbox:
+		var pnode := _transmute_vbox.get_parent()
+		if pnode:
+			_bldg_climate_box = VBoxContainer.new()
+			_bldg_climate_box.name = "BldgClimateBox"
+			_bldg_climate_box.add_theme_constant_override("separation", 4)
+			pnode.add_child(_bldg_climate_box)
+			pnode.move_child(_bldg_climate_box, _transmute_vbox.get_index())
+	if _bldg_climate_box == null:
+		return
+	for ch in _bldg_climate_box.get_children():
+		_bldg_climate_box.remove_child(ch)
+		ch.queue_free()
+
+	var bid := String(b.get("id", ""))
+	var buid := int(b.get("uid", -1))
+	var is_crop: bool = is_op and GameData.CropData.is_crop_building(bid)
+	var heat_r: int = int(cfg.get("heat_radius", 0))
+	var is_heater: bool = is_op and heat_r > 0
+	_bldg_climate_box.visible = is_crop or is_heater
+	if not _bldg_climate_box.visible:
+		return
+
+	var gp: Vector2i = b.get("grid_pos", GameState.valley_center)
+	var tile_t: float = GameState.get_tile_temperature(gp)
+	var f_prot: bool = GameState.is_tile_frost_protected(gp)
+
+	if is_crop:
+		var cid := String(b.get("crop_id", ""))
+		if cid.is_empty():
+			cid = GameData.CropData.get_default_crop_for_building(bid)
+		var ccfg: Dictionary = GameData.CropData.get_crop(cid)
+		var mult_now: float = GameData.CropData.get_effective_yield_mult(cid, GameState.get_season(), f_prot, GameState.current_weather)
+		var info_lbl := Label.new()
+		info_lbl.add_theme_font_size_override("font_size", 11)
+		info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var prot_txt := " · 聚温灵阵护田" if f_prot else ""
+		info_lbl.text = "当前作物【%s】· 地温 %.0f°C%s · 本季产率 %.0f%%" % [String(ccfg.get("name", cid)), tile_t, prot_txt, mult_now * 100.0]
+		info_lbl.add_theme_color_override("font_color", XianxiaTheme.CINNABAR if mult_now <= 0.0 else XianxiaTheme.JADE)
+		_bldg_climate_box.add_child(info_lbl)
+
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 4)
+		flow.add_theme_constant_override("v_separation", 4)
+		for cand in GameData.CropData.get_crops_for_building(bid, GameState.current_era):
+			var c_id := String(cand.get("id", ""))
+			var cbtn := Button.new()
+			cbtn.custom_minimum_size = Vector2(78, 24)
+			cbtn.add_theme_font_size_override("font_size", 11)
+			cbtn.text = String(cand.get("name", c_id))
+			cbtn.tooltip_text = String(cand.get("desc", ""))
+			XianxiaTheme.apply_compact_button_variant(cbtn, "gold" if c_id == cid else "slate")
+			cbtn.pressed.connect(func() -> void:
+				GameState.set_building_crop(buid, c_id)
+				_refresh_building_climate_panel(GameState.get_building_by_uid(buid), cfg, true)
+			)
+			flow.add_child(cbtn)
+		_bldg_climate_box.add_child(flow)
+
+	if is_heater:
+		var lit := bool(b.get("heating_active", false))
+		var forced := bool(b.get("force_heat", false))
+		var h_lbl := Label.new()
+		h_lbl.add_theme_font_size_override("font_size", 11)
+		h_lbl.text = "供暖半径 %d 格 (+%.0f°C) · %s" % [heat_r, float(cfg.get("heat_power", 0.0)), "燃烧供暖中" if lit else "春夏休眠/待燃"]
+		h_lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if lit else XianxiaTheme.TEXT_MUTED)
+		_bldg_climate_box.add_child(h_lbl)
+
+		var fbtn := Button.new()
+		fbtn.custom_minimum_size = Vector2(110, 24)
+		fbtn.add_theme_font_size_override("font_size", 11)
+		fbtn.text = "常燃: 开" if forced else "常燃: 关(入冬自动)"
+		XianxiaTheme.apply_compact_button_variant(fbtn, "gold" if forced else "slate")
+		fbtn.pressed.connect(func() -> void:
+			GameState.toggle_building_force_heat(buid)
+			_refresh_building_climate_panel(GameState.get_building_by_uid(buid), cfg, true)
+		)
+		_bldg_climate_box.add_child(fbtn)

@@ -27,6 +27,9 @@ const CombatControllerScript := preload("res://scripts/world/combat_controller.g
 const FloatingTextScript := preload("res://scripts/world/floating_text.gd")
 const FengshuiOverlayRenderer := preload("res://scripts/world/fengshui_overlay_renderer.gd")
 const BeastActorScript := preload("res://scripts/world/beast_actor.gd")
+const PlacementValidatorScript := preload("res://scripts/world/placement_validator.gd")
+const SunShadowSystemScript := preload("res://scripts/world/sun_shadow_system.gd")
+const SeasonClimateDataScript := preload("res://scripts/data/season_climate_data.gd")
 
 const CHUNK_SIZE := 16
 const MAX_CACHED_CHUNKS := 160
@@ -92,7 +95,8 @@ const WARM_GLOW_BUILDINGS := [
 	"alchemy_pavilion", "scripture_tower", "immortal_palace", "yao_tree", "demon_forge",
 	"village_teahouse", "village_shrine", "town_theater", "town_academy",
 	"city_bathhouse", "city_tavern", "city_imperial_college", "city_cultivator_inn",
-	"cave_dao_pavilion", "sect_spirit_spring", "sect_stargaze_tower", "sect_inheritance_hall"
+	"cave_dao_pavilion", "sect_spirit_spring", "sect_stargaze_tower", "sect_inheritance_hall",
+	"village_bonfire", "hearth_furnace", "spirit_heat_array"
 ]
 
 const ELEM_COLORS := {
@@ -123,6 +127,7 @@ var minimap_mode: String = "local"
 var generator: WorldGeneratorScript = null
 var fengshui_enabled: bool = false
 var build_mode_id: String = ""
+var build_mode_flip_h: bool = false
 var road_mode_type: String = ""
 var _road_painting: bool = false
 var _last_painted_road_grid: Vector2i = Vector2i(-999, -999)
@@ -163,6 +168,9 @@ var _minimap_pending_span: int = 160
 
 var _textures: Dictionary = {}
 var _tex_base_offset_cache: Dictionary = {}
+var _structure_occupied_cells: Dictionary = {}
+var heat_overlay_enabled: bool = false
+var _heat_overlay_layer: Node2D = null
 var _warm_light_tex: Texture2D = null
 var _tile_variants: Dictionary = {}
 var _world_atlas_tex: ImageTexture = null
@@ -236,12 +244,20 @@ func _ready() -> void:
 		road_layer.set("world_map", self)
 	if decal_layer:
 		decal_layer.visible = false
-	fengshui_layer.set_script(FengshuiOverlayRenderer)
+	if fengshui_layer:
+		fengshui_layer.set_script(FengshuiOverlayRenderer)
+		fengshui_layer.set("world_map", self)
+		_heat_overlay_layer = Node2D.new()
+		_heat_overlay_layer.name = "HeatOverlayLayer"
+		_heat_overlay_layer.z_index = fengshui_layer.z_index + 1
+		_heat_overlay_layer.visible = false
+		_heat_overlay_layer.set_script(_create_heat_overlay_script())
+		_heat_overlay_layer.set("world_map", self)
+		add_child(_heat_overlay_layer)
 	ghost_layer.set_script(_create_ghost_drawer_script())
 	effects_layer.set_script(_create_effects_drawer_script())
 	screen_overlay.set_script(_create_screen_overlay_script())
 
-	fengshui_layer.set("world_map", self)
 	ghost_layer.set("world_map", self)
 	effects_layer.set("world_map", self)
 	screen_overlay.set("world_map", self)
@@ -507,15 +523,15 @@ func get_elevation_at(g: Vector2i) -> int:
 	return int(_sample_cell_fast(g.x, g.y).elev)
 
 
-func _tex_base_offset(tex: Texture2D, fallback_h: float = 128.0) -> Vector2:
+func _tex_base_offset(tex: Texture2D, fallback_h: float = 128.0, ground_drop_px: float = 22.0) -> Vector2:
 	if tex == null:
-		return Vector2(0.0, -(fallback_h * 0.5) + 8.0)
-	var key: String = tex.resource_path if not tex.resource_path.is_empty() else str(tex.get_instance_id())
+		return Vector2(0.0, -(fallback_h * 0.5) + ground_drop_px)
+	var key: String = "%s|%d" % [tex.resource_path if not tex.resource_path.is_empty() else str(tex.get_instance_id()), int(round(ground_drop_px))]
 	if _tex_base_offset_cache.has(key):
 		return Vector2(0.0, float(_tex_base_offset_cache[key]))
 	var h: int = tex.get_height()
 	var w: int = tex.get_width()
-	var off_y: float = -(float(h) * 0.5) + 8.0
+	var off_y: float = -(float(h) * 0.5) + ground_drop_px
 	var img: Image = tex.get_image()
 	if img != null and not img.is_empty() and w > 0 and h > 0:
 		var bottom_y: int = -1
@@ -527,9 +543,22 @@ func _tex_base_offset(tex: Texture2D, fallback_h: float = 128.0) -> Vector2:
 			if bottom_y >= 0:
 				break
 		if bottom_y >= 0:
-			off_y = float(h) * 0.5 - float(bottom_y + 1)
+			off_y = float(h) * 0.5 - float(bottom_y + 1) + ground_drop_px
 	_tex_base_offset_cache[key] = off_y
 	return Vector2(0.0, off_y)
+
+
+func _building_base_offset(tex: Texture2D, fallback_h: float, is_large: bool) -> Vector2:
+	var drop_px := (float(TILE_H) - 2.0) if is_large else (float(TILE_H) * 0.5 - 2.0)
+	return _tex_base_offset(tex, fallback_h, drop_px)
+
+
+func _rebuild_structure_occupied_cells() -> void:
+	_structure_occupied_cells = PlacementValidatorScript.collect_structure_occupied_cells(GameState)
+	for ruid_v in _resource_prop_nodes.keys():
+		var ruid := int(ruid_v)
+		if _res_by_uid.has(ruid):
+			_update_resource_prop_visual(_res_by_uid[ruid])
 
 
 func _get_warm_light_tex() -> Texture2D:
@@ -573,6 +602,8 @@ func is_point_blocked(g: Vector2i) -> bool:
 	if not is_in_bounds(g):
 		return true
 	if not is_tile_walkable(g):
+		return true
+	if _structure_occupied_cells.has(g):
 		return true
 	for b in GameState.buildings:
 		var bid: String = String(b.get("id", ""))
@@ -744,6 +775,7 @@ func start_build_mode(building_id: String) -> void:
 	if build_mode_id == building_id:
 		return
 	build_mode_id = building_id
+	build_mode_flip_h = false
 	if GameState.selected_build_id != building_id:
 		GameState.select_build_blueprint(building_id)
 	AudioManager.play_sfx("ui_click")
@@ -755,6 +787,7 @@ func cancel_build_mode() -> void:
 	if build_mode_id.is_empty():
 		return
 	build_mode_id = ""
+	build_mode_flip_h = false
 	if GameState.selected_build_id != "":
 		GameState.select_build_blueprint("")
 	build_mode_changed.emit("")
@@ -802,6 +835,17 @@ func set_fengshui_enabled(enabled: bool) -> void:
 	fengshui_layer.visible = fengshui_enabled
 	fengshui_layer.queue_redraw()
 	fengshui_toggled.emit(fengshui_enabled)
+
+
+func toggle_heat_overlay() -> void:
+	set_heat_overlay_enabled(not heat_overlay_enabled)
+
+
+func set_heat_overlay_enabled(enabled: bool) -> void:
+	heat_overlay_enabled = enabled
+	if _heat_overlay_layer != null and is_instance_valid(_heat_overlay_layer):
+		_heat_overlay_layer.visible = heat_overlay_enabled
+		_heat_overlay_layer.queue_redraw()
 
 
 func focus_grid(grid_pos: Vector2i) -> void:
@@ -1312,6 +1356,8 @@ func _process(delta: float) -> void:
 
 	if fengshui_enabled:
 		fengshui_layer.queue_redraw()
+	if heat_overlay_enabled and _heat_overlay_layer != null:
+		_heat_overlay_layer.queue_redraw()
 	if not build_mode_id.is_empty() or not road_mode_type.is_empty():
 		ghost_layer.queue_redraw()
 
@@ -1346,6 +1392,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := (event as InputEventKey).keycode
 		if key == KEY_F:
 			toggle_fengshui()
+			get_viewport().set_input_as_handled()
+		elif key == KEY_T:
+			toggle_heat_overlay()
+			get_viewport().set_input_as_handled()
+		elif key == KEY_R and not build_mode_id.is_empty():
+			build_mode_flip_h = not build_mode_flip_h
+			AudioManager.play_sfx("ui_click")
+			ghost_layer.queue_redraw()
 			get_viewport().set_input_as_handled()
 		elif key == KEY_ESCAPE:
 			if not build_mode_id.is_empty():
@@ -1700,15 +1754,11 @@ func _emit_selection_changed() -> void:
 
 
 func _attempt_place_at(grid_pos: Vector2i) -> void:
-	for fp in get_building_footprint(build_mode_id, grid_pos):
-		if not is_in_bounds(fp) or is_point_blocked(fp):
-			FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(grid_pos), "此地势险峻或有林木/建筑阻挡！", Color("#d14d3a"), 13, 1.1)
-			return
-	var check := GameState.can_place_building(build_mode_id, grid_pos)
+	var check := PlacementValidatorScript.validate_building_placement(self, GameState, build_mode_id, grid_pos)
 	if not bool(check.get("ok", false)):
 		FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(grid_pos), String(check.get("reason", "无法建造")), Color("#d14d3a"), 13, 1.2)
 		return
-	var placed := GameState.place_building(build_mode_id, grid_pos, false)
+	var placed := GameState.place_building(build_mode_id, grid_pos, false, build_mode_flip_h)
 	if not placed.is_empty():
 		select_building(int(placed.uid))
 		cancel_build_mode()
@@ -2094,16 +2144,22 @@ func _update_resource_prop_visual(rn: Dictionary) -> void:
 	var root: Node2D = _resource_prop_nodes[ruid]
 	var sp: Sprite2D = root.get_node("Sprite")
 	var prop_key := String(rn.get("prop", ""))
-	if prop_key.is_empty():
+	var gp: Vector2i = rn.get("grid_pos", Vector2i.ZERO)
+	if prop_key.is_empty() or _structure_occupied_cells.has(gp):
 		sp.visible = false
+		var old_sh: Node = root.get_node_or_null("CastShadow")
+		if old_sh != null:
+			old_sh.visible = false
 		return
 	sp.visible = true
 	var fb_col := Color("#6ec05f") if String(rn.res_type) in ["wood", "herb"] else (Color("#48f2ba") if String(rn.res_type) == "spirit_jade" else Color("#707a8a"))
 	sp.texture = _get_prop_tex(prop_key, fb_col)
-	sp.offset = _tex_base_offset(sp.texture, 64.0)
+	sp.offset = _tex_base_offset(sp.texture, 64.0, 10.0)
+	SunShadowSystemScript.attach_cast_shadow(root, sp.texture, sp.offset, false, false)
 
 
 func _sync_all_buildings() -> void:
+	_rebuild_structure_occupied_cells()
 	for uid in _building_nodes.keys():
 		var n: Node = _building_nodes[uid]
 		if is_instance_valid(n):
@@ -2122,32 +2178,21 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 	var elem_col: Color = ELEM_COLORS.get(elem, Color("#d8ae58"))
 	var is_large := (String(b.id) in LARGE_BUILDINGS) or (sprite_key in LARGE_SPRITES)
 	var is_under := bool(b.get("under_construction", false))
-	var fb_sz := Vector2i(128, 128) if is_under else (Vector2i(160, 160) if is_large else Vector2i(128, 128))
-	var tex: Texture2D
-	if is_under:
-		var site_path := "res://assets/props/prop_construction_site.png"
-		if ResourceLoader.exists(site_path):
-			var st := load(site_path)
-			if st is Texture2D:
-				tex = st
-		if tex == null:
-			tex = _get_prop_tex("prop_construction_site", elem_col)
-	else:
-		tex = _get_sprite_tex(sprite_key, elem_col, fb_sz)
+	var fb_sz := Vector2i(160, 160) if is_large else Vector2i(128, 128)
+	var tex: Texture2D = _get_sprite_tex(sprite_key, elem_col, fb_sz)
 	var b_level := maxi(1, int(b.get("level", 1)))
 
 	var root: Node2D
+	var b_world_pos: Vector2 = grid_to_world_elevated(b.grid_pos) + (Vector2(0.0, float(TILE_H) * 0.5) if is_large else Vector2.ZERO)
 	if _building_nodes.has(uid) and is_instance_valid(_building_nodes[uid]):
 		root = _building_nodes[uid]
+		root.position = b_world_pos
 	else:
 		root = Node2D.new()
 		root.name = "Bldg_%d" % uid
-		root.position = grid_to_world_elevated(b.grid_pos)
+		root.position = b_world_pos
 		ysort_root.add_child(root)
 		_building_nodes[uid] = root
-
-		var shadow := _create_drop_shadow_node(54.0 if is_large else 42.0, 22.0 if is_large else 17.0)
-		root.add_child(shadow)
 
 		if String(b.id) in WARM_GLOW_BUILDINGS and ResourceLoader.exists("res://assets/props/decal_warm_glow.png"):
 			var glow := Sprite2D.new()
@@ -2239,13 +2284,22 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(lbl)
 
+	var b_flip := bool(b.get("flip_h", false))
 	var sprite_node: Sprite2D = root.get_node("Sprite")
 	sprite_node.texture = tex
-	sprite_node.offset = _tex_base_offset(tex, float(fb_sz.y))
+	sprite_node.flip_h = b_flip
+	sprite_node.offset = _building_base_offset(tex, float(fb_sz.y), is_large)
+	var is_flat_bldg := (not is_under) and SunShadowSystemScript.is_flat_ground_building(String(b.id))
+	var cast_sh := SunShadowSystemScript.attach_cast_shadow(root, tex, sprite_node.offset, is_flat_bldg, is_large)
+	if cast_sh is Sprite2D:
+		(cast_sh as Sprite2D).flip_h = b_flip
 
+	var is_heat_bldg := String(b.id) in ["village_bonfire", "hearth_furnace", "spirit_heat_array"]
+	var heat_on := bool(b.get("heating_active", true)) if is_heat_bldg else true
 	var warm_glow_node: Sprite2D = root.get_node_or_null("WarmGlow")
 	if warm_glow_node != null:
-		warm_glow_node.visible = not is_under
+		warm_glow_node.position.x = -12.0 if b_flip else 12.0
+		warm_glow_node.visible = (not is_under) and heat_on
 
 	var warm_light: PointLight2D = root.get_node_or_null("WarmLight")
 	if warm_light == null and DisplayServer.get_name() != "headless":
@@ -2262,18 +2316,31 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 
 	var build_bar_node: Node2D = root.get_node_or_null("BuildBar")
 	var is_upg := bool(b.get("upgrade_in_progress", false))
+	var build_ratio := 1.0
+	if is_under:
+		var prog: float = float(b.get("build_progress", 0.0))
+		var total: float = maxf(1.0, float(b.get("build_total", 15.0)))
+		build_ratio = clampf(prog / total, 0.0, 1.0)
 	if build_bar_node != null:
 		build_bar_node.visible = is_under
 		if is_under:
-			var prog: float = float(b.get("build_progress", 0.0))
-			var total: float = maxf(1.0, float(b.get("build_total", 15.0)))
-			var ratio := clampf(prog / total, 0.0, 1.0)
+			var prog2: float = float(b.get("build_progress", 0.0))
+			var total2: float = maxf(1.0, float(b.get("build_total", 15.0)))
 			var fill_rect: ColorRect = build_bar_node.get_node_or_null("Fill")
 			if fill_rect != null:
-				fill_rect.size.x = 66.0 * ratio
+				fill_rect.size.x = 66.0 * build_ratio
 			var plbl: Label = build_bar_node.get_node_or_null("ProgressLbl")
 			if plbl != null:
-				plbl.text = ("升星施工 %.0f/%.0f" % [prog, total]) if is_upg else ("施工 %.0f/%.0f" % [prog, total])
+				plbl.text = ("升星 %.0f/%.0f" % [prog2, total2]) if is_upg else ("%s %.0f/%.0f" % [String(b.name), prog2, total2])
+	root.set_meta("build_ratio", build_ratio)
+	if is_under:
+		sprite_node.modulate = Color(0.85, 0.92, 1.0, lerpf(0.28, 0.94, build_ratio))
+		if cast_sh != null:
+			cast_sh.modulate.a = lerpf(0.25, 1.0, build_ratio)
+	else:
+		sprite_node.modulate = Color.WHITE
+		if cast_sh != null:
+			cast_sh.modulate.a = 1.0
 
 	var tier_overlay: Sprite2D = root.get_node_or_null("TierOverlay")
 	var tier_glow_node: Sprite2D = root.get_node_or_null("TierGlow")
@@ -2333,6 +2400,8 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 		else:
 			tag_node.text = "%s %s" % [String(b.name), stars]
 	tag_node.add_theme_color_override("font_color", elem_col)
+	if is_under:
+		tag_node.visible = false
 
 	if animate:
 		_pop_node(root)
@@ -2345,9 +2414,17 @@ func _refresh_building_highlights() -> void:
 			continue
 		var sp: Sprite2D = root.get_node("Sprite")
 		var lbl: Label = root.get_node("Tag")
-		var active := int(uid) == selected_building_uid or int(uid) == hover_building_uid
-		sp.modulate = Color(1.20, 1.16, 0.96, 1.0) if int(uid) == selected_building_uid else Color.WHITE
-		lbl.visible = active
+		var is_under := bool(root.get_meta("under_construction", false))
+		var b_ratio := float(root.get_meta("build_ratio", 1.0))
+		var is_sel := int(uid) == selected_building_uid
+		var active := is_sel or int(uid) == hover_building_uid
+		if is_under:
+			var boost := 1.14 if is_sel else 1.0
+			sp.modulate = Color(0.85 * boost, 0.92 * boost, 1.0 * boost, lerpf(0.28, 0.94, b_ratio))
+			lbl.visible = false
+		else:
+			sp.modulate = Color(1.20, 1.16, 0.96, 1.0) if is_sel else Color.WHITE
+			lbl.visible = active
 
 
 func _resolve_resident_visual(r: Dictionary) -> Dictionary:
@@ -3349,6 +3426,46 @@ func find_sick_rest_spot(near_grid: Vector2i) -> Vector2i:
 	return find_adjacent_walkable(valley_center, near_grid)
 
 
+func find_nearest_warm_spot(near_grid: Vector2i) -> Vector2i:
+	var best_pos := Vector2i(-1, -1)
+	var best_score := 999999
+	for b in GameState.buildings:
+		if not GameState.is_building_operational(b):
+			continue
+		var bid := String(b.get("id", ""))
+		var cfg := GameData.get_building(bid)
+		var is_heater := int(cfg.get("heat_radius", 0)) > 0 and bool(b.get("heating_active", false))
+		var is_warm_house := String(cfg.get("category", "")) == "housing" or bid in ["village_kiln", "village_smithy", "city_bathhouse", "alchemy_pavilion"]
+		if not is_heater and not is_warm_house:
+			continue
+		var bp: Vector2i = b.grid_pos
+		var d := absi(bp.x - near_grid.x) + absi(bp.y - near_grid.y)
+		var score := d + (0 if is_heater else 12)
+		if score < best_score:
+			best_score = score
+			best_pos = bp
+	if best_pos.x >= 0:
+		return find_adjacent_walkable(best_pos, near_grid)
+	return find_adjacent_walkable(valley_center, near_grid)
+
+
+func find_nearest_sick_unit(near_grid: Vector2i) -> WorldUnit:
+	var best_u: WorldUnit = null
+	var best_d := 999999
+	for u in _unit_nodes:
+		if not is_instance_valid(u) or u.resident_uid < 0 or u.away_months > 0:
+			continue
+		if u.ai_settlement_uid >= 0 or u.visitor_uid >= 0:
+			continue
+		if u.health_state != "sick":
+			continue
+		var d := absi(u.current_grid.x - near_grid.x) + absi(u.current_grid.y - near_grid.y)
+		if d < best_d:
+			best_d = d
+			best_u = u
+	return best_u
+
+
 func command_resident_rest(res_uid: int) -> bool:
 	for u in _unit_nodes:
 		if is_instance_valid(u) and u.resident_uid == res_uid and u.away_months <= 0:
@@ -3709,13 +3826,13 @@ func _sync_npc_settlements() -> void:
 		var s_name := String(s.get("name", "邻村"))
 
 		var root: Node2D
+		var npc_world_pos: Vector2 = grid_to_world_elevated(gp) + Vector2(0.0, float(TILE_H) * 0.5)
 		if _npc_settlement_nodes.has(nuid) and is_instance_valid(_npc_settlement_nodes[nuid]):
 			root = _npc_settlement_nodes[nuid]
 		else:
 			root = Node2D.new()
 			root.name = "NpcVillage_%d" % nuid
-			root.position = grid_to_world_elevated(gp)
-			root.add_child(_create_drop_shadow_node(54.0, 22.0))
+			root.position = npc_world_pos
 
 			var sp := Sprite2D.new()
 			sp.name = "Sprite"
@@ -3739,12 +3856,13 @@ func _sync_npc_settlements() -> void:
 			_pop_node(root)
 			_npc_settlement_nodes[nuid] = root
 
-		root.position = grid_to_world_elevated(gp)
+		root.position = npc_world_pos
 		root.set_meta("grid_pos", gp)
 		root.set_meta("settlement_name", s_name)
 		var sp_node: Sprite2D = root.get_node("Sprite")
 		sp_node.texture = tex
-		sp_node.offset = _tex_base_offset(tex, 160.0)
+		sp_node.offset = _building_base_offset(tex, 160.0, true)
+		SunShadowSystemScript.attach_cast_shadow(root, tex, sp_node.offset, false, true)
 
 		var tag_node: Label = root.get_node("Tag")
 		var stance_cn := String(STANCE_NAMES.get(stance, stance))
@@ -3768,29 +3886,36 @@ func _sync_npc_settlements() -> void:
 				if sn is Node and is_instance_valid(sn):
 					(sn as Node).queue_free()
 			var new_sats: Array[Node2D] = []
+			var used_sat_cells: Dictionary = {}
+			for mfp in PlacementValidatorScript.get_npc_settlement_footprint(gp):
+				used_sat_cells[mfp] = true
 			for si in range(sat_list.size()):
 				var sbd: Dictionary = sat_list[si]
 				var sbid := String(sbd.get("id", "hut"))
-				var soff: Vector2i = sbd.get("offset", Vector2i(-3 + si * 2, 2))
-				var sgp := Vector2i(clampi(gp.x + soff.x, 2, map_size - 3), clampi(gp.y + soff.y, 2, map_size - 3))
+				var soff: Vector2i = sbd.get("offset", Vector2i(-3 + si * 3, 2))
+				var raw_sgp := Vector2i(clampi(gp.x + soff.x, 3, map_size - 4), clampi(gp.y + soff.y, 3, map_size - 4))
+				var s_large := PlacementValidatorScript.is_building_large(sbid)
+				var sgp := PlacementValidatorScript.find_clear_settlement_anchor(generator, raw_sgp, map_size, 5, used_sat_cells, 2 if s_large else 1)
+				for sfp in PlacementValidatorScript.get_footprint(sbid, sgp):
+					used_sat_cells[sfp] = true
 				var bcfg := GameData.get_building(sbid)
 				var bspr := String(bcfg.get("sprite", "bldg_hut"))
-				var btex := _get_sprite_tex(bspr, st_col, Vector2i(128, 128))
+				var btex := _get_sprite_tex(bspr, st_col, Vector2i(160, 160) if s_large else Vector2i(128, 128))
 				var sat_root := Node2D.new()
 				sat_root.name = "NpcSat_%d_%d" % [nuid, si]
-				sat_root.position = grid_to_world_elevated(sgp)
-				sat_root.add_child(_create_drop_shadow_node(36.0, 14.0))
+				sat_root.position = grid_to_world_elevated(sgp) + (Vector2(0.0, float(TILE_H) * 0.5) if s_large else Vector2.ZERO)
 				var sat_sp := Sprite2D.new()
 				sat_sp.texture = btex
 				sat_sp.centered = true
-				sat_sp.scale = Vector2(0.84, 0.84)
-				sat_sp.offset = _tex_base_offset(btex, 128.0)
+				sat_sp.offset = _building_base_offset(btex, 160.0 if s_large else 128.0, s_large)
 				sat_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 				sat_root.add_child(sat_sp)
+				SunShadowSystemScript.attach_cast_shadow(sat_root, btex, sat_sp.offset, SunShadowSystemScript.is_flat_ground_building(sbid), s_large)
 				ysort_root.add_child(sat_root)
 				_pop_node(sat_root)
 				new_sats.append(sat_root)
 			_npc_satellite_nodes[nuid] = new_sats
+			_rebuild_structure_occupied_cells()
 
 		# Spawn living AI NPCs for this settlement
 		var target_ai := clampi(2 + int(int(s.get("population", 6)) / 6), 2, 6)
@@ -4383,6 +4508,7 @@ func _draw() -> void:
 	return s
 
 
+
 # ==================== TEXTURE LOADING & FALLBACK ====================
 
 func _get_tile_tex(tile_id: String, gx: int = 0, gy: int = 0) -> Texture2D:
@@ -4789,6 +4915,7 @@ func _draw() -> void:
 	return s
 
 
+
 func _create_road_drawer_script() -> GDScript:
 	var s := GDScript.new()
 	s.source_code = """extends Node2D
@@ -4835,9 +4962,11 @@ func _draw() -> void:
 	return s
 
 
+
 func _create_ghost_drawer_script() -> GDScript:
 	var s := GDScript.new()
 	s.source_code = """extends Node2D
+const PlacementValidatorScript := preload("res://scripts/world/placement_validator.gd")
 var world_map: Node2D
 
 func _draw() -> void:
@@ -4881,14 +5010,9 @@ func _draw() -> void:
 		if cn_font_r:
 			draw_string(cn_font_r, center + Vector2(-140.0, -46.0), r_lbl, HORIZONTAL_ALIGNMENT_CENTER, 280.0, 11, Color("#f0cc7a") if ok_road else Color("#f17a68"))
 		return
-	var check: Dictionary = GameState.can_place_building(bmode, g)
+	var check: Dictionary = PlacementValidatorScript.validate_building_placement(world_map, GameState, bmode, g)
 	var fp_list: Array = world_map.call("get_building_footprint", bmode, g)
-	var fp_blocked: bool = false
-	for fp in fp_list:
-		if bool(world_map.call("is_point_blocked", fp)):
-			fp_blocked = true
-			break
-	var valid: bool = (not solid) and (not fp_blocked) and bool(check.get("ok", false))
+	var valid: bool = bool(check.get("ok", false))
 	var fill_col := Color(0.243, 0.659, 0.557, 0.45) if valid else Color(0.820, 0.302, 0.227, 0.45)
 	var border_col := Color("#3ea88e") if valid else Color("#d14d3a")
 
@@ -4905,12 +5029,20 @@ func _draw() -> void:
 
 	var cfg: Dictionary = GameData.get_building(bmode)
 	var elem := String(cfg.get("elem", "土"))
-	var fb_sz := Vector2i(160, 160) if bmode in world_map.get("LARGE_BUILDINGS") else Vector2i(128, 128)
+	var is_large_g: bool = bool(world_map.call("_is_building_large", bmode))
+	var fb_sz := Vector2i(160, 160) if is_large_g else Vector2i(128, 128)
 	var tex: Texture2D = world_map.call("_get_sprite_tex", String(cfg.get("sprite", "bldg_hut")), border_col, fb_sz)
 	var th := float(tex.get_height()) if tex else 128.0
 	var tw := float(tex.get_width()) if tex else 128.0
-	var base_off: Vector2 = world_map.call("_tex_base_offset", tex, th)
-	draw_texture(tex, center + base_off - Vector2(tw * 0.5, th * 0.5), Color(1.0, 1.0, 1.0, 0.72))
+	var base_off: Vector2 = world_map.call("_building_base_offset", tex, th, is_large_g)
+	var anchor_pos: Vector2 = center + (Vector2(0.0, hh) if is_large_g else Vector2.ZERO)
+	var flip_h_g: bool = bool(world_map.get("build_mode_flip_h"))
+	if flip_h_g:
+		draw_set_transform(anchor_pos + base_off, 0.0, Vector2(-1.0, 1.0))
+		draw_texture(tex, Vector2(-tw * 0.5, -th * 0.5), Color(1.0, 1.0, 1.0, 0.74))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_texture(tex, anchor_pos + base_off - Vector2(tw * 0.5, th * 0.5), Color(1.0, 1.0, 1.0, 0.74))
 
 	var hint_lines: Array[String] = []
 	for b in GameState.buildings:
@@ -4932,14 +5064,17 @@ func _draw() -> void:
 	var label_txt := String(cfg.get("name", ""))
 	if not valid:
 		label_txt = "不可建：" + ("水域/林木障碍" if solid else String(check.get("reason", "条件不足")))
-	elif not hint_lines.is_empty():
-		label_txt += " · " + hint_lines[0]
+	else:
+		if not hint_lines.is_empty():
+			label_txt += " · " + hint_lines[0]
+		label_txt += " · [R]转向(%s)" % ("镜像" if flip_h_g else "正位")
 	var cn_font: Font = world_map.get("_cn_font")
 	if cn_font:
 		draw_string(cn_font, center + Vector2(-120.0, -108.0), label_txt, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 12, Color("#f0cc7a") if valid else Color("#f17a68"))
 """
 	s.reload()
 	return s
+
 
 
 func _create_effects_drawer_script() -> GDScript:
@@ -4965,6 +5100,7 @@ func _draw() -> void:
 """
 	s.reload()
 	return s
+
 
 
 func _create_screen_overlay_script() -> GDScript:
@@ -5036,6 +5172,35 @@ func _draw() -> void:
 			draw_rect(box_rect, Color(0.847, 0.682, 0.345, 0.85), false, 1.0)
 			if cn_font:
 				draw_string(cn_font, spos + Vector2(-110.0, -9.0), tip, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 11, Color("#f0cc7a"))
+"""
+	s.reload()
+	return s
+
+
+func _create_heat_overlay_script() -> GDScript:
+	var s := GDScript.new()
+	s.source_code = """extends Node2D
+var world_map: Node2D
+
+func _draw() -> void:
+	if world_map == null or not bool(world_map.get("heat_overlay_enabled")):
+		return
+	var hmap: Dictionary = GameState.get("heat_map") if GameState.get("heat_map") is Dictionary else {}
+	var fmap: Dictionary = GameState.get("frost_map") if GameState.get("frost_map") is Dictionary else {}
+	var amb: float = float(GameState.get("ambient_temp")) if GameState.get("ambient_temp") != null else 15.0
+	var hw := 48.0
+	var hh := 24.0
+	for gp_v in hmap.keys():
+		var gp: Vector2i = gp_v
+		var boost := float(hmap[gp])
+		var temp := amb + boost
+		var c: Vector2 = world_map.call("grid_to_world_elevated", gp)
+		var col := Color(0.96, 0.45, 0.18, 0.34) if temp >= 12.0 else (Color(0.94, 0.72, 0.28, 0.28) if temp >= 4.0 else Color(0.32, 0.72, 0.96, 0.26))
+		if bool(fmap.get(gp, false)):
+			col = Color(0.98, 0.56, 0.22, 0.38)
+		var poly := PackedVector2Array([c + Vector2(0, -hh), c + Vector2(hw, 0), c + Vector2(0, hh), c + Vector2(-hw, 0)])
+		draw_colored_polygon(poly, col)
+		draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[0]]), Color(col.r, col.g, col.b, 0.65), 1.4)
 """
 	s.reload()
 	return s

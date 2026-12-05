@@ -74,25 +74,28 @@ func refresh(dao: String, realm_order: int, flame_id: String, form_vfx: String =
 	_loops.clear()
 	var mid := Vector2(0.0, -body_height * 0.45)
 
-	# Prefer v7 realm-form aura (form_*), graceful fallback to legacy aura_realm_*
 	var realm_n: Node2D = null
 	if not form_vfx.is_empty():
-		var f_opts: Dictionary = {"scale": form_scale} if absf(form_scale - 1.0) > 0.01 else {}
-		realm_n = _attach(form_vfx, Vector2.ZERO, -1, f_opts)
+		var f_opts: Dictionary = {"scale": form_scale * 0.78}
+		realm_n = _attach(form_vfx, Vector2(0.0, 2.0), -2, f_opts)
 	if realm_n == null:
-		realm_n = _attach(realm_aura_id(realm_order), Vector2.ZERO, -1)
+		realm_n = _attach(realm_aura_id(realm_order), Vector2(0.0, 2.0), -2, {"scale": 0.78})
 	if realm_n:
+		realm_n.modulate.a = 0.68
 		_loops.append(realm_n)
 
-	# Manual school aura or dao aura
+	# Manual school aura or dao aura (behind unit feet/back so it never cuts across face)
 	if realm_order >= 1:
 		var dao_vfx := String(DAO_AURA.get(dao, ""))
 		if dao_vfx.is_empty() and not school.is_empty():
 			dao_vfx = String(SCHOOL_AURA.get(school, ""))
 		if not dao_vfx.is_empty():
-			var d_opts: Dictionary = {"tint": school_tint} if not school_tint.is_empty() else {}
-			var dao_n := _attach(dao_vfx, mid, 1, d_opts)
+			var d_opts: Dictionary = {"scale": 0.72}
+			if not school_tint.is_empty():
+				d_opts["tint"] = school_tint
+			var dao_n := _attach(dao_vfx, Vector2(0.0, -4.0), -1, d_opts)
 			if dao_n:
+				dao_n.modulate.a = 0.58
 				_loops.append(dao_n)
 
 	if not flame_id.is_empty():
