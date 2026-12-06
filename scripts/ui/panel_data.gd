@@ -19,7 +19,7 @@ var _selected_labor_uids: Dictionary = {}
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	XianxiaTheme.apply_button_variant(_btn_close, "cinnabar")
 	if _btn_close:
 		_btn_close.pressed.connect(func() -> void:

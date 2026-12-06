@@ -23,7 +23,7 @@ var _resident_uids: Array[int] = []
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	XianxiaTheme.apply_panel_variant(_col_alchemy, "card")
 	XianxiaTheme.apply_panel_variant(_col_forge, "card")
 	XianxiaTheme.apply_panel_variant(_col_flames, "card")
@@ -143,7 +143,7 @@ func _refresh_recipes() -> void:
 		var card := PanelContainer.new()
 		XianxiaTheme.apply_panel_variant(card, "card")
 		if not has_recipe:
-			card.modulate = Color(0.74, 0.74, 0.78, 0.92)
+			card.modulate = Color(0.46, 0.40, 0.32, 0.92)
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 3)
 
@@ -215,7 +215,7 @@ func _refresh_forge() -> void:
 		var card := PanelContainer.new()
 		XianxiaTheme.apply_panel_variant(card, "card")
 		if not has_bp:
-			card.modulate = Color(0.74, 0.74, 0.78, 0.92)
+			card.modulate = Color(0.46, 0.40, 0.32, 0.92)
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 3)
 

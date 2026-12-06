@@ -16,7 +16,7 @@ var _pending_return_uid: int = -1
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_panel, "lacquer")
+	XianxiaTheme.apply_panel_variant(_panel, "scroll")
 	XianxiaTheme.apply_panel_variant(_story_box, "card")
 	_panel.custom_minimum_size = Vector2(640, 0)
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

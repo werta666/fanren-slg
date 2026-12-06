@@ -10,6 +10,17 @@ const CAP_NAMES := {
 	"spirit_stone": "灵", "spirit_jade": "玉",
 }
 
+const PROD_LABELS := {
+	"pop_cap": "人口上限", "morale": "民心", "aura": "聚灵",
+	"array_power": "阵法", "sword_power": "剑阵", "body_power": "体修",
+	"beast_power": "兽力", "soul_power": "魂力", "insight_bonus": "悟性",
+	"pill": "丹药",
+}
+
+const ELEM_KEYS := {
+	"木": "wood", "火": "fire", "土": "earth", "金": "metal", "水": "water", "无": "none",
+}
+
 @onready var _btn_tier_all: Button = $Margin/VBox/TierTabs/BtnTierAll
 @onready var _btn_tier_village: Button = $Margin/VBox/TierTabs/BtnTierVillage
 @onready var _btn_tier_town: Button = $Margin/VBox/TierTabs/BtnTierTown
@@ -169,7 +180,7 @@ func refresh() -> void:
 			var sel := GameData.get_building(GameState.selected_build_id)
 			_lbl_hint.text = "已选【%s】— 左键绿格落成，右键取消。" % sel.get("name", "")
 		else:
-			_lbl_hint.text = "筛选 %d 栋：点选蓝图后左键地图绿格建造。" % _list_vbox.get_child_count()
+			_lbl_hint.text = "筛选 %d 栋 · 点选【选定建造】后在地图绿格左键落成；红格不可建，右键取消。" % _list_vbox.get_child_count()
 
 func _refresh_building_row_state(card: Node) -> void:
 	var bid := String(card.get_meta("bid", ""))
@@ -183,7 +194,10 @@ func _refresh_building_row_state(card: Node) -> void:
 	var affordable := GameState.can_afford(cfg.get("cost", {}))
 	var is_selected := GameState.selected_build_id == bid
 	if card is Control:
-		(card as Control).modulate = Color(1.12, 1.08, 0.96) if is_selected else Color.WHITE
+		(card as Control).modulate = Color(1.0, 0.93, 0.78) if is_selected else Color.WHITE
+	var cost_lbl := card.get_meta("cost_label", null) as Label
+	if cost_lbl:
+		_apply_cost_label(cost_lbl, cfg.get("cost", {}))
 	var btn := card.get_meta("action_btn", null) as Button
 	if btn and era_ok and tech_ok:
 		btn.text = "已选中" if is_selected else "选定建造"
@@ -276,83 +290,50 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	var unlocked := era_ok and tech_ok
 	var affordable := GameState.can_afford(cfg.get("cost", {}))
 	var is_selected := GameState.selected_build_id == bid
+	var prod_txt := _format_produces(cfg.get("produces", {}))
 
 	var card := PanelContainer.new()
 	XianxiaTheme.apply_panel_variant(card, "card")
 	if is_selected:
-		card.modulate = Color(1.12, 1.08, 0.96)
+		card.modulate = Color(1.0, 0.93, 0.78)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 7)
+	row.add_child(_make_building_preview(cfg, unlocked))
+
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 2)
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 4)
 
 	var name_lbl := Label.new()
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_lbl.text = "%s [%s行]" % [cfg.get("name", bid), cfg.get("elem", "无")]
+	name_lbl.text = String(cfg.get("name", bid))
+	name_lbl.clip_text = true
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if unlocked else XianxiaTheme.TEXT_MUTED)
 	name_lbl.add_theme_font_size_override("font_size", 13)
 	top.add_child(name_lbl)
 
+	var elem := String(cfg.get("elem", "无"))
+	var elem_lbl := Label.new()
+	elem_lbl.text = elem
+	elem_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	elem_lbl.add_theme_color_override("font_color", XianxiaTheme.ELEMENT_COLORS.get(ELEM_KEYS.get(elem, "none"), XianxiaTheme.TEXT_SECONDARY))
+	elem_lbl.add_theme_font_size_override("font_size", 11)
+	top.add_child(elem_lbl)
+
 	var tier_lbl := Label.new()
 	tier_lbl.text = String(cfg.get("tier_label", ""))
+	tier_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tier_lbl.add_theme_color_override("font_color", XianxiaTheme.JADE)
-	tier_lbl.add_theme_font_size_override("font_size", 11)
+	tier_lbl.add_theme_font_size_override("font_size", 10)
 	top.add_child(tier_lbl)
-	vb.add_child(top)
-
-	var tags: Array[String] = []
-	var b_work := float(cfg.get("build_work", 15.0))
-	tags.append("工期%.0f" % b_work)
-	if bool(cfg.get("requires_workers", false)):
-		tags.append("定员%d人" % int(cfg.get("worker_slots", 2)))
-	var cap_dict: Dictionary = cfg.get("storage_cap", {})
-	if not cap_dict.is_empty():
-		var cap_parts: Array[String] = []
-		for ck in cap_dict.keys():
-			cap_parts.append("%s+%d" % [CAP_NAMES.get(ck, ck), int(cap_dict[ck])])
-		tags.append("库容 " + "/".join(cap_parts))
-	var mood_b := float(cfg.get("mood_bonus", 0.0))
-	if mood_b > 0.0:
-		tags.append("心情 +%.1f" % mood_b)
-	var heal_p := float(cfg.get("heal_power", 0.0))
-	if heal_p > 0.0:
-		tags.append("疗效 +%.1f" % heal_p)
-	var spd := float(cfg.get("gather_speed_mult", 1.0))
-	var yld := float(cfg.get("yield_bonus", 0.0))
-	if spd > 1.01 or yld > 0.0:
-		tags.append("采速 %.1fx · 产出+%d%%" % [maxf(1.0, spd), int(round(yld * 100.0))])
-	if not tech_req.is_empty():
-		tags.append(("技艺已通" if tech_ok else "[需卡牌解锁技艺:%s]" % GameData.get_tech_cn(tech_req)))
-
-	var tag_lbl := Label.new()
-	tag_lbl.text = " | ".join(tags)
-	tag_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tag_lbl.add_theme_color_override("font_color", XianxiaTheme.JADE if tech_ok else XianxiaTheme.DEMON_ORANGE)
-	tag_lbl.add_theme_font_size_override("font_size", 11)
-	vb.add_child(tag_lbl)
-
-	var desc_lbl := Label.new()
-	desc_lbl.text = String(cfg.get("description", ""))
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
-	desc_lbl.add_theme_font_size_override("font_size", 11)
-	vb.add_child(desc_lbl)
-
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 6)
-
-	var cost_lbl := Label.new()
-	cost_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cost_lbl.text = "耗: " + _format_cost(cfg.get("cost", {}))
-	cost_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cost_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY if affordable else XianxiaTheme.CINNABAR)
-	cost_lbl.add_theme_font_size_override("font_size", 11)
-	bottom.add_child(cost_lbl)
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(78, 26)
+	btn.custom_minimum_size = Vector2(76, 24)
 	btn.add_theme_font_size_override("font_size", 11)
 	if not era_ok:
 		btn.text = "需纪元%d" % unlock_era
@@ -374,13 +355,145 @@ func _create_building_row(cfg: Dictionary) -> Control:
 			_active_road_id = ""
 			GameState.select_build_blueprint(bid)
 		)
-	bottom.add_child(btn)
-	vb.add_child(bottom)
+	top.add_child(btn)
+	info.add_child(top)
+
+	var prod_lbl := Label.new()
+	prod_lbl.text = "产出  " + (prod_txt if not prod_txt.is_empty() else "无直接产出")
+	prod_lbl.clip_text = true
+	prod_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prod_lbl.add_theme_color_override("font_color", XianxiaTheme.JADE if unlocked else XianxiaTheme.TEXT_MUTED)
+	prod_lbl.add_theme_font_size_override("font_size", 11)
+	info.add_child(prod_lbl)
+
+	var meta_parts: Array[String] = []
+	meta_parts.append("工期 %.0f" % float(cfg.get("build_work", 15.0)))
+	if bool(cfg.get("requires_workers", false)):
+		meta_parts.append("定员 %d人" % int(cfg.get("worker_slots", 2)))
+	var cap_dict: Dictionary = cfg.get("storage_cap", {})
+	if not cap_dict.is_empty():
+		var cap_parts: Array[String] = []
+		for ck in cap_dict.keys():
+			cap_parts.append("%s+%d" % [CAP_NAMES.get(ck, ck), int(cap_dict[ck])])
+		meta_parts.append("库容 " + "/".join(cap_parts))
+	var mood_b := float(cfg.get("mood_bonus", 0.0))
+	if mood_b > 0.0:
+		meta_parts.append("心情+%.1f" % mood_b)
+	var heal_p := float(cfg.get("heal_power", 0.0))
+	if heal_p > 0.0:
+		meta_parts.append("疗效+%.1f" % heal_p)
+	var spd := float(cfg.get("gather_speed_mult", 1.0))
+	var yld := float(cfg.get("yield_bonus", 0.0))
+	if spd > 1.01 or yld > 0.0:
+		meta_parts.append("采速%.1fx·产出+%d%%" % [maxf(1.0, spd), int(round(yld * 100.0))])
+	if not tech_req.is_empty():
+		meta_parts.append(("技艺已通" if tech_ok else "需技艺:" + GameData.get_tech_cn(tech_req)))
+
+	var meta_lbl := Label.new()
+	meta_lbl.text = " · ".join(meta_parts)
+	meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meta_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY if tech_ok else XianxiaTheme.DEMON_ORANGE)
+	meta_lbl.add_theme_font_size_override("font_size", 10)
+	info.add_child(meta_lbl)
+
+	var cost_lbl := Label.new()
+	cost_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_lbl.add_theme_font_size_override("font_size", 11)
+	_apply_cost_label(cost_lbl, cfg.get("cost", {}))
+	info.add_child(cost_lbl)
+
+	row.add_child(info)
+	card.add_child(row)
+
+	var tip: Array[String] = []
+	var desc := String(cfg.get("description", ""))
+	if not desc.is_empty():
+		tip.append(desc)
+	if not prod_txt.is_empty():
+		tip.append("产出：" + prod_txt)
+	tip.append("造价：" + _format_cost(cfg.get("cost", {})))
+	if not tech_req.is_empty():
+		tip.append("技艺：" + GameData.get_tech_cn(tech_req) + ("（已解锁）" if tech_ok else "（未解锁）"))
+	card.tooltip_text = "\n".join(tip)
 
 	card.set_meta("bid", bid)
 	card.set_meta("action_btn", btn)
-	card.add_child(vb)
+	card.set_meta("cost_label", cost_lbl)
 	return card
+
+
+func _make_building_preview(cfg: Dictionary, unlocked: bool) -> Control:
+	var holder := PanelContainer.new()
+	holder.custom_minimum_size = Vector2(74, 74)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Color(0.16, 0.11, 0.07, 0.72) if unlocked else Color(0.16, 0.11, 0.07, 0.45)
+	var border := XianxiaTheme.GOLD_DIM if unlocked else Color(0.42, 0.34, 0.24, 1.0)
+	holder.add_theme_stylebox_override("panel", XianxiaTheme.make_box(bg, border, 1, 4, 2, 2))
+
+	var tr := TextureRect.new()
+	tr.custom_minimum_size = Vector2(70, 70)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var sprite_key := String(cfg.get("sprite", ""))
+	var tex: Texture2D = null
+	if not sprite_key.is_empty():
+		tex = XianxiaTheme.load_tex("res://assets/sprites/%s.png" % sprite_key)
+	if tex == null:
+		tex = XianxiaTheme.load_ui_icon("ui_tab_build")
+	tr.texture = tex
+	if not unlocked:
+		tr.modulate = Color(0.52, 0.46, 0.38, 0.8)
+	holder.add_child(tr)
+	return holder
+
+
+func _apply_cost_label(lbl: Label, cost: Dictionary) -> void:
+	if lbl == null:
+		return
+	var affordable := GameState.can_afford(cost)
+	var txt := "造价  " + _format_cost(cost)
+	if not affordable:
+		var missing := _format_missing(cost)
+		if not missing.is_empty():
+			txt += "　缺 " + missing
+	lbl.text = txt
+	lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY if affordable else XianxiaTheme.CINNABAR)
+
+
+static func _format_missing(cost: Dictionary) -> String:
+	const NAMES := {
+		"grain": "粮", "wood": "木", "stone": "石",
+		"silver": "银", "iron": "铁", "herb": "药",
+		"coal": "煤", "spirit_jade": "玉",
+		"spirit_stone": "灵", "pill": "丹",
+	}
+	var parts: Array[String] = []
+	for k in cost.keys():
+		var lack := int(cost[k]) - int(GameState.resources.get(k, 0))
+		if lack > 0:
+			parts.append("%s%d" % [NAMES.get(k, k), lack])
+	return " ".join(parts)
+
+
+static func _format_produces(produces: Dictionary) -> String:
+	var parts: Array[String] = []
+	for raw_key in produces.keys():
+		var k := String(raw_key)
+		var v := float(produces[raw_key])
+		if is_zero_approx(v):
+			continue
+		var label := String(PROD_LABELS.get(k, GameData.RES_CN_NAMES.get(k, k)))
+		if k == "insight_bonus":
+			parts.append("%s+%d%%" % [label, int(round(v))])
+		elif is_equal_approx(v, roundf(v)):
+			parts.append("%s+%d" % [label, int(round(v))])
+		else:
+			parts.append("%s+%.1f" % [label, v])
+	return " · ".join(parts)
 
 
 static func _format_cost(cost: Dictionary) -> String:

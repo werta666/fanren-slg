@@ -20,7 +20,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.04, 0.06, 0.78)
+color = Color(0.08, 0.05, 0.03, 0.78)
 
 [node name="CenterBox" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -62,7 +62,7 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="CenterBox/Panel/Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 17
 text = "宗门托管心法与生态设置"
 
@@ -95,7 +95,7 @@ layout_mode = 2
 [node name="LblTitle" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox/TitleRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 13
 text = "画面、分辨率与帧率"
 
@@ -153,7 +153,7 @@ size_flags_horizontal = 3
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowDisplay/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "默认按当前屏幕分辨率全屏适配并锁定 60 FPS；若需 144/240/360 或无上限，请关闭垂直同步。"
 autowrap_mode = 3
@@ -177,7 +177,7 @@ text = "自动喂药诊治"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowHeal/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "门人染疾时优先自动消耗回元丹或草药救治，避免延误病情。"
 autowrap_mode = 3
@@ -196,7 +196,7 @@ text = "自动劳逸结合"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRest/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "居民疲劳过高或心情低落时自动前往茶肆、戏台等建筑歇息。"
 autowrap_mode = 3
@@ -215,7 +215,7 @@ text = "NPC 自主追求结缘"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowRomance/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "适龄未婚异性按性格契合、魅力与同甘共苦羁绊自主求爱成婚。"
 autowrap_mode = 3
@@ -234,7 +234,7 @@ text = "自动测灵入道"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowInduct/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "怀有灵根的凡人成年后自动为其引气开脉，引入仙途。"
 autowrap_mode = 3
@@ -253,7 +253,7 @@ text = "闲置修士自动吐纳护山"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowCultAi/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "无指令的闲置修仙者自主盘膝吐纳、参悟功法或御剑巡山护卫。"
 autowrap_mode = 3
@@ -272,7 +272,7 @@ text = "自动收纳路人 / 散修"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowVisitors/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "房舍充足时自动接纳前来投奔的流民与游方散修加入宗门。"
 autowrap_mode = 3
@@ -291,7 +291,7 @@ text = "自动经营附属宗门"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSectDiplo/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "物资宽裕时月度自动代为交办上宗差事并维系上宗好感与贡献。"
 autowrap_mode = 3
@@ -310,7 +310,7 @@ text = "自动为新修士匹配最优功法"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowAutoManual/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "入道、收徒或破境时自动匹配最高契合度藏经或预设默认功法模板。"
 autowrap_mode = 3
@@ -329,7 +329,7 @@ text = "灵石辅助修炼加速"
 
 [node name="Desc" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowSpiritBoost/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "吐纳或闭关时月度消耗适量灵石换取 2.2x~3.0x 灵气修为增速。"
 autowrap_mode = 3
@@ -343,7 +343,7 @@ theme_override_constants/separation = 5
 
 [node name="LblTitle" type="Label" parent="CenterBox/Panel/Margin/VBox/Scroll/SettingsList/RowManualTemplates/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 13
 text = "门人默认功法分配模板"
 

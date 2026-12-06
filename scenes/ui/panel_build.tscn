@@ -5,7 +5,7 @@
 
 [node name="PanelBuild" type="PanelContainer"]
 texture_filter = 1
-custom_minimum_size = Vector2(344, 480)
+custom_minimum_size = Vector2(380, 480)
 script = ExtResource("1_pb")
 
 [node name="Margin" type="MarginContainer" parent="."]
@@ -33,7 +33,7 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 15
 text = "百栋营造与点化"
 
@@ -172,7 +172,7 @@ stretch_mode = 5
 [node name="LblRoadTitle" type="Label" parent="Margin/VBox/RoadBox/RoadHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 theme_override_font_sizes/font_size = 11
 text = "铺路营造（点/拖铺设 · 右键退出）"
 
@@ -191,7 +191,7 @@ columns = 3
 
 [node name="LblBuildHint" type="Label" parent="Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 11
 text = "点击下方蓝图后，在地图绿格左键建造。"
 autowrap_mode = 3

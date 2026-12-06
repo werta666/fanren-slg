@@ -33,7 +33,7 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 18
 text = "天道卡牌与三维羁绊构筑"
 
@@ -76,7 +76,7 @@ layout_mode = 2
 
 [node name="LblDeckCount" type="Label" parent="Margin/VBox/BodySplit/LeftPane/DeckTitleRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "已装备道统牌组 (2 / 8)"
 
 [node name="DeckSlotsGrid" type="GridContainer" parent="Margin/VBox/BodySplit/LeftPane"]

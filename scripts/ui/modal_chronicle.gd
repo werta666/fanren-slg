@@ -13,7 +13,7 @@ const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_panel, "lacquer")
+	XianxiaTheme.apply_panel_variant(_panel, "scroll")
 	XianxiaTheme.apply_button_variant(_btn_close, "cinnabar")
 	visible = false
 	if _btn_close:

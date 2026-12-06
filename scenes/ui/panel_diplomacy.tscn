@@ -33,13 +33,13 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 18
 text = "交涉互动 · 上宗 · 邻邦 · 散修 · 坊市"
 
 [node name="LblDipSummary" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 12
 text = "附属 0/2 | 邻邦 0 | 来客 0"
 
@@ -93,9 +93,9 @@ theme_override_constants/margin_bottom = 3
 [node name="LblDipFeedback" type="Label" parent="Margin/VBox/FeedbackBar/Margin"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.722, 0.682, 0.608, 1)
-theme_override_font_sizes/font_size = 12
-text = "交涉提示：在此处操作坊市买卖、邻邦外交、上宗差事或散修指令，将实时反馈成交与阻断原因。"
+theme_override_colors/font_color = Color(0.45, 0.36, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "交涉提示：操作结果与阻断原因会显示在这里。"
 autowrap_mode = 3
 
 [node name="BodyScroll" type="ScrollContainer" parent="Margin/VBox"]
@@ -128,7 +128,7 @@ theme_override_constants/separation = 8
 
 [node name="LblNeighborHeader" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabNeighbors"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 13
 text = "同图修真邻邦外交"
 
@@ -152,7 +152,7 @@ theme_override_constants/separation = 8
 [node name="LblVisitorHint" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabVisitors/VisitorTopRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 13
 text = "来投散修流民与山海秘境传闻"
 
@@ -190,13 +190,13 @@ theme_override_constants/separation = 8
 [node name="LblMarketTitle" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabMarket/MarketHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 14
 text = "四季坊市行情"
 
 [node name="LblMarketSilver" type="Label" parent="Margin/VBox/BodyScroll/TabStack/TabMarket/MarketHeader"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 13
 text = "可用银两：0"
 

@@ -93,7 +93,7 @@ var _lbl_manual_vfx_tag: Label = null
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	for card in [_header_card, _bars_card, _root_card, _physique_card, _qi_breakdown_box, _break_breakdown_box, _gates_card, _family_card, _bonds_card, _marry_card]:
 		XianxiaTheme.apply_panel_variant(card, "card")
 	XianxiaTheme.apply_bar_variant(_lifespan_bar, "gold")

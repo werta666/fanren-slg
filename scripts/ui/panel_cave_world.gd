@@ -22,7 +22,7 @@ var _outpost: Dictionary = {}
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	if _btn_exit:
 		XianxiaTheme.apply_button_variant(_btn_exit, "cinnabar")
 		_btn_exit.pressed.connect(func() -> void:

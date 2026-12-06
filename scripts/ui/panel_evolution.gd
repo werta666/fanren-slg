@@ -14,7 +14,7 @@ const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	XianxiaTheme.apply_panel_variant(_race_box, "card")
 	XianxiaTheme.apply_panel_variant(_route_box, "card")
 	XianxiaTheme.apply_button_variant(_btn_close, "cinnabar")
@@ -125,7 +125,7 @@ func _refresh_wonders_catalog() -> void:
 		card.custom_minimum_size = Vector2(460, 108)
 		XianxiaTheme.apply_panel_variant(card, "card")
 		if is_cur:
-			card.modulate = Color(1.12, 1.08, 0.96)
+			card.modulate = Color(1.0, 0.93, 0.78)
 
 		var margin := MarginContainer.new()
 		margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL

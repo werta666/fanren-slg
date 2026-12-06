@@ -22,7 +22,7 @@ const DELTA_NAMES := {
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_panel, "lacquer")
+	XianxiaTheme.apply_panel_variant(_panel, "scroll")
 	XianxiaTheme.apply_panel_variant(_stop_banner, "card")
 	XianxiaTheme.apply_panel_variant(_res_box, "card")
 	XianxiaTheme.apply_button_variant(_btn_close, "gold")

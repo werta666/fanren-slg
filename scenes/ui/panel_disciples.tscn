@@ -33,7 +33,7 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 18
 text = "生灵谱系 · 传道授法"
 
@@ -73,7 +73,7 @@ text = "排序:默认"
 
 [node name="LblDiscipleCount" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 12
 text = "生灵 5 / 修士 0"
 
@@ -123,13 +123,13 @@ theme_override_constants/separation = 8
 [node name="LblNameRealm" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TopRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 17
 text = "未选中生灵"
 
 [node name="LblRealmBadge" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TopRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 13
 text = "凡人"
 
@@ -140,7 +140,7 @@ theme_override_constants/separation = 10
 [node name="LblOriginMeta" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/MetaRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.769, 0.729, 0.651, 1)
+theme_override_colors/font_color = Color(0.42, 0.33, 0.22, 1)
 theme_override_font_sizes/font_size = 12
 text = "第1代 · 初代先民 · 18/75岁"
 
@@ -156,20 +156,20 @@ theme_override_constants/separation = 10
 
 [node name="LblTagPersonality" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TagsRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 12
 text = "[性格: 勤勉]"
 
 [node name="LblTagHealth" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TagsRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 12
 text = "[健康: 健旺]"
 
 [node name="LblTagWhereabouts" type="Label" parent="Margin/VBox/BodySplit/RightPane/HeaderCard/VBox/TagsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.353, 0.651, 0.91, 1)
+theme_override_colors/font_color = Color(0.24, 0.42, 0.54, 1)
 theme_override_font_sizes/font_size = 12
 text = "[去向: 在山修行]"
 
@@ -259,7 +259,7 @@ theme_override_constants/separation = 7
 
 [node name="LblQiTitle" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 13
 text = "灵气积蓄与战力"
 
@@ -325,7 +325,7 @@ text = "丹纹极品丹 (+12%)"
 
 [node name="LblInventoryHint" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 theme_override_font_sizes/font_size = 11
 text = ""
 autowrap_mode = 3
@@ -341,7 +341,7 @@ text = "【契合度 --%】"
 
 [node name="LblLeapBadge" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabGear/BadgesRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 13
 text = "[越阶逆伐金色星标]"
 
@@ -473,7 +473,7 @@ text = "撮合结为道侣"
 
 [node name="LblMarryEval" type="Label" parent="Margin/VBox/BodySplit/RightPane/TabScroll/TabStack/TabSocial/MarryCard/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 theme_override_font_sizes/font_size = 12
 text = "请选择适龄未婚异性查看相性与魅力评价"
 autowrap_mode = 3

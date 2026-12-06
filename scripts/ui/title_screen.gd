@@ -36,7 +36,7 @@ var _selected_era_pace: float = 1.0
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_main_card, "lacquer")
+	XianxiaTheme.apply_panel_variant(_main_card, "scroll")
 	XianxiaTheme.apply_button_variant(_btn_random_seed, "jade")
 	XianxiaTheme.apply_button_variant(_btn_new_game, "gold")
 	if _btn_load_game:

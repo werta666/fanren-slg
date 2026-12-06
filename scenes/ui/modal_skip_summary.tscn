@@ -20,7 +20,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.04, 0.06, 0.80)
+color = Color(0.08, 0.05, 0.03, 0.80)
 
 [node name="CenterBox" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -62,7 +62,7 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="CenterBox/Panel/Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 18
 text = "岁月推演 · 宗门发展纪要"
 
@@ -73,7 +73,7 @@ text = "收览继续"
 
 [node name="LblPeriod" type="Label" parent="CenterBox/Panel/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 13
 text = "历时 30 天"
 autowrap_mode = 3
@@ -84,7 +84,7 @@ layout_mode = 2
 
 [node name="LblStopReason" type="Label" parent="CenterBox/Panel/Margin/VBox/StopBanner"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 12
 text = "途中遇到重大事变提前停下"
 autowrap_mode = 3
@@ -100,14 +100,14 @@ columns = 3
 
 [node name="LblSectSnapshot" type="Label" parent="CenterBox/Panel/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 theme_override_font_sizes/font_size = 12
 text = "当前宗门：生灵 5 · 功法 0 · 丹方 0 · 来客 0"
 autowrap_mode = 3
 
 [node name="LblEventsTitle" type="Label" parent="CenterBox/Panel/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 13
 text = "推演期间大事记："
 

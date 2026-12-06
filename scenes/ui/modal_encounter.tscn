@@ -19,7 +19,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.04, 0.06, 0.80)
+color = Color(0.08, 0.05, 0.03, 0.80)
 
 [node name="CenterBox" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -50,7 +50,7 @@ theme_override_constants/separation = 10
 [node name="LblEncounterTitle" type="Label" parent="CenterBox/Panel/Margin/VBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 19
 text = "仙途奇遇"
 horizontal_alignment = 1
@@ -64,7 +64,7 @@ size_flags_horizontal = 3
 custom_minimum_size = Vector2(588, 60)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/default_color = Color(0.949, 0.918, 0.851, 1)
+theme_override_colors/default_color = Color(0.23, 0.17, 0.10, 1)
 theme_override_font_sizes/normal_font_size = 14
 bbcode_enabled = false
 text = "奇遇叙事"
@@ -75,7 +75,7 @@ autowrap_mode = 3
 [node name="Prompt" type="Label" parent="CenterBox/Panel/Margin/VBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 theme_override_font_sizes/font_size = 13
 text = "请宗主示下："
 

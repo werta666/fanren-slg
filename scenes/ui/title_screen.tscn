@@ -73,14 +73,14 @@ script = ExtResource("2_bagua")
 
 [node name="LblMainTitle" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 28
 text = "《万古仙途·道统演化》"
 horizontal_alignment = 1
 
 [node name="LblSubtitle" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.78, 0.65, 1)
+theme_override_colors/font_color = Color(0.20, 0.44, 0.32, 1)
 theme_override_font_sizes/font_size = 15
 text = "凡俗起微末 · 宗门模拟经营 · 天道卡牌羁绊 · 天骄修仙"
 horizontal_alignment = 1
@@ -91,7 +91,7 @@ theme_override_constants/separation = 10
 
 [node name="LblSeed" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/SeedRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "天命种子"
 
 [node name="SeedInput" type="LineEdit" parent="CenterLayout/MainCard/CardMargin/CardVBox/SeedRow"]
@@ -112,7 +112,7 @@ theme_override_constants/separation = 8
 
 [node name="LblMapSize" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "山河尺度"
 
 [node name="BtnSize512" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
@@ -145,7 +145,7 @@ theme_override_constants/separation = 8
 
 [node name="LblNeighbors" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "邻邦村落"
 
 [node name="BtnNeighbors0" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow"]
@@ -172,7 +172,7 @@ theme_override_constants/separation = 8
 
 [node name="LblPace" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/PaceRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "纪元节奏"
 
 [node name="BtnPaceStandard" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/PaceRow"]
@@ -223,7 +223,7 @@ text = "退出红尘"
 
 [node name="LblVersion" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.72, 0.64, 1)
+theme_override_colors/font_color = Color(0.45, 0.37, 0.26, 1)
 theme_override_font_sizes/font_size = 12
 text = "v3.0 千里江山像素重制版 · 1280x720"
 horizontal_alignment = 1

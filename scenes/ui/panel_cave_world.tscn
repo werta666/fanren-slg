@@ -33,19 +33,19 @@ theme_override_constants/separation = 10
 [node name="LblTitle" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 16
 text = "洞府秘境"
 
 [node name="LblAura" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 13
 text = "灵气浓度：30"
 
 [node name="LblExplored" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 13
 text = "探索度：0%"
 
@@ -62,7 +62,7 @@ text = "地貌：青苔石窟"
 
 [node name="LblTeam" type="Label" parent="Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.82, 0.74, 1)
+theme_override_colors/font_color = Color(0.24, 0.46, 0.35, 1)
 theme_override_font_sizes/font_size = 12
 text = "驻扎探险队：1 人"
 

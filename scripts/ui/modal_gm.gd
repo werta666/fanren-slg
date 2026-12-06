@@ -29,7 +29,7 @@ const GM_RES_LIST: Array[Array] = [
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_panel, "lacquer")
+	XianxiaTheme.apply_panel_variant(_panel, "scroll")
 	XianxiaTheme.apply_button_variant(_btn_close, "cinnabar")
 	XianxiaTheme.apply_button_variant(_btn_all_100, "jade")
 	XianxiaTheme.apply_button_variant(_btn_all_1000, "gold")

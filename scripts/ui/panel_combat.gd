@@ -50,7 +50,7 @@ var _btn_interrupt: Button = null
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	XianxiaTheme.apply_panel_variant(_upper_box, "card")
 	XianxiaTheme.apply_panel_variant(_lower_box, "card")
 	XianxiaTheme.apply_panel_variant(_skills_box, "card")

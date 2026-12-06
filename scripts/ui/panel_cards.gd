@@ -22,7 +22,7 @@ var _last_refresh_ym: int = -1
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	XianxiaTheme.apply_panel_variant(_right_pane, "card")
 	XianxiaTheme.apply_button_variant(_btn_pray, "gold")
 	XianxiaTheme.set_btn_icon(_btn_pray, "ui_tab_cards")
@@ -161,9 +161,9 @@ func _create_card_item(card: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	XianxiaTheme.apply_panel_variant(panel, "card")
 	if not owned:
-		panel.modulate = Color(0.68, 0.68, 0.72, 0.92)
+		panel.modulate = Color(0.46, 0.40, 0.32, 0.92)
 	elif equipped:
-		panel.modulate = Color(1.1, 1.06, 0.95)
+		panel.modulate = Color(1.0, 0.94, 0.80)
 	panel.custom_minimum_size = Vector2(340, 0)
 
 	var hb := HBoxContainer.new()
@@ -174,7 +174,7 @@ func _create_card_item(card: Dictionary) -> Control:
 	tex_rect.custom_minimum_size = Vector2(32, 32)
 	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tex_rect.texture = _load_icon(card.get("icon", "icon_card_sword"))
-	tex_rect.modulate = Color.WHITE if owned else Color(0.45, 0.45, 0.45)
+	tex_rect.modulate = Color.WHITE if owned else Color(0.38, 0.32, 0.25)
 	hb.add_child(tex_rect)
 
 	var vb := VBoxContainer.new()

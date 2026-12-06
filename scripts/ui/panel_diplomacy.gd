@@ -70,7 +70,7 @@ var _cave_status_nodes: Dictionary = {}
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(self, "lacquer")
+	XianxiaTheme.apply_panel_variant(self, "scroll")
 	if _feedback_bar:
 		XianxiaTheme.apply_panel_variant(_feedback_bar, "card")
 	XianxiaTheme.apply_button_variant(_btn_close, "cinnabar")
@@ -996,9 +996,9 @@ func _refresh_neighbors() -> void:
 		card.custom_minimum_size = Vector2(490, 0)
 		XianxiaTheme.apply_panel_variant(card, "card")
 		if is_focused:
-			card.modulate = Color(1.12, 1.08, 0.96)
+			card.modulate = Color(1.0, 0.93, 0.78)
 		elif annexed:
-			card.modulate = Color(0.68, 0.72, 0.72, 0.88)
+			card.modulate = Color(0.46, 0.40, 0.32, 0.88)
 
 		var vb := VBoxContainer.new()
 		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

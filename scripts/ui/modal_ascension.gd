@@ -18,7 +18,7 @@ var _path_buttons: Dictionary = {}
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_panel, "lacquer")
+	XianxiaTheme.apply_panel_variant(_panel, "scroll")
 	XianxiaTheme.apply_panel_variant(_detail_box, "card")
 	XianxiaTheme.apply_button_variant(_btn_confirm, "gold")
 	XianxiaTheme.set_btn_icon(_btn_confirm, "ui_icon_play")

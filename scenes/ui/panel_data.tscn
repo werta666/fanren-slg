@@ -25,13 +25,13 @@ theme_override_constants/separation = 8
 [node name="Title" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 18
 text = "宗门全局数据 · 城镇 · 兵力 · 调动总览"
 
 [node name="LblDataSummary" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.243, 0.659, 0.557, 1)
+theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
 theme_override_font_sizes/font_size = 12
 text = "城镇 1 座 | 建筑 0 栋"
 

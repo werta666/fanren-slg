@@ -53,7 +53,7 @@ var _tpl_manual_ids: Array[String] = []
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_panel, "lacquer")
+	XianxiaTheme.apply_panel_variant(_panel, "scroll")
 	XianxiaTheme.apply_button_variant(_btn_close, "cinnabar")
 	for row in _settings_list.get_children():
 		if row is PanelContainer:

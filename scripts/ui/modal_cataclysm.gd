@@ -16,7 +16,7 @@ var _current_cataclysm_id: String = ""
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_panel, "lacquer")
+	XianxiaTheme.apply_panel_variant(_panel, "scroll")
 	XianxiaTheme.apply_panel_variant(_story_box, "card")
 	visible = false
 

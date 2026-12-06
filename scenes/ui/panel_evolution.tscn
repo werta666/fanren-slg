@@ -34,7 +34,7 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="Margin/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.941, 0.8, 0.478, 1)
+theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
 theme_override_font_sizes/font_size = 18
 text = "四族道统演化 · 纯血 T5 与双道合流 T3"
 
@@ -82,7 +82,7 @@ theme_override_constants/separation = 5
 
 [node name="CatalogLabel" type="Label" parent="Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.847, 0.682, 0.345, 1)
+theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 theme_override_font_sizes/font_size = 13
 text = "十大万古道统奇观一览（4 纯血 T5 + 6 双道合流 T3）"
 
