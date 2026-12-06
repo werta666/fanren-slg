@@ -146,7 +146,7 @@ func _item_to_px(item: Variant, map_size: float) -> Vector2:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), XianxiaTheme.BG_DEEP, true)
+	draw_rect(Rect2(Vector2.ZERO, size), XianxiaTheme.MAP_BG, true)
 	if _terrain_tex:
 		draw_texture_rect(_terrain_tex, Rect2(Vector2.ZERO, size), false)
 
@@ -174,18 +174,18 @@ func _draw() -> void:
 	# Wild sites & caves
 	for s in _last_data.get("sites", []):
 		var px := _item_to_px(s, map_size)
-		draw_circle(px, 3.0, XianxiaTheme.CINNABAR)
+		draw_circle(px, 3.0, XianxiaTheme.MAP_CINNABAR)
 
 	# Buildings
 	for b in _last_data.get("buildings", []):
 		var px := _item_to_px(b, map_size)
-		draw_rect(Rect2(px - Vector2(1.5, 1.5), Vector2(4.0, 4.0)), XianxiaTheme.GOLD_BRIGHT, true)
+		draw_rect(Rect2(px - Vector2(1.5, 1.5), Vector2(4.0, 4.0)), XianxiaTheme.MAP_GOLD, true)
 
 	# Units
 	for u in _last_data.get("units", []):
 		var px := _item_to_px(u, map_size)
 		var sel := bool(u.get("selected", false)) if u is Dictionary else false
-		draw_circle(px, 2.5 if sel else 1.8, XianxiaTheme.JADE if sel else XianxiaTheme.AZURE)
+		draw_circle(px, 2.5 if sel else 1.8, XianxiaTheme.MAP_JADE if sel else XianxiaTheme.MAP_AZURE)
 
 	# Camera viewport rectangle
 	var cam_rect: Rect2 = _last_data.get("camera_norm_rect", Rect2())
@@ -196,7 +196,7 @@ func _draw() -> void:
 		)
 		draw_rect(px_rect, Color(1.0, 1.0, 1.0, 0.9), false, 1.5)
 
-	draw_rect(Rect2(Vector2.ZERO, size), XianxiaTheme.GOLD_DIM, false, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), XianxiaTheme.MAP_BORDER, false, 1.0)
 
 
 static func _to_vec2(v: Variant) -> Vector2:

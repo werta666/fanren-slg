@@ -526,11 +526,11 @@ func _refresh_battle_bars() -> void:
 			var t_desc: String = String(_live_snap.get("trait_desc", ""))
 			var st_txt: String = " · %d层" % t_stacks if t_stacks > 0 else ""
 			_lbl_trait_badge.text = "流派特性：【%s%s】%s" % [t_name, st_txt, t_desc]
-			_lbl_trait_badge.add_theme_color_override("font_color", Color(String(_live_snap.get("trait_color", "#f0cc7a"))))
+			_lbl_trait_badge.add_theme_color_override("font_color", XianxiaTheme.ink_safe(Color(String(_live_snap.get("trait_color", "#f0cc7a")))))
 		else:
 			var t_cfg: Dictionary = CombatTraitsDataScript.get_trait_for_resident(best)
 			_lbl_trait_badge.text = "流派特性：【%s】%s" % [String(t_cfg.get("name", "")), String(t_cfg.get("desc", ""))]
-			_lbl_trait_badge.add_theme_color_override("font_color", Color(String(t_cfg.get("color", "#f0cc7a"))))
+			_lbl_trait_badge.add_theme_color_override("font_color", XianxiaTheme.ink_safe(Color(String(t_cfg.get("color", "#f0cc7a")))))
 
 	if _charge_box:
 		var is_charging: bool = bool(_live_snap.get("active", false)) and bool(_live_snap.get("boss_charging", false))

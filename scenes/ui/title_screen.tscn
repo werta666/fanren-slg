@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ui/bagua_seal.gd" id="2_bagua"]
 [ext_resource type="PackedScene" path="res://scenes/ui/cinematic_player.tscn" id="3_cine"]
 [ext_resource type="PackedScene" path="res://scenes/ui/modal_chronicle.tscn" id="4_chr"]
-[ext_resource type="Texture2D" path="res://assets/ui/title_bg_pixel.png" id="5_bg"]
+[ext_resource type="Texture2D" path="res://assets/ui/ui_gq_title_bg.png" id="5_bg"]
 [ext_resource type="PackedScene" path="res://scenes/ui/modal_saveload.tscn" id="6_sl"]
 [ext_resource type="PackedScene" path="res://scenes/ui/modal_settings.tscn" id="7_mset"]
 
@@ -18,7 +18,7 @@ grow_vertical = 2
 script = ExtResource("1_title")
 
 [node name="Background" type="TextureRect" parent="."]
-texture_filter = 1
+texture_filter = 0
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

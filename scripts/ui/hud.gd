@@ -275,9 +275,9 @@ func _ready() -> void:
 func _apply_pixel_9slice_skins() -> void:
 	XianxiaTheme.apply_panel_variant(_top_bar, "topbar")
 	XianxiaTheme.apply_panel_variant(_bottom_bar, "dock")
-	var log_sb := XianxiaTheme.make_box(Color(0.18, 0.13, 0.09, 0.56), Color(0.42, 0.30, 0.16, 0.38), 1, 4, 6, 3)
+	var log_sb := XianxiaTheme.make_box(Color(0.86, 0.78, 0.60, 0.94), Color(0.42, 0.30, 0.16, 0.9), 1, 2, 6, 3)
 	_log_banner.add_theme_stylebox_override("panel", log_sb)
-	XianxiaTheme.apply_panel_variant(_objective_card, "lacquer")
+	XianxiaTheme.apply_panel_variant(_objective_card, "banner")
 	XianxiaTheme.apply_panel_variant(_blueprint_banner, "card")
 	XianxiaTheme.apply_panel_variant(_detail_card, "lacquer")
 	XianxiaTheme.apply_panel_variant(_selection_panel, "card")

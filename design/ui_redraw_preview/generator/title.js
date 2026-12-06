@@ -135,4 +135,4 @@ function title() {
   return K.svg(1280, 720, s);
 }
 
-module.exports = { title };
+module.exports = { title, titleBg };

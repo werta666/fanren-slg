@@ -187,7 +187,7 @@ text = "【已激活道统 · 宗门绝学】"
 [node name="LblNoSkills" type="Label" parent="Margin/VBox/BodySplit/BattlePane/SkillsBox/SkillsVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.49, 0.459, 0.404, 1)
+theme_override_colors/font_color = Color(0.478, 0.384, 0.267, 1)
 theme_override_font_sizes/font_size = 12
 text = "暂无已激活宗门绝学（在【天道卡牌】装备同道统 2/4 张卡牌即可解锁【万剑归宗】等绝学）"
 autowrap_mode = 3

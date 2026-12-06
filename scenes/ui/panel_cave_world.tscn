@@ -56,7 +56,7 @@ text = "撤离洞府"
 
 [node name="LblBiomeInfo" type="Label" parent="Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.82, 0.76, 1)
+theme_override_colors/font_color = Color(0.42, 0.306, 0.188, 1)
 theme_override_font_sizes/font_size = 12
 text = "地貌：青苔石窟"
 
