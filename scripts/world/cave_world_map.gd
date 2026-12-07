@@ -32,11 +32,36 @@ var _node_entries: Array[Dictionary] = []
 var _monster_entries: Array[Dictionary] = []
 var _camp_visuals: Node2D = null
 
+const MONSTER_CN: Dictionary = {
+	"cave_bat": "血翼石蝠",
+	"cave_spider": "幽穴妖蛛",
+	"beast_wolf": "噬灵妖狼",
+	"ice_wraith": "玄冰阴魂",
+	"water_serpent": "深潭蛟蛇",
+	"lava_salamander": "地火蝾螈",
+	"sword_spirit": "残碑剑灵",
+	"blood_fiend": "血煞妖魔",
+	"ghost_wisp": "冥火鬼魅",
+	"stone_golem": "古阵石傀",
+	"thunder_hawk": "紫霄雷鹰",
+	"beast_king": "镇窟妖王",
+}
+
+const LOOT_ICONS: Dictionary = {
+	"herb": "res://assets/icons/loot/spirit_fruit.png",
+	"crystal": "res://assets/icons/loot/spirit_crystal.png",
+	"stele": "res://assets/icons/loot/flying_sword.png",
+	"altar": "res://assets/icons/loot/jade_pendant.png",
+	"chest": "res://assets/icons/loot/ancient_key.png",
+}
+
 var _target_grid: Vector2i = Vector2i(20, 20)
 var _pending_node_uid: int = -1
 var _pending_monster_uid: int = -1
 var _attack_cd: float = 0.0
 var _dragging_cam: bool = false
+var _backdrop_layer: CanvasLayer = null
+var _backdrop_rect: TextureRect = null
 
 
 func _ready() -> void:
@@ -89,6 +114,7 @@ func load_outpost(outpost: Dictionary) -> void:
 	_outpost["total_monsters"] = (_layout.get("monsters", []) as Array).size()
 
 	_load_biome_textures(String(outpost.get("biome_id", "moss_grotto")))
+	_setup_backdrop(String(outpost.get("biome_id", "moss_grotto")), int(outpost.get("cave_uid", 0)))
 	_clear_children(_ground_layer)
 	_clear_children(_ysort_root)
 	_clear_children(_effects_layer)
@@ -147,53 +173,125 @@ func _load_biome_textures(biome_id: String) -> void:
 			_wall_texture = wtex as Texture2D
 
 
+func _pick_backdrop_path(biome_id: String, cave_uid: int) -> String:
+	var dark_path := "res://assets/cave/cave_bg_dark_cavern.png"
+	var para_path := "res://assets/cave/cave_bg_paradise.png"
+	var ruin_path := "res://assets/cave/cave_bg_ruins.png"
+	var lava_path := "res://assets/cave/cave_bg_lava.png"
+	var ice_path := "res://assets/cave/cave_bg_ice.png"
+	if biome_id == "ice_jade":
+		return ice_path
+	if biome_id == "lava_flame":
+		return lava_path
+	if biome_id in ["herb_valley", "spirit_spring", "ancient_immortal_garden", "jade_grotto", "spirit_grove"]:
+		return para_path
+	if biome_id in ["sword_tomb", "ancient_sword_ruins", "ancient_alchemy_ruins", "ancient_array_ruins", "ruined_temple"]:
+		return ruin_path
+	if biome_id in ["blood_abyss", "thunder_peak", "ghost_tomb", "demon_pit"]:
+		return dark_path
+	var pool: Array[String] = [dark_path, para_path, ruin_path, lava_path, ice_path]
+	return pool[absi(cave_uid + biome_id.hash()) % pool.size()]
+
+
+func _setup_backdrop(biome_id: String, cave_uid: int) -> void:
+	if _backdrop_layer == null:
+		_backdrop_layer = CanvasLayer.new()
+		_backdrop_layer.layer = -10
+		add_child(_backdrop_layer)
+		_backdrop_rect = TextureRect.new()
+		_backdrop_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_backdrop_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_backdrop_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_backdrop_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_backdrop_layer.add_child(_backdrop_rect)
+	var bpath := _pick_backdrop_path(biome_id, cave_uid)
+	if ResourceLoader.exists(bpath):
+		_backdrop_rect.texture = load(bpath) as Texture2D
+		_backdrop_rect.modulate = Color(0.72, 0.76, 0.82, 1.0)
+	var old_pfx := get_node_or_null("CavePostFX")
+	if old_pfx:
+		old_pfx.queue_free()
+
+
 func _build_ground_tiles() -> void:
 	var biome_cfg: Dictionary = _layout.get("biome_cfg", {})
 	var tiles_cfg: Dictionary = biome_cfg.get("tiles", {})
-	var floor_col: Color = tiles_cfg.get("floor_color", Color(0.18, 0.24, 0.19, 1.0))
-	var wall_col: Color = tiles_cfg.get("wall_color", Color(0.10, 0.12, 0.11, 1.0))
-	var accent_col: Color = tiles_cfg.get("accent_color", Color(0.30, 0.55, 0.45, 1.0))
+	var floor_col: Color = tiles_cfg.get("floor_color", Color(0.14, 0.20, 0.22, 1.0))
+	var wall_col: Color = tiles_cfg.get("wall_color", Color(0.08, 0.10, 0.14, 1.0))
+	var accent_col: Color = tiles_cfg.get("accent_color", Color(0.32, 0.68, 0.72, 1.0))
 
 	for x in range(_map_size):
 		for y in range(_map_size):
 			var cell: int = int(_grid[x][y])
 			var wpos: Vector2 = grid_to_world(Vector2i(x, y))
 			if cell == 1:
-				if _wall_texture != null:
-					var sp: Sprite2D = Sprite2D.new()
-					sp.texture = _wall_texture
-					sp.position = wpos - Vector2(0.0, 16.0)
-					_ysort_root.add_child(sp)
-				else:
-					var wall_poly: Polygon2D = Polygon2D.new()
-					wall_poly.polygon = PackedVector2Array([
-						Vector2(0, -40), Vector2(48, -16), Vector2(48, 0),
-						Vector2(0, 24), Vector2(-48, 0), Vector2(-48, -16),
+				var near_walkable: bool = false
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var nx: int = x + d.x
+					var ny: int = y + d.y
+					if nx >= 0 and ny >= 0 and nx < _map_size and ny < _map_size and int(_grid[nx][ny]) != 1:
+						near_walkable = true
+						break
+				if near_walkable and (x * 7 + y * 13) % 4 == 0:
+					var h_off: float = 32.0 + float((x * 11 + y * 5) % 20)
+					var w_half: float = 16.0 + float((x + y) % 8)
+					var spire := Polygon2D.new()
+					spire.polygon = PackedVector2Array([
+						Vector2(-w_half, 4.0),
+						Vector2(-w_half * 0.55, -h_off * 0.68),
+						Vector2(0.0, -h_off),
+						Vector2(w_half * 0.50, -h_off * 0.62),
+						Vector2(w_half, 4.0),
+						Vector2(0.0, 12.0),
 					])
-					wall_poly.color = wall_col
-					wall_poly.position = wpos
-					_ysort_root.add_child(wall_poly)
+					spire.color = wall_col.darkened(0.12)
+					spire.position = wpos
+					_ysort_root.add_child(spire)
 			else:
-				if not _floor_textures.is_empty():
-					var fsp: Sprite2D = Sprite2D.new()
-					fsp.texture = _floor_textures[(x + y) % _floor_textures.size()]
-					fsp.position = wpos
-					if cell == 3:
-						fsp.modulate = Color(1.12, 1.08, 0.95, 1.0)
-					_ground_layer.add_child(fsp)
+				# Solid grounded stone/jade chamber platform with cliff rim on exposed edges
+				var poly: Polygon2D = Polygon2D.new()
+				poly.polygon = PackedVector2Array([
+					Vector2(0, -24), Vector2(48, 0), Vector2(0, 24), Vector2(-48, 0),
+				])
+				var base_c: Color = floor_col
+				if cell == 2:
+					base_c = accent_col.darkened(0.28)
+				elif cell == 3:
+					base_c = floor_col.lightened(0.16)
 				else:
-					var poly: Polygon2D = Polygon2D.new()
-					poly.polygon = PackedVector2Array([
-						Vector2(0, -24), Vector2(48, 0), Vector2(0, 24), Vector2(-48, 0),
+					base_c = floor_col if ((x + y) % 2 == 0) else floor_col.darkened(0.07)
+				base_c.a = 0.94
+				poly.color = base_c
+				poly.position = wpos
+				_ground_layer.add_child(poly)
+
+				var exposed_se: bool = (x + 1 >= _map_size or int(_grid[x + 1][y]) == 1)
+				var exposed_sw: bool = (y + 1 >= _map_size or int(_grid[x][y + 1]) == 1)
+				if exposed_se:
+					var skirt_r := Polygon2D.new()
+					skirt_r.polygon = PackedVector2Array([
+						Vector2(48, 0), Vector2(48, 12), Vector2(0, 36), Vector2(0, 24)
 					])
-					if cell == 2:
-						poly.color = accent_col.darkened(0.25)
-					elif cell == 3:
-						poly.color = floor_col.lightened(0.18)
-					else:
-						poly.color = floor_col if ((x + y) % 2 == 0) else floor_col.darkened(0.06)
-					poly.position = wpos
-					_ground_layer.add_child(poly)
+					skirt_r.color = wall_col.darkened(0.22)
+					skirt_r.position = wpos
+					_ground_layer.add_child(skirt_r)
+				if exposed_sw:
+					var skirt_l := Polygon2D.new()
+					skirt_l.polygon = PackedVector2Array([
+						Vector2(-48, 0), Vector2(0, 24), Vector2(0, 36), Vector2(-48, 12)
+					])
+					skirt_l.color = wall_col.darkened(0.35)
+					skirt_l.position = wpos
+					_ground_layer.add_child(skirt_l)
+
+				var rim := Line2D.new()
+				rim.points = PackedVector2Array([
+					Vector2(0, -24), Vector2(48, 0), Vector2(0, 24), Vector2(-48, 0), Vector2(0, -24)
+				])
+				rim.width = 1.0
+				rim.default_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.22)
+				rim.position = wpos
+				_ground_layer.add_child(rim)
 
 
 func _rebuild_camp_visuals() -> void:
@@ -203,6 +301,14 @@ func _rebuild_camp_visuals() -> void:
 	var camp_pos: Vector2i = _layout.get("camp_pos", Vector2i(20, 20))
 	_camp_visuals.position = grid_to_world(camp_pos)
 
+	var camp_tex_path := "res://assets/sprites/bldg_cave_dao_pavilion.png"
+	if ResourceLoader.exists(camp_tex_path):
+		var camp_sp := Sprite2D.new()
+		camp_sp.texture = load(camp_tex_path) as Texture2D
+		camp_sp.offset = Vector2(0, -42)
+		camp_sp.scale = Vector2(0.88, 0.88)
+		_camp_visuals.add_child(camp_sp)
+
 	var bldgs: Dictionary = _outpost.get("buildings", {})
 	var camp_lbl: Label = Label.new()
 	camp_lbl.text = "洞府营地 (阵Lv.%d 采Lv.%d 守Lv.%d)" % [
@@ -210,16 +316,22 @@ func _rebuild_camp_visuals() -> void:
 		int(bldgs.get("gather_post", 0)),
 		int(bldgs.get("guard_tower", 0)),
 	]
-	camp_lbl.position = Vector2(-95, -56)
+	camp_lbl.position = Vector2(-84, 14)
 	camp_lbl.add_theme_font_size_override("font_size", 11)
-	camp_lbl.add_theme_color_override("font_color", Color(0.95, 0.85, 0.45, 1.0))
+	camp_lbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.55, 1.0))
+	camp_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07, 0.92))
+	camp_lbl.add_theme_constant_override("outline_size", 3)
 	_camp_visuals.add_child(camp_lbl)
 
-	var tent: Polygon2D = Polygon2D.new()
-	tent.polygon = PackedVector2Array([Vector2(0, -34), Vector2(26, -6), Vector2(0, 10), Vector2(-26, -6)])
-	tent.color = Color(0.24, 0.56, 0.48, 0.92)
-	_camp_visuals.add_child(tent)
-
+	var ring := Line2D.new()
+	var pts: PackedVector2Array = []
+	for i in range(25):
+		var ang: float = float(i) * TAU / 24.0
+		pts.append(Vector2(cos(ang) * 44.0, sin(ang) * 22.0))
+	ring.points = pts
+	ring.width = 2.0
+	ring.default_color = Color(0.45, 0.90, 0.85, 0.72)
+	_camp_visuals.add_child(ring)
 	_ysort_root.add_child(_camp_visuals)
 
 
@@ -242,16 +354,26 @@ func _spawn_treasure_nodes() -> void:
 		elif kind == "altar" or kind == "stele":
 			col = Color(0.85, 0.55, 0.95, 1.0)
 
-		var marker: Polygon2D = Polygon2D.new()
-		marker.polygon = PackedVector2Array([Vector2(0, -18), Vector2(14, -4), Vector2(0, 8), Vector2(-14, -4)])
-		marker.color = col
-		holder.add_child(marker)
+		var icon_path: String = str(LOOT_ICONS.get(kind, "res://assets/icons/loot/ancient_key.png"))
+		if ResourceLoader.exists(icon_path):
+			var icon_sp := Sprite2D.new()
+			icon_sp.texture = load(icon_path) as Texture2D
+			icon_sp.scale = Vector2(0.65, 0.65)
+			icon_sp.position = Vector2(0, -10)
+			holder.add_child(icon_sp)
+		else:
+			var marker: Polygon2D = Polygon2D.new()
+			marker.polygon = PackedVector2Array([Vector2(0, -18), Vector2(14, -4), Vector2(0, 8), Vector2(-14, -4)])
+			marker.color = col
+			holder.add_child(marker)
 
 		var lbl: Label = Label.new()
 		lbl.text = String(n.get("name", "宝物"))
-		lbl.position = Vector2(-36, -38)
-		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.position = Vector2(-42, -40)
+		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.add_theme_color_override("font_color", col)
+		lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07, 0.9))
+		lbl.add_theme_constant_override("outline_size", 2)
 		holder.add_child(lbl)
 
 		_ysort_root.add_child(holder)
@@ -266,7 +388,10 @@ func _spawn_monsters() -> void:
 	var beast_script: Script = load("res://scripts/world/beast_actor.gd") if has_beast_actor else null
 
 	for raw_m in monsters:
-		var m: Dictionary = raw_m
+		var m: Dictionary = (raw_m as Dictionary).duplicate(true)
+		var mid: String = str(m.get("id", m.get("name", "")))
+		if MONSTER_CN.has(mid):
+			m["name"] = MONSTER_CN[mid]
 		if bool(m.get("defeated", false)):
 			continue
 		var gpos: Vector2i = m.get("grid_pos", Vector2i(20, 20))
@@ -325,16 +450,49 @@ func _spawn_team_units() -> void:
 		var offset_g: Vector2i = Vector2i(idx % 2, idx / 2)
 		u_node.position = grid_to_world(camp_pos + offset_g)
 
-		var body: Polygon2D = Polygon2D.new()
-		body.polygon = PackedVector2Array([Vector2(0, -30), Vector2(14, -8), Vector2(0, 6), Vector2(-14, -8)])
-		body.color = Color(0.28, 0.85, 0.72, 1.0)
-		u_node.add_child(body)
+		var realm_str: String = str(res.get("realm", "yinqi"))
+		var sheet_id: String = "cult_qi"
+		if realm_str in ["zhuji"]:
+			sheet_id = "cult_foundation"
+		elif realm_str in ["jindan"]:
+			sheet_id = "cult_core"
+		elif realm_str in ["yuanying", "huashen", "lianxu", "heti", "dacheng", "dujie", "dixian", "tianxian", "jinxian", "taiyi", "daluo", "xianwang"]:
+			sheet_id = "cult_nascent"
+		elif realm_str == "mortal":
+			sheet_id = "mortal_f" if str(res.get("gender", "M")) == "F" else "mortal_m"
+
+		var shadow := Polygon2D.new()
+		shadow.polygon = PackedVector2Array([
+			Vector2(0, -6), Vector2(14, 0), Vector2(0, 6), Vector2(-14, 0)
+		])
+		shadow.color = Color(0.03, 0.04, 0.06, 0.48)
+		u_node.add_child(shadow)
+
+		var anim_ref: Node = null
+		if ResourceLoader.exists("res://scripts/world/unit_animator.gd"):
+			var anim_script := load("res://scripts/world/unit_animator.gd") as GDScript
+			if anim_script:
+				var anim: Node = anim_script.new() as Node
+				u_node.add_child(anim)
+				var loaded_ok: bool = false
+				if anim.has_method("load_sheet"):
+					loaded_ok = bool(anim.call("load_sheet", sheet_id))
+				if loaded_ok and anim.has_method("set_base"):
+					anim.call("set_base", "idle", Vector2(1, 1))
+					anim_ref = anim
+		if anim_ref == null:
+			var body: Polygon2D = Polygon2D.new()
+			body.polygon = PackedVector2Array([Vector2(0, -30), Vector2(14, -8), Vector2(0, 6), Vector2(-14, -8)])
+			body.color = Color(0.28, 0.85, 0.72, 1.0)
+			u_node.add_child(body)
 
 		var lbl: Label = Label.new()
 		lbl.text = uname
-		lbl.position = Vector2(-28, -46)
-		lbl.add_theme_font_size_override("font_size", 10)
-		lbl.add_theme_color_override("font_color", Color(0.85, 0.98, 0.92, 1.0))
+		lbl.position = Vector2(-28, -60)
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", Color(0.88, 0.98, 0.92, 1.0))
+		lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07, 0.92))
+		lbl.add_theme_constant_override("outline_size", 2)
 		u_node.add_child(lbl)
 
 		_ysort_root.add_child(u_node)
@@ -343,6 +501,7 @@ func _spawn_team_units() -> void:
 			"name": uname,
 			"power": upow,
 			"node2d": u_node,
+			"anim": anim_ref,
 		})
 
 
@@ -416,8 +575,15 @@ func _process(delta: float) -> void:
 		var slot_offset: Vector2 = Vector2(float(idx % 2) * 18.0 - 9.0, float(idx / 2) * 12.0)
 		var target_p: Vector2 = dest_wpos + slot_offset
 		var dist: float = u_node.position.distance_to(target_p)
+		var anim_ref: Node = u.get("anim", null)
 		if dist > 4.0:
+			var dir_v: Vector2 = target_p - u_node.position
 			u_node.position = u_node.position.move_toward(target_p, 165.0 * delta)
+			if anim_ref != null and is_instance_valid(anim_ref) and anim_ref.has_method("set_base"):
+				anim_ref.call("set_base", "walk", dir_v)
+		else:
+			if anim_ref != null and is_instance_valid(anim_ref) and anim_ref.has_method("set_base"):
+				anim_ref.call("set_base", "idle")
 		if idx == 0:
 			lead_pos = u_node.position
 

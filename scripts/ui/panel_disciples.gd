@@ -4,6 +4,7 @@ extends PanelContainer
 
 const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 const ManualVfxData := preload("res://scripts/data/manual_vfx_data.gd")
+const RealmData := preload("res://scripts/data/realm_data.gd")
 
 const PILL_OPTIONS: Array[String] = ["", "pill_juqi", "pill_zhuji", "pill_jiejin", "pill_huaying", "pill_xisui", "pill_dujie"]
 
@@ -88,6 +89,7 @@ var _suppress_gear_signal: bool = false
 var _world_map: Node = null
 var _refresh_queued: bool = false
 var _btn_auto_assign_all: Button = null
+var _btn_tournament: Button = null
 var _lbl_manual_vfx_tag: Label = null
 
 
@@ -143,6 +145,17 @@ func _ready() -> void:
 			hdr.add_child(_btn_auto_assign_all)
 			if _btn_close and _btn_close.get_parent() == hdr:
 				hdr.move_child(_btn_auto_assign_all, _btn_close.get_index())
+			_btn_tournament = Button.new()
+			_btn_tournament.name = "BtnSectTournament"
+			_btn_tournament.custom_minimum_size = Vector2(138, 30)
+			_btn_tournament.add_theme_font_size_override("font_size", 11)
+			_btn_tournament.text = "宗门大比（3年一届）"
+			_btn_tournament.tooltip_text = "举办宗门大比，角逐前三甲，奖励灵石、贡献与忠诚度"
+			XianxiaTheme.apply_compact_button_variant(_btn_tournament, "gold")
+			_btn_tournament.pressed.connect(_on_tournament_pressed)
+			hdr.add_child(_btn_tournament)
+			if _btn_close and _btn_close.get_parent() == hdr:
+				hdr.move_child(_btn_tournament, _btn_close.get_index())
 	if _btn_close:
 		_btn_close.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
@@ -376,6 +389,18 @@ func _on_auto_assign_all_pressed() -> void:
 	if cnt <= 0:
 		GameState.log_message.emit("全宗修士功法已属最优或暂无更好适配藏书。", "info")
 	_queue_refresh()
+
+
+func _on_tournament_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	if not GameState.has_method("hold_sect_tournament"):
+		return
+	var res: Variant = GameState.call("hold_sect_tournament")
+	if res is Dictionary:
+		var msg := str(res.get("message", ""))
+		if not msg.is_empty():
+			GameState.log_message.emit(msg, "gold" if bool(res.get("ok", false)) else "warn")
+	refresh()
 
 
 func _on_gear_changed(_idx: int) -> void:
@@ -624,7 +649,8 @@ func _refresh_selected_inspector() -> void:
 	var realm_cfg := GameData.get_realm(realm_id)
 	var sub_name := GameData.get_sub_stage_name(realm_id, int(sel.get("sub_stage", 0)))
 	var age := int(sel.get("age", 18))
-	var max_life := maxi(1, int(sel.get("max_lifespan", 75)))
+	var max_life := maxi(1, RealmData.get_max_lifespan(realm_id))
+	var pill_tox := clampf(float(sel.get("pill_toxicity", 0.0)), 0.0, 100.0)
 
 	var r_stats := GameState.get_unit_realm_stats(sel)
 	var max_hp := int(round(float(r_stats.get("max_hp", 80.0))))
@@ -637,8 +663,8 @@ func _refresh_selected_inspector() -> void:
 	_lbl_realm_badge.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if realm_id != "mortal" else XianxiaTheme.TEXT_SECONDARY)
 
 	var origin := String(sel.get("origin", "初代先民"))
-	_lbl_origin_meta.text = "第 %d 代 · %s · 寿元 %d/%d岁 · HP %d / MP %d · 战力 %d" % [
-		int(sel.get("generation", 1)), origin, age, max_life, max_hp, max_mp, int(eval.get("power", 25))
+	_lbl_origin_meta.text = "第 %d 代 · %s · 寿元: %d/%d 岁 · 丹毒: %.0f/100 · HP %d / MP %d · 战力 %d" % [
+		int(sel.get("generation", 1)), origin, age, max_life, pill_tox, max_hp, max_mp, int(eval.get("power", 25))
 	]
 	_lifespan_bar.value = clampf(float(age) / float(max_life) * 100.0, 0.0, 100.0)
 
@@ -1245,6 +1271,80 @@ func _refresh_tab_social(sel: Dictionary) -> void:
 				lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if r_desc.contains("生死之交") else XianxiaTheme.JADE)
 				lbl.add_theme_font_size_override("font_size", 12)
 				_bonds_vbox.add_child(lbl)
+
+		var pinfo := GameState.get_resident_politics_info(int(sel.uid))
+		var pol_hdr := Label.new()
+		pol_hdr.text = "【宗门师承与心性】"
+		pol_hdr.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+		pol_hdr.add_theme_font_size_override("font_size", 13)
+		_bonds_vbox.add_child(pol_hdr)
+
+		var pol_lbl := Label.new()
+		var loy_v := float(pinfo.get("loyalty", 75.0))
+		var dem_v := float(pinfo.get("inner_demon", 0.0))
+		var sal_v := int(pinfo.get("salary", 0))
+		var fac_s := String(pinfo.get("faction", "剑脉"))
+		pol_lbl.text = "派系：%s | 忠诚：%.0f/100 | 月俸：%d 灵石 | 心魔：%.0f/100" % [fac_s, loy_v, sal_v, dem_v]
+		pol_lbl.add_theme_color_override("font_color", XianxiaTheme.CINNABAR if (loy_v < 35.0 or dem_v >= 70.0) else XianxiaTheme.TEXT_PRIMARY)
+		pol_lbl.add_theme_font_size_override("font_size", 12)
+		_bonds_vbox.add_child(pol_lbl)
+
+		var m_name_s := String(pinfo.get("master_name", ""))
+		var app_arr: Array = pinfo.get("apprentice_uids", [])
+		var app_names: Array[String] = []
+		for auid in app_arr:
+			var ar := GameState.get_resident(int(auid))
+			if not ar.is_empty():
+				app_names.append(String(ar.get("name", "弟子")))
+		var lin_lbl := Label.new()
+		var master_txt := ("师尊：%s（传道熟练+35%%）" % m_name_s) if not m_name_s.is_empty() else "师承：暂无师尊"
+		var app_txt := ("门徒：%s" % "、".join(app_names)) if not app_names.is_empty() else "门徒：无"
+		lin_lbl.text = "%s | %s" % [master_txt, app_txt]
+		lin_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lin_lbl.add_theme_color_override("font_color", XianxiaTheme.JADE if not m_name_s.is_empty() else XianxiaTheme.TEXT_SECONDARY)
+		lin_lbl.add_theme_font_size_override("font_size", 12)
+		_bonds_vbox.add_child(lin_lbl)
+
+		var pol_act := HBoxContainer.new()
+		pol_act.add_theme_constant_override("separation", 6)
+		var btn_pac := Button.new()
+		btn_pac.text = "赏赐安抚 (20灵石)"
+		btn_pac.custom_minimum_size = Vector2(126, 26)
+		btn_pac.add_theme_font_size_override("font_size", 11)
+		btn_pac.disabled = float(GameState.resources.get("spirit_stone", 0.0)) < 20.0
+		XianxiaTheme.apply_compact_button_variant(btn_pac, "jade")
+		var sel_uid_c := int(sel.uid)
+		btn_pac.pressed.connect(func() -> void:
+			GameState.pacify_resident(sel_uid_c, 20)
+			refresh()
+		)
+		pol_act.add_child(btn_pac)
+
+		if int(pinfo.get("master_uid", -1)) < 0:
+			var cand_masters: Array[Dictionary] = []
+			for mr in GameState.residents:
+				if bool(GameData.MasterApprenticeSystem.can_take_apprentice(mr, sel).get("ok", false)):
+					cand_masters.append(mr)
+			if not cand_masters.is_empty():
+				var opt_m := OptionButton.new()
+				opt_m.custom_minimum_size = Vector2(120, 26)
+				opt_m.add_theme_font_size_override("font_size", 11)
+				for cm in cand_masters:
+					opt_m.add_item(String(cm.get("name", "长老")), int(cm.get("uid", -1)))
+				pol_act.add_child(opt_m)
+				var btn_bind := Button.new()
+				btn_bind.text = "行拜师礼"
+				btn_bind.custom_minimum_size = Vector2(76, 26)
+				btn_bind.add_theme_font_size_override("font_size", 11)
+				XianxiaTheme.apply_compact_button_variant(btn_bind, "gold")
+				btn_bind.pressed.connect(func() -> void:
+					var m_uid_pick := opt_m.get_selected_id()
+					if m_uid_pick >= 0:
+						GameState.bind_master_apprentice(m_uid_pick, sel_uid_c)
+						refresh()
+				)
+				pol_act.add_child(btn_bind)
+		_bonds_vbox.add_child(pol_act)
 
 	_refresh_spouse_candidates(sel)
 

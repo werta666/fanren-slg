@@ -12,6 +12,7 @@ const LARGE_BUILDINGS: Array[String] = [
 	"city_imperial_college", "sect_spirit_spring", "sect_stargaze_tower",
 	"sect_inheritance_hall", "sect_elder_peak", "sect_airship_dock",
 	"cave_guard_formation", "sect_sword_terrace",
+	"city_bell_tower", "river_pavilion", "sect_embassy",
 ]
 
 const LARGE_SPRITES: Array[String] = [
@@ -23,6 +24,7 @@ const LARGE_SPRITES: Array[String] = [
 	"bldg_sect_stargaze_tower", "bldg_sect_inheritance_hall", "bldg_sect_elder_peak",
 	"bldg_sect_airship_dock", "bldg_cave_spirit_tower", "bldg_sect_thunder_tower",
 	"bldg_npc_village", "bldg_npc_town",
+	"bldg_city_bell_tower", "bldg_river_pavilion", "bldg_sect_embassy",
 ]
 
 

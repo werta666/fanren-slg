@@ -8,6 +8,7 @@ const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
 const ProdigySystem := preload("res://scripts/systems/prodigy_system.gd")
 const AuraFieldSystem := preload("res://scripts/systems/aura_field_system.gd")
 const CharacterDramaSystem := preload("res://scripts/systems/character_drama_system.gd")
+const ManualRegistryScript := preload("res://scripts/systems/manual_registry.gd")
 
 static func calculate_monthly_qi_gain(res: Dictionary, sect_aura: float, season: String, buildings: Array, equipped_cards: Array, has_sect_camp: bool = false, lecture_aura: bool = false) -> Dictionary:
 	var root_id: String = res.get("root_id", res.get("root", "mortal_none"))
@@ -28,13 +29,14 @@ static func calculate_monthly_qi_gain(res: Dictionary, sect_aura: float, season:
 	var bm: Dictionary = ProdigyData.PHYSIQUES.get(body_id, ProdigyData.PHYSIQUES["mortal_body"])
 	var art: Dictionary = ProdigyData.ARTIFACTS.get(artifact_id, {"name": "未佩法宝", "qi_bonus": 0.0, "break_save": 0.0})
 	var manual_id: String = String(res.get("manual", ""))
-	var manual_cfg: Dictionary = ProdigyData.MANUALS.get(manual_id, {})
+	var all_manuals: Dictionary = ManualRegistryScript.get_all_manuals(0)
+	var manual_cfg: Dictionary = all_manuals.get(manual_id, ProdigyData.MANUALS.get(manual_id, {}))
 	var manual_mult: float = float(manual_cfg.get("qi_mult", 0.65 if manual_id.is_empty() else 1.0))
 	var eval: Dictionary = res.get("evaluation", ProdigySystem.evaluate(res))
 
 	var root_speed := maxf(0.35 if (empowered or realm_id != "mortal") else 0.0, float(rm.get("speed", 0.0)))
 	var body_mult := float(bm.get("qi_mult", 1.0))
-	var fit_mult := clampf(float(eval.get("fit", 65)) / 72.0, 0.35, 1.45) * clampf(manual_mult, 0.65, 1.55)
+	var fit_mult := clampf(float(eval.get("fit", 65)) / 72.0, 0.35, 1.45) * manual_mult
 	var art_mult := 1.0 + float(art.get("qi_bonus", 0.0))
 
 	var aura_mult := 1.0 + clampf(sect_aura / 120.0, 0.0, 1.5)
@@ -122,8 +124,34 @@ static func calculate_monthly_qi_gain(res: Dictionary, sect_aura: float, season:
 
 	var bstats := BloodlineData.get_bloodline_stats(res)
 	var blood_qi_mult := float(bstats.get("qi_mult", 1.0))
+
+	var grade_tier := int(manual_cfg.get("grade_tier", 0))
+	var comprehension_mult := 1.0
+	var comprehension_note := ""
+	if grade_tier >= 12 and realm_order < 3:
+		comprehension_mult = 0.65
+		comprehension_note = "境界未至筑基，强修天/帝阶功法晦涩难懂 (×0.65)"
+	elif grade_tier >= 9 and realm_order < 2:
+		comprehension_mult = 0.75
+		comprehension_note = "境界未至炼气，研习地阶功法颇为吃力 (×0.75)"
+
+	var mastery_val := clampf(float(res.get("manual_mastery", 0.0)), 0.0, 100.0)
+	var mastery_layer := mini(9, 1 + int(mastery_val / 12.0))
+	var mastery_mult := 1.0
+	if mastery_layer >= 9:
+		mastery_mult = 1.30
+	elif mastery_layer >= 6:
+		mastery_mult = 1.18
+	elif mastery_layer >= 3:
+		mastery_mult = 1.10
+
+	var toxicity := clampf(float(res.get("pill_toxicity", 0.0)), 0.0, 100.0)
+	var toxicity_mult := 1.0
+	if toxicity > 40.0:
+		toxicity_mult = 1.0 - clampf((toxicity - 40.0) * 0.008, 0.0, 0.45)
+
 	var base_monthly := 18.0
-	var total := snappedf(base_monthly * root_speed * body_mult * fit_mult * art_mult * aura_mult * bldg_mult * season_mult * flame_mult * card_mult * injury_mult * order_mult * lecture_mult * dao_heart_mult * vitality_mult * blood_qi_mult, 0.1)
+	var total := snappedf(base_monthly * root_speed * body_mult * fit_mult * art_mult * aura_mult * bldg_mult * season_mult * flame_mult * card_mult * injury_mult * order_mult * lecture_mult * dao_heart_mult * vitality_mult * blood_qi_mult * comprehension_mult * mastery_mult * toxicity_mult, 0.1)
 
 	var lines: Array[String] = [
 		"灵根【%s】吸收倍率: ×%.2f" % [rm.label, root_speed],
@@ -144,6 +172,12 @@ static func calculate_monthly_qi_gain(res: Dictionary, sect_aura: float, season:
 		lines.append("天道卡牌阵图加持: ×%.2f" % card_mult)
 	if injury_mult < 1.0:
 		lines.append("道伤未愈减效: ×0.40（需回元丹疗伤）")
+	if not comprehension_note.is_empty():
+		lines.append(comprehension_note)
+	if mastery_mult > 1.0:
+		lines.append("功法熟练度【第%d重%s】: 吐纳 +%.0f%%" % [mastery_layer, "·圆满" if mastery_layer >= 9 else "", (mastery_mult - 1.0) * 100.0])
+	if toxicity_mult < 1.0:
+		lines.append("丹毒淤积(%.0f%%): 灵气吸收 -%.0f%%（需清毒丹或闭关化毒）" % [toxicity, (1.0 - toxicity_mult) * 100.0])
 
 	var insight_chance := clampf(0.015 + float(res.get("wuxing", 60)) * 0.0004 + float(res.get("luck", 60)) * 0.0003, 0.01, 0.12)
 	if lecture_mult > 1.0:
@@ -422,3 +456,9 @@ static func check_body_temper_eligibility(res: Dictionary, core_tier: int, build
 		"gate_facility": g3,
 		"req_gengu": req_gengu,
 	}
+
+static func add_pill_toxicity(res: Dictionary, amount: float) -> void:
+	res["pill_toxicity"] = clampf(float(res.get("pill_toxicity", 0.0)) + maxf(0.0, amount), 0.0, 100.0)
+
+static func cleanse_pill_toxicity(res: Dictionary, amount: float) -> void:
+	res["pill_toxicity"] = clampf(float(res.get("pill_toxicity", 0.0)) - maxf(0.0, amount), 0.0, 100.0)

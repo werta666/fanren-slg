@@ -18,6 +18,10 @@ const EconomyMarketSystem := preload("res://scripts/systems/economy_market_syste
 const ThreatRaidSystem := preload("res://scripts/systems/threat_raid_system.gd")
 const AuraFieldSystem := preload("res://scripts/systems/aura_field_system.gd")
 const CharacterDramaSystem := preload("res://scripts/systems/character_drama_system.gd")
+const MasterApprenticeSystem := preload("res://scripts/systems/master_apprentice_system.gd")
+const SectPoliticsSystem := preload("res://scripts/systems/sect_politics_system.gd")
+const InnerDemonSystem := preload("res://scripts/systems/inner_demon_system.gd")
+const EconomySinkSystem := preload("res://scripts/systems/economy_sink_system.gd")
 const EventChainEngine := preload("res://scripts/systems/event_chain_engine.gd")
 const LivingWorldAI := preload("res://scripts/systems/living_world_ai.gd")
 const CaveWorldSystem := preload("res://scripts/systems/cave_world_system.gd")
@@ -25,6 +29,11 @@ const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
 const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
 const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
 const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
+const WorldAtlasData := preload("res://scripts/data/world_atlas_data.gd")
+const WorldTravelSystem := preload("res://scripts/systems/world_travel_system.gd")
+const RegionTradeSystem := preload("res://scripts/systems/region_trade_system.gd")
+const RegionAuctionSystem := preload("res://scripts/systems/region_auction_system.gd")
+const SectTournamentSystem := preload("res://scripts/systems/sect_tournament_system.gd")
 
 signal resources_changed(resources: Dictionary)
 signal calendar_changed(year: int, month: int, season: String, month_progress: float)
@@ -73,6 +82,9 @@ signal cave_dispatch_requested(cave_uid: int, explorer_uid: int)
 signal cave_return_requested(explorer_uid: int)
 signal cave_world_entered(world: Dictionary)
 signal cave_world_exited(world_id: String)
+signal world_atlas_changed()
+signal region_world_entered(region_data: Dictionary)
+signal region_world_exited()
 signal affiliation_changed(sect: Dictionary)
 signal affiliations_changed(sects: Array[Dictionary])
 signal subordinate_sects_changed(sub_sects: Array[Dictionary])
@@ -226,6 +238,12 @@ var custom_veins: Array[Dictionary] = []
 var saved_bases: Array[Dictionary] = []
 var military_squads: Array[Dictionary] = []
 var active_squad_id: int = -1
+var unlocked_regions: Dictionary = {}
+var active_travels: Array[Dictionary] = []
+var region_market_states: Dictionary = {}
+var active_region_world: Dictionary = {}
+var manual_fragments: Dictionary = {}
+var last_tournament_total_months: int = -100
 
 signal squads_changed(squads: Array)
 
@@ -484,6 +502,12 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	default_manual_templates = {"sword": "", "body": "", "alchemy": "", "general": ""}
 	era_pace_mult = 1.0
 	active_expeditions = []
+	unlocked_regions = {}
+	active_travels = []
+	region_market_states = {}
+	active_region_world = {}
+	manual_fragments = {}
+	last_tournament_total_months = -100
 	card_decree_cooldowns = {}
 	recent_event_ids = []
 	delayed_followups = []
@@ -1704,21 +1728,28 @@ func attempt_resident_breakthrough(uid: int, pill_id: String = "", use_flame_pil
 		var inducted := induct_cultivator(uid)
 		return {"ok": true, "outcome": "inducted", "message": "【%s】引气开脉，迈入引气境！" % inducted.name, "disciple": inducted}
 
+	var break_pills := 0
 	if not pill_id.is_empty():
 		var rcfg := GameData.get_alchemy_recipe(pill_id)
 		var out_key: String = rcfg.get("output_key", "")
 		if not out_key.is_empty() and int(resources.get(out_key, 0)) > 0:
 			spend_resources({out_key: 1})
+			break_pills += 1
 		else:
 			pill_id = ""
 	if use_flame_pill:
 		if int(resources.get("flame_pills", 0)) > 0:
 			spend_resources({"flame_pills": 1})
+			break_pills += 1
 		else:
 			use_flame_pill = false
 
 	var card_bonus := 18.0 if equipped_card_ids.has("c26") else 0.0
-	var out := CultivationSystem.attempt_resident_breakthrough(res, pill_id, float(resources.get("aura", 10.0)), rng, use_flame_pill, card_bonus)
+	var m_bonus_d := MasterApprenticeSystem.get_master_training_bonus(res, residents)
+	var total_break_bonus := card_bonus + float(m_bonus_d.get("break_bonus", 0.0)) * 100.0
+	var out := CultivationSystem.attempt_resident_breakthrough(res, pill_id, float(resources.get("aura", 10.0)), rng, use_flame_pill, total_break_bonus)
+	if break_pills > 0:
+		CultivationSystem.add_pill_toxicity(res, float(break_pills) * 3.5)
 	res = GeneticsSystem.refresh_aptitude_labels(res)
 	res["evaluation"] = GameData.evaluate_disciple(res, _get_total_insight_bonus())
 	residents[idx] = res
@@ -2292,6 +2323,11 @@ func export_save_payload() -> Dictionary:
 		"active_situations": active_situations.duplicate(true),
 		"completed_chains": completed_chains.duplicate(),
 		"neighbor_relations": neighbor_relations.duplicate(true),
+		"unlocked_regions": unlocked_regions.duplicate(true),
+		"active_travels": active_travels.duplicate(true),
+		"region_market_states": region_market_states.duplicate(true),
+		"manual_fragments": manual_fragments.duplicate(true),
+		"last_tournament_total_months": last_tournament_total_months,
 	}
 
 func _assign_dict_array(dst: Array[Dictionary], src: Variant) -> void:
@@ -2358,6 +2394,19 @@ func import_save_payload(data: Dictionary) -> bool:
 	unlocked_techs = (data.get("unlocked_techs", {}) as Dictionary).duplicate(true)
 	_assign_str_array(unlocked_body_schools, data.get("unlocked_body_schools", []))
 	_assign_dict_array(residents, data.get("residents", []))
+	for ri in range(residents.size()):
+		var rr: Dictionary = residents[ri]
+		if not rr.has("loyalty"):
+			rr["loyalty"] = 75.0
+		if not rr.has("inner_demon"):
+			rr["inner_demon"] = 0.0
+		if not rr.has("master_uid"):
+			rr["master_uid"] = -1
+		if not rr.has("apprentice_uids"):
+			rr["apprentice_uids"] = []
+		if not rr.has("lineage_gen"):
+			rr["lineage_gen"] = 1
+		residents[ri] = rr
 	auto_settings = (data.get("auto_settings", {}) as Dictionary).duplicate(true)
 	var default_auto := {
 		"auto_heal": false,
@@ -2457,6 +2506,13 @@ func import_save_payload(data: Dictionary) -> bool:
 	_assign_dict_array(active_situations, data.get("active_situations", []))
 	_assign_str_array(completed_chains, data.get("completed_chains", []))
 	neighbor_relations = (data.get("neighbor_relations", {}) as Dictionary).duplicate(true)
+	unlocked_regions = (data.get("unlocked_regions", {}) as Dictionary).duplicate(true)
+	_assign_dict_array(active_travels, data.get("active_travels", []))
+	region_market_states = (data.get("region_market_states", {}) as Dictionary).duplicate(true)
+	active_region_world = {}
+	var mf_raw: Variant = data.get("manual_fragments", {})
+	manual_fragments = (mf_raw as Dictionary).duplicate(true) if mf_raw is Dictionary else {}
+	last_tournament_total_months = int(data.get("last_tournament_total_months", -100))
 
 	pending_encounter = {}
 	selected_building_uid = -1
@@ -2651,6 +2707,161 @@ func exit_cave_world() -> void:
 	var wid := String(active_cave_world.get("world_id", ""))
 	active_cave_world = {}
 	cave_world_exited.emit(wid)
+
+func dispatch_world_travel(region_id: String, member_uids: Array, use_teleport: bool = false) -> Dictionary:
+	var res: Dictionary = WorldTravelSystem.dispatch_expedition(self, region_id, member_uids, use_teleport)
+	if bool(res.get("ok", false)):
+		world_atlas_changed.emit()
+		residents_changed.emit(residents)
+	return res
+
+func pay_region_entry(region_id: String) -> Dictionary:
+	var res: Dictionary = WorldTravelSystem.pay_entry_and_unlock(self, region_id)
+	if bool(res.get("ok", false)):
+		world_atlas_changed.emit()
+	return res
+
+func activate_region_teleport(region_id: String) -> Dictionary:
+	var res: Dictionary = WorldTravelSystem.activate_teleport_waypoint(self, region_id)
+	if bool(res.get("ok", false)):
+		world_atlas_changed.emit()
+	return res
+
+func recall_world_travel(travel_id: int) -> Dictionary:
+	var res: Dictionary = WorldTravelSystem.recall_travel(self, travel_id)
+	if bool(res.get("ok", false)):
+		world_atlas_changed.emit()
+	return res
+
+func trade_with_region(region_id: String, item_id: String, mode: String, amount: int) -> Dictionary:
+	var res: Dictionary = RegionTradeSystem.trade_with_region(self, region_id, item_id, amount, mode == "buy")
+	if bool(res.get("ok", false)):
+		world_atlas_changed.emit()
+		resources_changed.emit(resources)
+	return res
+
+func bid_region_auction(region_id: String, lot_id: String) -> Dictionary:
+	var res: Dictionary = RegionAuctionSystem.bid_auction_item(self, region_id, lot_id)
+	if bool(res.get("ok", false)):
+		world_atlas_changed.emit()
+		resources_changed.emit(resources)
+		inventory_changed.emit()
+	return res
+
+func hold_sect_tournament() -> Dictionary:
+	return SectTournamentSystem.run_sect_tournament(self)
+
+func synthesize_manual_fragment(tier_key: String = "earth") -> Dictionary:
+	if int(manual_fragments.get(tier_key, 0)) < 3:
+		return {"ok": false, "message": "功法残页不足 3 枚"}
+	var min_tier := 9
+	var max_tier := 11
+	match tier_key:
+		"earth":
+			min_tier = 9
+			max_tier = 11
+		"heaven":
+			min_tier = 12
+			max_tier = 14
+		"emperor":
+			min_tier = 15
+			max_tier = 17
+		_:
+			return {"ok": false, "message": "未知残页品阶"}
+	var all_manuals := ManualRegistry.get_all_manuals(world_seed)
+	var candidates: Array[String] = []
+	for mid_v in all_manuals.keys():
+		var mid := String(mid_v)
+		if owned_manuals.has(mid):
+			continue
+		var m: Dictionary = all_manuals[mid_v]
+		var t := int(m.get("grade_tier", 0))
+		if t >= min_tier and t <= max_tier:
+			candidates.append(mid)
+	if candidates.is_empty():
+		return {"ok": false, "message": "该品阶功法已全部参悟"}
+	if not spend_resources({"spirit_stone": 40}):
+		return {"ok": false, "message": "灵石不足 40，无法参悟合成"}
+	manual_fragments[tier_key] = int(manual_fragments.get(tier_key, 0)) - 3
+	var chosen_id := candidates[rng.randi() % candidates.size()]
+	owned_manuals.append(chosen_id)
+	var mname := String(all_manuals.get(chosen_id, {}).get("name", chosen_id))
+	var msg := "【残页合成】耗费 3 枚残页与 40 灵石，参悟完整功法【%s】！" % mname
+	log_message.emit(msg, "gold")
+	inventory_changed.emit()
+	return {"ok": true, "manual_id": chosen_id, "message": msg}
+
+func recruit_region_rogue(region_id: String, rogue_name: String, realm_id: String, cost: Dictionary) -> Dictionary:
+	var rstate: Dictionary = unlocked_regions.get(region_id, {})
+	if not bool(rstate.get("entered", false)):
+		return {"ok": false, "message": "尚未获得入城通行资格"}
+	if not spend_resources(cost):
+		return {"ok": false, "message": "资源不足，无法招揽散修"}
+	var uid := _next_uid
+	_next_uid += 1
+	var norm_realm := RealmData.normalize_realm_id(realm_id)
+	var rcfg := RealmData.get_realm(norm_realm)
+	var gender := "男" if rng.randf() < 0.5 else "女"
+	var sname := rogue_name.left(1) if not rogue_name.is_empty() else "散"
+	var r := GeneticsSystem._make_resident({
+		"uid": uid,
+		"name": rogue_name,
+		"surname": sname,
+		"gender": gender,
+		"age": rng.randi_range(24, 58),
+		"job": "cultivator",
+		"race": "human",
+		"realm": norm_realm,
+		"root_id": "dual" if int(rcfg.get("order", 1)) >= 2 else "five",
+		"physique": "mortal_body",
+		"personality": String(GameData.PERSONALITIES[rng.randi_range(0, GameData.PERSONALITIES.size() - 1)].get("id", "diligent")),
+		"wuxing": rng.randi_range(55, 78),
+		"gengu": rng.randi_range(55, 78),
+		"luck": rng.randi_range(48, 75),
+		"shenshi": rng.randi_range(55, 75),
+		"xinjing": rng.randi_range(58, 78),
+		"origin": "坊市散修归附",
+	})
+	r["role"] = "cultivator"
+	r["sub_stage"] = 0
+	r["qi_req"] = RealmData.get_qi_requirement(norm_realm, 0)
+	r["max_lifespan"] = int(rcfg.get("lifespan", 100))
+	r["shouyuan"] = int(rcfg.get("lifespan", 100))
+	r = GeneticsSystem.refresh_aptitude_labels(r)
+	r["evaluation"] = GameData.evaluate_disciple(r, _get_total_insight_bonus())
+	residents.append(r)
+	resources["population"] = residents.size()
+	_apply_race_weight(String(r.get("race", "human")), 5.0)
+	if bool(auto_settings.get("auto_assign_manual", true)) and norm_realm != "mortal":
+		auto_assign_best_manual(uid)
+	_recompute_all()
+	residents_changed.emit(residents)
+	disciples_changed.emit(disciples)
+	resources_changed.emit(resources)
+	var msg := "【散修归附】成功招揽【%s】（%s）加入宗门！" % [rogue_name, String(rcfg.get("name", norm_realm))]
+	log_message.emit(msg, "gold")
+	return {"ok": true, "resident": r, "message": msg}
+
+func enter_region_town(region_id: String) -> bool:
+	if not WorldTravelSystem.is_world_unlocked(self):
+		log_message.emit("阶段0山门封谷，需先晋升至阶段1（城镇）方可外出游历九州！", "warn")
+		return false
+	var st: Dictionary = unlocked_regions.get(region_id, {})
+	if not bool(st.get("entered", false)):
+		log_message.emit("尚未缴纳该城入城通行费，无法入城游历。", "warn")
+		return false
+	var reg: Dictionary = WorldAtlasData.get_region(region_id)
+	if reg.is_empty():
+		return false
+	active_region_world = reg.duplicate(true)
+	region_world_entered.emit(active_region_world)
+	return true
+
+func exit_region_town() -> void:
+	if active_region_world.is_empty():
+		return
+	active_region_world = {}
+	region_world_exited.emit()
 
 func inquire_world_rumors() -> Dictionary:
 	var cost := {"spirit_stone": 15} if current_era >= 2 else {"silver": 20}
@@ -2848,6 +3059,10 @@ func respond_encounter(encounter_id: String, choice_id: String) -> String:
 		msg = EventChainEngine.resolve_choice(self, String(enc.get("situation_id", "")), choice_id)
 	elif String(enc.get("kind", "")) in ["character_drama", "cave_loot_hoard", "rival_poach"]:
 		msg = CharacterDramaSystem.resolve_choice(self, enc, choice_id)
+	elif String(enc.get("kind", "")) == "sect_politics_defect":
+		msg = SectPoliticsSystem.resolve_politics_choice(self, enc, choice_id)
+	elif String(enc.get("kind", "")) == "inner_demon_crisis":
+		msg = InnerDemonSystem.resolve_demon_choice(self, enc, choice_id)
 
 	AudioManager.play_sfx("era_gong")
 	log_message.emit(msg, "gold")
@@ -3603,6 +3818,42 @@ func cultivator_cure_resident(healer_uid: int, target_uid: int) -> bool:
 	log_message.emit("【悬壶行医】修士 %s 运功施诊，治愈了 %s 的病症并平息罢工！" % [String(h.get("name", "修士")), String(t.get("name", "凡人"))], "jade")
 	return true
 
+
+func bind_master_apprentice(master_uid: int, apprentice_uid: int) -> Dictionary:
+	var res := MasterApprenticeSystem.bind_master_apprentice(residents, master_uid, apprentice_uid, year, month)
+	if bool(res.get("ok", false)):
+		_sync_disciples_projection()
+		residents_changed.emit(residents)
+		disciples_changed.emit(disciples)
+		log_message.emit(String(res.get("message", "")), "gold")
+	return res
+
+
+func pacify_resident(uid: int, amount: int = 20) -> Dictionary:
+	var res := SectPoliticsSystem.pacify_resident_with_stone(self, uid, amount)
+	if bool(res.get("ok", false)):
+		log_message.emit(String(res.get("message", "")), "jade")
+	return res
+
+
+func get_resident_politics_info(uid: int) -> Dictionary:
+	var r := get_resident(uid)
+	if r.is_empty():
+		return {}
+	var manuals := get_all_manuals()
+	var m_bonus := MasterApprenticeSystem.get_master_training_bonus(r, residents)
+	return {
+		"loyalty": float(r.get("loyalty", 75.0)),
+		"faction": SectPoliticsSystem.resolve_faction(r, manuals),
+		"salary": SectPoliticsSystem.get_monthly_salary(r),
+		"inner_demon": float(r.get("inner_demon", 0.0)),
+		"master_uid": int(r.get("master_uid", -1)),
+		"apprentice_uids": r.get("apprentice_uids", []),
+		"lineage_gen": int(r.get("lineage_gen", 1)),
+		"master_name": String(m_bonus.get("master_name", "")),
+		"mastery_mult": float(m_bonus.get("mastery_mult", 1.0)),
+	}
+
 func finish_resident_rest(uid: int) -> void:
 	var idx := _find_resident_idx(uid)
 	if idx < 0:
@@ -3971,6 +4222,9 @@ func _advance_calendar_day() -> void:
 	day += 1
 	_on_day_tick()
 	_tick_expeditions_day()
+	if WorldTravelSystem.tick_daily_travels(self):
+		world_atlas_changed.emit()
+		residents_changed.emit(residents)
 	if day > DAYS_PER_MONTH:
 		day = 1
 		_advance_calendar_month()
@@ -4411,6 +4665,16 @@ func _on_month_tick() -> void:
 		if int(r.get("injury_months", 0)) > 0:
 			r["injury_months"] = maxi(0, int(r.injury_months) - 1)
 			res_changed = true
+		var tox_before := float(r.get("pill_toxicity", 0.0))
+		if tox_before > 0.0:
+			CultivationSystem.cleanse_pill_toxicity(r, 4.0 if _has_building("sect_spirit_spring") else 1.5)
+			if not is_equal_approx(tox_before, float(r.get("pill_toxicity", 0.0))):
+				res_changed = true
+		var max_life := RealmData.get_max_lifespan(String(r.get("realm", "mortal")))
+		if int(r.get("age", 18)) >= max_life - 5 and not bool(r.get("lifespan_warned", false)):
+			r["lifespan_warned"] = true
+			res_changed = true
+			log_message.emit("【寿元将尽】%s 寿元仅余数载，亟待破境延寿！" % String(r.get("name", "门人")), "warn")
 		if r.get("realm", "mortal") != "mortal":
 			var ord_cmd := String(r.get("cultivator_order", "idle"))
 			if bool(auto_settings.get("auto_cultivator_ai", true)) and ord_cmd == "idle":
@@ -4426,7 +4690,8 @@ func _on_month_tick() -> void:
 					r["dao_heart"] = minf(100.0, float(r.get("dao_heart", 80.0)) + 4.0)
 				"study":
 					var m_cap := get_resident_mastery_cap(r)
-					r["manual_mastery"] = minf(m_cap, float(r.get("manual_mastery", 0.0)) + 6.0)
+					var tr_b := MasterApprenticeSystem.get_master_training_bonus(r, residents)
+					r["manual_mastery"] = minf(m_cap, float(r.get("manual_mastery", 0.0)) + 6.0 * float(tr_b.get("mastery_mult", 1.0)))
 					r["dao_heart"] = minf(100.0, float(r.get("dao_heart", 80.0)) + 5.0)
 				"brew":
 					if (_has_building("alchemy_pavilion") or _has_building("cave_flame_chamber") or _has_building("sect_pill_sanctuary")) and float(resources.get("herb", 0.0)) >= 1.0:
@@ -4523,16 +4788,26 @@ func _on_month_tick() -> void:
 	_tick_npc_settlements_month()
 	CaveWorldSystem.tick_month_outposts(self)
 	EventChainEngine.tick_month(self)
+	EconomySinkSystem.tick_monthly_building_upkeep(self)
+	var pol_res: Dictionary = SectPoliticsSystem.tick_monthly_salaries_and_loyalty(self)
+	var dem_res: Dictionary = InnerDemonSystem.tick_monthly_inner_demons(self, get_all_manuals())
 	var drama_res: Dictionary = CharacterDramaSystem.tick_monthly_drama(self)
-	if not drama_res.is_empty():
+	var chosen_enc: Dictionary = {}
+	if not (pol_res.get("encounter", {}) as Dictionary).is_empty():
+		chosen_enc = pol_res.get("encounter", {})
+	elif not (dem_res.get("encounter", {}) as Dictionary).is_empty():
+		chosen_enc = dem_res.get("encounter", {})
+	elif not drama_res.is_empty():
 		var drama_choices: Array = drama_res.get("choices", [])
 		if drama_choices.is_empty():
 			var dmsg := String(drama_res.get("message", ""))
 			if not dmsg.is_empty():
 				log_message.emit(dmsg, String(drama_res.get("tone", "info")))
-		elif pending_encounter.is_empty():
-			pending_encounter = drama_res
-			encounter_prompted.emit(pending_encounter)
+		else:
+			chosen_enc = drama_res
+	if not chosen_enc.is_empty() and pending_encounter.is_empty():
+		pending_encounter = chosen_enc
+		encounter_prompted.emit(pending_encounter)
 	_tick_card_decrees_and_events_month()
 
 	if res_changed:
@@ -4585,6 +4860,7 @@ func _on_year_tick() -> void:
 
 		# Sitting-death legacy for cultivators (realm_order >= 1)
 		for dead in died_list:
+			MasterApprenticeSystem.handle_master_passing(residents, dead, "lifespan", year, month)
 			var dead_ord := int(RealmData.get_realm(dead.get("realm", "mortal")).get("order", 0))
 			if dead_ord >= 1:
 				var ss_gain := dead_ord * 25
@@ -4956,7 +5232,7 @@ func get_current_objectives() -> Array[Dictionary]:
 			var s := float(stats_harvested.get("stone", 0.0))
 			list.append({"text": "框选/点选凡人，右键砍树收集木材 (%.0f/30)" % minf(w, 30.0), "done": w >= 30.0})
 			list.append({"text": "指派凡人采石收集石料 (%.0f/20)" % minf(s, 20.0), "done": s >= 20.0})
-			list.append({"text": "建造青松伐木场或深井矿硐", "done": _has_building("lumber") or _has_building("mine"), "action": "build", "action_label": "去建造"})
+			list.append({"text": "建造青松伐木场或暖冬篝火堆（备战首冬御寒）", "done": _has_building("lumber") or _has_building("village_bonfire"), "action": "build", "action_label": "去建造"})
 			list.append({"text": "扩建至 4 栋建筑与 6 人口迈入纪元1 (%d/4栋 · %d/6人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 4 and int(resources.population) >= 6, "action": "build", "action_label": "去建造"})
 		1:
 			var ir := maxf(float(resources.get("iron", 0.0)), float(stats_harvested.get("iron", 0.0)))
@@ -4971,7 +5247,7 @@ func get_current_objectives() -> Array[Dictionary]:
 			list.append({"text": "扩建至 9 栋建筑与 16 人口开辟仙家洞府 (%d/9栋 · %d/16人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 9 and int(resources.population) >= 16, "action": "build", "action_label": "去建造"})
 		3:
 			list.append({"text": "祈天抽卡构筑 6 张以上天道牌组 (%d/6)" % equipped_card_ids.size(), "done": equipped_card_ids.size() >= 6, "action": "cards", "action_label": "配卡组"})
-			list.append({"text": "培养修士破境至筑基或金丹境", "done": get_highest_realm_order() >= 3, "action": "disciples", "action_label": "看弟子"})
+			list.append({"text": "培养修士破境至筑基或确立宗门师徒传承", "done": get_highest_realm_order() >= 3 or _has_master_apprentice(), "action": "disciples", "action_label": "看弟子"})
 			list.append({"text": "出征清剿至少 1 处野外秘境 (%d/1)" % cleared_sites.size(), "done": cleared_sites.size() >= 1, "action": "combat", "action_label": "去出征"})
 			list.append({"text": "达 13 栋建筑、26 人口与 350 灵石晋升万古道统", "done": buildings.size() >= 13 and int(resources.population) >= 26 and float(resources.spirit_stone) >= 350.0, "action": "build", "action_label": "去建造"})
 		_:
@@ -4979,6 +5255,13 @@ func get_current_objectives() -> Array[Dictionary]:
 			list.append({"text": "培养修士渡过渡劫境飞升仙界（解锁地仙～道祖）", "done": immortal_unlocked, "action": "disciples", "action_label": "看弟子"})
 			list.append({"text": "踏碎九天成仙路终局秘境", "done": cleared_sites.has("immortal_road_gate"), "action": "combat", "action_label": "去出征"})
 	return list
+
+
+func _has_master_apprentice() -> bool:
+	for r in residents:
+		if int(r.get("master_uid", -1)) >= 0:
+			return true
+	return false
 
 func get_active_sect_skills() -> Array[Dictionary]:
 	var skills: Array[Dictionary] = []

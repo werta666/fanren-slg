@@ -15,7 +15,7 @@ const STORAGE_CLAMP_KEYS: Array[String] = [
 static func get_market_prices(season: String, active_cataclysm_id: String, market_price_pressure: Dictionary) -> Dictionary:
 	var base := {
 		"grain": 1.2, "wood": 1.5, "stone": 1.8, "coal": 2.4,
-		"iron": 3.2, "herb": 3.5, "spirit_stone": 12.0,
+		"iron": 3.2, "herb": 3.5, "spirit_stone": 45.0,
 		"pill": 16.0, "talisman_guard": 14.0, "talisman_thunder": 20.0,
 	}
 	var mults := {}
@@ -81,6 +81,8 @@ static func get_trade_road_score(roads: Dictionary, b_pos: Vector2i) -> float:
 static func trade_market_resource(gs: Node, res_key: String, amount: int) -> Dictionary:
 	if amount == 0 or not gs.resources.has(res_key):
 		return {"ok": false, "message": "无效交易数量"}
+	if amount < 0 and res_key in ["spirit_stone", "spirit_jade"]:
+		return {"ok": false, "message": "凡俗坊市灵气稀薄，无法以凡银购入灵石/灵玉，请通过灵脉开采、探洞或外域仙市换取！"}
 	var prices: Dictionary = gs.get_market_prices()
 	if not prices.has(res_key):
 		return {"ok": false, "message": "该物资暂不入坊市流通"}

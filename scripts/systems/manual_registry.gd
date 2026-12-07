@@ -22,12 +22,38 @@ const PROC_RANKS: Array[String] = ["initiate", "advanced", "outer", "inner", "co
 static var _curated_cache: Dictionary = {}
 static var _seed_cache: Dictionary = {}
 
+const TIER_CAPS: Array[Array] = [
+	[2, 1.35, 1.15, 1.20, 1.15],
+	[5, 1.75, 1.30, 1.38, 1.30],
+	[8, 2.35, 1.50, 1.65, 1.55],
+	[11, 3.20, 1.80, 2.05, 1.90],
+	[14, 4.60, 2.20, 2.60, 2.40],
+	[99, 7.20, 2.80, 3.40, 3.20],
+]
+
 static func _enforce_caps(m: Dictionary) -> Dictionary:
 	var out := m.duplicate(true)
-	out["qi_mult"] = minf(float(out.get("qi_mult", 1.0)), 2.15)
-	out["hp_mult"] = minf(float(out.get("hp_mult", 1.0)), 1.65)
-	out["mp_mult"] = minf(float(out.get("mp_mult", 1.0)), 1.80)
-	out["atk_mult"] = minf(float(out.get("atk_mult", 1.0)), 1.55)
+	var tier := int(out.get("grade_tier", 0))
+	var caps: Array = TIER_CAPS[TIER_CAPS.size() - 1]
+	for row in TIER_CAPS:
+		if tier <= int(row[0]):
+			caps = row
+			break
+	var qi_floor: float = 1.0
+	var atk_floor: float = 1.0
+	if tier >= 15:
+		qi_floor = 5.00
+		atk_floor = 2.55
+	elif tier >= 12:
+		qi_floor = 3.40
+		atk_floor = 1.95
+	elif tier >= 9:
+		qi_floor = 2.40
+		atk_floor = 1.55
+	out["qi_mult"] = clampf(maxf(float(out.get("qi_mult", 1.0)), qi_floor), 0.5, float(caps[1]))
+	out["hp_mult"] = minf(float(out.get("hp_mult", 1.0)), float(caps[2]))
+	out["mp_mult"] = minf(float(out.get("mp_mult", 1.0)), float(caps[3]))
+	out["atk_mult"] = clampf(maxf(float(out.get("atk_mult", 1.0)), atk_floor), 0.5, float(caps[4]))
 	return out
 
 static func get_curated_manuals() -> Dictionary:
@@ -52,7 +78,7 @@ static func get_procedural_manuals(world_seed: int = 0) -> Dictionary:
 	var used_names: Dictionary = {}
 	var seed_tag := absi(world_seed) % 100000
 	for i in range(PROC_MANUAL_COUNT):
-		var tier := i % 9 # grade_tier 0..8 (凡下..玄上)
+		var tier := (9 + ((i - 60) % 6)) if i >= 60 else (i % 9) # 0..8 (凡下..玄上), i>=60 -> 9..14 (地下..天上)
 		var school := PROC_SCHOOLS[rng.randi() % PROC_SCHOOLS.size()]
 		var rank := PROC_RANKS[clampi(int(tier * 6 / 9), 0, PROC_RANKS.size() - 1)]
 		var mname := ""

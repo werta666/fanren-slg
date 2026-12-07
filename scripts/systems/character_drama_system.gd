@@ -2,6 +2,7 @@ extends RefCounted
 class_name CharacterDramaSystem
 ## Resident memory logbook and low-frequency monthly micro-drama generator.
 
+const RealmDataScript := preload("res://scripts/data/realm_data.gd")
 const MAX_MEMORIES: int = 8
 
 static func add_memory(res: Dictionary, text: String, year: int, month: int) -> void:
@@ -64,12 +65,16 @@ static func tick_monthly_drama(gs: Node) -> Dictionary:
 		return {}
 
 	var roll: float = rng.randf()
-	if roll < 0.35 and active_indices.size() >= 2:
+	if roll < 0.28 and active_indices.size() >= 2:
 		return _try_sparring_drama(residents, active_indices, rng, yr, mo)
-	elif roll < 0.62 and active_indices.size() >= 1:
+	elif roll < 0.48 and active_indices.size() >= 1:
 		return _try_cave_loot_choice(gs, residents, active_indices, rng, yr, mo)
-	elif roll < 0.84 and active_indices.size() >= 1:
+	elif roll < 0.66 and active_indices.size() >= 1:
 		return _try_rival_poach_choice(gs, residents, active_indices, rng, yr, mo)
+	elif roll < 0.80 and active_indices.size() >= 2:
+		return _try_dao_companion_bond(residents, active_indices, rng, yr, mo)
+	elif roll < 0.90 and active_indices.size() >= 1:
+		return _try_rival_vendetta(gs, residents, active_indices, rng, yr, mo)
 	elif active_indices.size() >= 2:
 		return _try_cross_race_bond(residents, active_indices, rng, yr, mo)
 	return {}
@@ -228,6 +233,78 @@ static func _try_cross_race_bond(residents: Array, active_indices: Array[int], r
 		}
 	return {}
 
+static func _has_any_relation_tag(res: Dictionary, tag: String) -> bool:
+	var rels_v: Variant = res.get("relationships", {})
+	if not (rels_v is Dictionary):
+		return false
+	for v in (rels_v as Dictionary).values():
+		if v is String and String(v) == tag:
+			return true
+	return false
+
+static func _try_dao_companion_bond(residents: Array, active_indices: Array[int], rng: RandomNumberGenerator, yr: int, mo: int) -> Dictionary:
+	var eligible: Array[int] = []
+	for i in active_indices:
+		var r: Dictionary = residents[i]
+		var ord: int = int(RealmDataScript.get_realm(String(r.get("realm", "mortal"))).get("order", 0))
+		if ord >= 2 and not _has_any_relation_tag(r, "道侣"):
+			eligible.append(i)
+	if eligible.size() < 2:
+		return {}
+	for _attempt in range(5):
+		var idx_a: int = eligible[rng.randi_range(0, eligible.size() - 1)]
+		var idx_b: int = eligible[rng.randi_range(0, eligible.size() - 1)]
+		if idx_a == idx_b:
+			continue
+		var ra: Dictionary = residents[idx_a]
+		var rb: Dictionary = residents[idx_b]
+		var uid_a: int = int(ra.get("uid", -1))
+		var uid_b: int = int(rb.get("uid", -1))
+		if _has_relation_tag(ra, uid_b, "切磋宿敌"):
+			continue
+		_set_relation_tag(ra, uid_b, "道侣")
+		_set_relation_tag(rb, uid_a, "道侣")
+		ra["loyalty"] = minf(100.0, float(ra.get("loyalty", 75.0)) + 12.0)
+		rb["loyalty"] = minf(100.0, float(rb.get("loyalty", 75.0)) + 12.0)
+		ra["mood"] = minf(100.0, float(ra.get("mood", 75.0)) + 12.0)
+		rb["mood"] = minf(100.0, float(rb.get("mood", 75.0)) + 12.0)
+		var name_a: String = String(ra.get("name", "弟子"))
+		var name_b: String = String(rb.get("name", "同门"))
+		add_memory(ra, "与%s情投意合，结为修道伴侣" % name_b, yr, mo)
+		add_memory(rb, "与%s情投意合，结为修道伴侣" % name_a, yr, mo)
+		residents[idx_a] = ra
+		residents[idx_b] = rb
+		return {
+			"kind": "dao_companion_bond",
+			"title": "仙途道侣",
+			"message": "【并蒂双修】%s 与 %s 于灵脉静室共参大道，情投意合结为「道侣」，忠诚与心境大增！" % [name_a, name_b],
+			"tone": "gold",
+			"actor_uid": uid_a,
+			"target_uid": uid_b,
+			"choices": [],
+		}
+	return {}
+
+static func _try_rival_vendetta(gs: Node, residents: Array, active_indices: Array[int], rng: RandomNumberGenerator, yr: int, mo: int) -> Dictionary:
+	var pending_v: Variant = gs.get("pending_encounter")
+	if pending_v is Dictionary and not (pending_v as Dictionary).is_empty():
+		return {}
+	var idx: int = active_indices[rng.randi_range(0, active_indices.size() - 1)]
+	var r: Dictionary = residents[idx]
+	var uid: int = int(r.get("uid", -1))
+	var rname: String = String(r.get("name", "弟子"))
+	return {
+		"id": "drama_vendetta_%d_%d_%d" % [uid, yr, mo],
+		"kind": "rival_vendetta",
+		"actor_uid": uid,
+		"title": "外道因果寻仇 · %s" % rname,
+		"story": "%s 昔日外游结下的散修仇家找上山门外围，扬言要讨个公道，门中长老请示如何处置这段外道因果。" % rname,
+		"choices": [
+			{"id": "mediate", "label": "出面斡旋了结因果（银两 -20，稳固道心）"},
+			{"id": "back_up", "label": "护短力挺门人（%s 忠诚与战意大涨）" % rname},
+		],
+	}
+
 static func resolve_choice(gs: Node, enc: Dictionary, choice_id: String) -> String:
 	if gs == null:
 		return "宗门事务已记录。"
@@ -287,5 +364,26 @@ static func resolve_choice(gs: Node, enc: Dictionary, choice_id: String) -> Stri
 			add_memory(r2, "当众斥退%s挖角使者，忠义护宗" % sect_name, yr, mo)
 			residents[idx] = r2
 			return "【忠义护宗】%s 义正辞严斥退 %s 使者，道心愈发坚定（+8）！" % [rname2, sect_name]
+
+	if kind == "rival_vendetta" and idx >= 0:
+		var r3: Dictionary = residents[idx]
+		var rname3: String = String(r3.get("name", "弟子"))
+		if choice_id == "mediate":
+			var resources_v3: Variant = gs.get("resources")
+			if resources_v3 is Dictionary:
+				var resources3: Dictionary = resources_v3
+				resources3["silver"] = maxf(0.0, float(resources3.get("silver", 0.0)) - 20.0)
+			r3["dao_heart"] = minf(100.0, float(r3.get("dao_heart", 80.0)) + 6.0)
+			r3["mood"] = minf(100.0, float(r3.get("mood", 75.0)) + 6.0)
+			add_memory(r3, "宗门出面斡旋外道旧怨，因果了结", yr, mo)
+			residents[idx] = r3
+			return "【善了因果】宗门破费 20 银两平息旧怨，%s 心境清明、道心稳固！" % rname3
+		else:
+			r3["loyalty"] = minf(100.0, float(r3.get("loyalty", 75.0)) + 10.0)
+			r3["mood"] = minf(100.0, float(r3.get("mood", 75.0)) + 12.0)
+			r3["qi_exp"] = float(r3.get("qi_exp", 0.0)) + 35.0
+			add_memory(r3, "宗门力挺护短退敌，誓死效忠山门", yr, mo)
+			residents[idx] = r3
+			return "【护短扬威】宗门力挺 %s 击退寻仇散修，弟子归心大增（忠诚 +10）！" % rname3
 
 	return "门中琐事已妥善处置。"

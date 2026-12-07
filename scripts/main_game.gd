@@ -4,6 +4,7 @@ class_name MainGame
 const WorldMapScript := preload("res://scripts/world/world_map.gd")
 const CombatControllerScript := preload("res://scripts/world/combat_controller.gd")
 const CinematicPlayerScript := preload("res://scripts/cinematics/cinematic_player.gd")
+const RegionTownMapScript := preload("res://scripts/world/region_town_map.gd")
 ## Main gameplay scene orchestrator combining:
 ##   - WorldScene (2.5D isometric map, camera, eco units, dual-layer combat)
 ##   - AtmosphereLayer (ink_atmosphere.gdshader reacting to cataclysms)
@@ -20,6 +21,7 @@ const CAVE_WORLD_SCENE_PATH := "res://scenes/world/cave_world_scene.tscn"
 
 var hud_node: Node = null
 var _cave_world_node: Node = null
+var _region_town_node: Node = null
 var _saved_speed_before_cinematic: int = 1
 var _cinematic_active: bool = false
 var _atmo_tween: Tween = null
@@ -61,6 +63,8 @@ func _connect_signals() -> void:
 	GameState.cataclysm_triggered.connect(_on_cataclysm_triggered)
 	GameState.cave_world_entered.connect(_on_cave_world_entered)
 	GameState.cave_world_exited.connect(_on_cave_world_exited)
+	GameState.region_world_entered.connect(_on_region_world_entered)
+	GameState.region_world_exited.connect(_on_region_world_exited)
 	if cinematic_player:
 		cinematic_player.transition_finished.connect(_on_cinematic_finished)
 
@@ -153,6 +157,43 @@ func _on_cave_world_exited(_world_id: String) -> void:
 		remove_child(_cave_world_node)
 		_cave_world_node.queue_free()
 		_cave_world_node = null
+	if world_scene:
+		world_scene.visible = true
+		world_scene.set_process(true)
+		world_scene.set_process_input(true)
+		world_scene.set_process_unhandled_input(true)
+		if world_scene.camera:
+			world_scene.camera.make_current()
+	if hud_layer:
+		hud_layer.visible = true
+
+
+func _on_region_world_entered(region_data: Dictionary) -> void:
+	if world_scene:
+		world_scene.visible = false
+		world_scene.set_process(false)
+		world_scene.set_process_input(false)
+		world_scene.set_process_unhandled_input(false)
+	if hud_layer:
+		hud_layer.visible = false
+	if _region_town_node != null:
+		remove_child(_region_town_node)
+		_region_town_node.queue_free()
+		_region_town_node = null
+	var town_map := RegionTownMapScript.new()
+	_region_town_node = town_map
+	add_child(town_map)
+	town_map.exit_requested.connect(Callable(GameState, "exit_region_town"))
+	var rid: String = str(region_data.get("id", ""))
+	var st: Dictionary = GameState.unlocked_regions.get(rid, {})
+	town_map.load_town(region_data, st)
+
+
+func _on_region_world_exited() -> void:
+	if _region_town_node != null:
+		remove_child(_region_town_node)
+		_region_town_node.queue_free()
+		_region_town_node = null
 	if world_scene:
 		world_scene.visible = true
 		world_scene.set_process(true)

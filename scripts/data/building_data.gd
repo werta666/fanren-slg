@@ -96,7 +96,7 @@ static func _build_catalog() -> Dictionary:
 	add.call(_b("gentry_manor", "大户人家宅院", "town", "城镇", "housing", "土", "mortal", 1, "bldg_gentry_manor", {"wood": 60, "stone": 65, "silver": 80}, {"pop_cap": 8, "silver": 3.0, "morale": 0.6}, "殷实乡绅大宅！子弟入塾读书，明显提升后代灵根觉醒概率。", {"dao": ["丹鼎"]}))
 	add.call(_b("ancestral_hall", "宗族祠堂", "town", "城镇", "civic", "木", "mortal", 1, "bldg_ancestral_hall", {"wood": 70, "stone": 60, "silver": 60}, {"morale": 1.0, "insight_bonus": 8.0}, "家族血脉与谱系祭祀核心！每年自动主持宗族测灵根。", {"dao": ["阵道", "丹鼎"], "interactive_actions": ["test_spirit_root", "ancestral_worship", "genealogy"]}))
 	add.call(_b("town_inn", "云来客栈商行", "town", "城镇", "civic", "金", "mortal", 1, "bldg_town_inn", {"wood": 55, "stone": 45, "silver": 50}, {"silver": 4.5, "morale": 0.5}, "行脚商与游方散修落脚处，带来银两与洞府/高人传闻！", {"mood_bonus": 2.0, "interactive_actions": ["recruit_visitor", "gather_rumors"]}))
-	add.call(_b("market", "仙凡坊市", "town", "城镇", "civic", "金", "mortal", 1, "bldg_market", {"wood": 45, "stone": 35}, {"silver": 6.0, "spirit_stone": 1.0}, "汇聚商旅与散修，开启四季行情买卖。", {"dao": ["丹鼎"], "interactive_actions": ["open_market", "seasonal_trade"]}))
+	add.call(_b("market", "仙凡坊市", "town", "城镇", "civic", "金", "mortal", 1, "bldg_market", {"wood": 45, "stone": 35}, {"silver": 8.0}, "汇聚商旅与散修，开启四季行情买卖。", {"dao": ["丹鼎"], "interactive_actions": ["open_market", "seasonal_trade"]}))
 	add.call(_b("lumber_mill", "水力锯木坊", "town", "城镇", "gather", "水", "mortal", 1, "bldg_lumber_mill", {"wood": 55, "stone": 45, "coal": 10}, {"wood": 7.0}, "二阶水车锯木工坊！伐木效率 1.6x、产量 +60%。", {"gather_speed_mult": 1.6, "yield_bonus": 0.60, "depot_for": ["wood"], "tech_req": "tech_hydraulics", "dao": ["阵道"]}))
 	add.call(_b("waterwheel_farm", "水车灵谷庄", "town", "城镇", "gather", "木", "mortal", 1, "bldg_waterwheel_farm", {"wood": 60, "stone": 50, "silver": 40}, {"grain": 8.0}, "二阶灌溉灵谷庄！耕作效率 1.7x、产粮 +65%。", {"gather_speed_mult": 1.7, "yield_bonus": 0.65, "depot_for": ["grain"], "tech_req": "tech_hydraulics", "dao": ["丹鼎"]}))
 	add.call(_b("body_dojo", "淬体武馆", "town", "城镇", "cultivation", "火", "mortal", 1, "bldg_body_dojo", {"wood": 50, "stone": 65, "iron": 25, "coal": 10}, {"body_power": 15.0, "array_power": 8.0}, "凡人炼体锻骨起点！一阶妖丹淬体必须拥有淬体武馆。", {"dao": ["炼体"], "transmute_to": ["demon_pool"], "interactive_actions": ["body_temper", "refine_blood"]}))
@@ -200,6 +200,14 @@ static func _build_catalog() -> Dictionary:
 	add.call(_b("hearth_furnace", "石砌烘炭熔炉", "town", "城镇", "workshop", "火", "mortal", 1, "bldg_hearth_furnace", {"stone": 45, "iron": 15, "coal": 10}, {"coal": 0.5}, "石砌高效烘炭大熔炉，烧煤（缺煤自动烧木）供暖半径6格 +22°C，温暖工坊。", {"heat_radius": 6, "heat_power": 22.0, "heat_fuel": {"coal": 1.2}, "requires_workers": false}))
 	add.call(_b("spirit_heat_array", "地火聚温灵阵", "city", "城池", "cultivation", "火", "human", 2, "bldg_spirit_heat_array", {"stone": 75, "spirit_stone": 55, "coal": 15}, {"aura": 10.0}, "引动地脉火气的护田聚温灵阵！耗灵石维持半径9格 +30°C 并保护农田药园免受冬季霜冻。", {"heat_radius": 9, "heat_power": 30.0, "heat_fuel": {"spirit_stone": 1.0}, "frost_protect": true, "requires_workers": false}))
 
+	# v10: 6 Aesthetic Town & World-Travel Buildings
+	add.call(_b("teleport_pillar", "光阴古传阵柱", "city", "城池", "cultivation", "空间", "human", 2, "bldg_teleport_pillar", {"stone": 90, "iron": 40, "spirit_stone": 120}, {"aura": 14.0}, "铭刻《光阴之外》空间符文的古老传送石柱，点亮各地传阵后可一日千里。", {"mood_bonus": 2.0, "teleport_beacon": true, "requires_workers": false}))
+	add.call(_b("town_archway", "古镇牌坊", "town", "城镇", "civic", "土", "mortal", 1, "bldg_town_archway", {"stone": 45, "wood": 25}, {"morale": 1.2, "silver": 0.4}, "宋明石雕飞檐牌坊，立于坊市要道，彰显宗门/城镇气象并提升行商声望。", {"mood_bonus": 2.5, "requires_workers": false}))
+	add.call(_b("street_shops", "百货商铺群", "town", "城镇", "civic", "金", "mortal", 1, "bldg_street_shops", {"wood": 50, "stone": 30, "silver": 40}, {"silver": 1.8}, "连栋青瓦商铺、布庄、茶摊与货栈，汇聚过往行商，稳定产出银两与百货。", {"mood_bonus": 2.0, "trade_bonus": 0.08}))
+	add.call(_b("city_bell_tower", "城市钟鼓楼", "city", "城池", "civic", "金", "mortal", 2, "bldg_city_bell_tower", {"stone": 120, "wood": 90, "iron": 45}, {"morale": 2.4, "silver": 1.2}, "2x2宏伟高台重檐钟鼓楼，晨钟暮鼓报时巡防，大幅提升城防与治安。", {"defense_power": 18.0, "mood_bonus": 4.0, "requires_workers": false}))
+	add.call(_b("river_pavilion", "临水画舫阁", "town", "城镇", "civic", "水", "mortal", 1, "bldg_river_pavilion", {"wood": 80, "stone": 55, "silver": 60}, {"morale": 2.2, "silver": 1.4}, "2x2水榭飞檐酒楼画舫阁，文人墨客与行商雅集之所，大幅提升心境与商税。", {"mood_bonus": 4.5, "trade_bonus": 0.12}))
+	add.call(_b("sect_embassy", "外事商馆驿站", "town", "城镇", "civic", "土", "mortal", 1, "bldg_sect_embassy", {"wood": 75, "stone": 65, "silver": 80}, {"silver": 1.6, "morale": 1.5}, "2x2宗门外事商馆，统筹九州行商队、降低各地贸易税率并提升走商议价收益。", {"trade_bonus": 0.15, "mood_bonus": 3.0}))
+
 	return m
 
 static var BUILDINGS: Dictionary = _build_catalog()
@@ -215,11 +223,13 @@ const ORDERED_IDS: Array[String] = [
 	"lumber_mill", "waterwheel_farm", "body_dojo", "ancient_tree", "town_granary",
 	"town_warehouse", "town_vault", "town_theater", "town_academy", "town_clinic",
 	"town_wood_yard", "town_coal_depot", "town_herb_house", "town_constable", "town_winehouse", "hearth_furnace",
+	"town_archway", "street_shops", "river_pavilion", "sect_embassy",
 	# city (20)
 	"city_wall_gate", "city_yamen", "city_granary", "deep_coal_mine", "iron_foundry_mine",
 	"herb_garden", "training", "city_warehouse", "city_treasury", "city_spirit_vault",
 	"city_bathhouse", "city_tavern", "city_hospital", "city_imperial_college", "city_artifact_workshop",
 	"city_cultivator_inn", "city_mansion_block", "city_tower_wall", "city_silkworm_yard", "city_guild_hall", "spirit_stone_pit", "duel_arena", "spirit_heat_array",
+	"teleport_pillar", "city_bell_tower",
 	# cave_mansion (24)
 	"immortal_abode", "spirit_vein_mine", "spirit_timber_yard", "alchemy_pavilion", "smithy",
 	"talisman_hall", "beast_pen", "demon_pool", "demon_forge", "yellow_spring_forge",

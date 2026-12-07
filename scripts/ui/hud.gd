@@ -197,6 +197,8 @@ var _cult_page: int = 0
 @onready var _panel_evolution: PanelContainer = $Panels/PanelEvolution
 @onready var _panel_combat: PanelContainer = $Panels/PanelCombat
 @onready var _panel_data: PanelContainer = $Panels/PanelData
+var _panel_world_atlas: PanelContainer = null
+var _btn_world_atlas_tab: Button = null
 
 @onready var _modal_ascension: Control = $Modals/ModalAscension
 @onready var _modal_cataclysm: Control = $Modals/ModalCataclysm
@@ -768,6 +770,34 @@ func _connect_controls() -> void:
 		AudioManager.play_sfx("ui_click")
 		if _modal_chronicle and _modal_chronicle.has_method("open_modal"):
 			_modal_chronicle.call("open_modal")
+	)
+	var atlas_script := preload("res://scripts/ui/panel_world_atlas.gd")
+	_panel_world_atlas = atlas_script.new()
+	_panel_world_atlas.visible = false
+	$Panels.add_child(_panel_world_atlas)
+	_panel_world_atlas.visibility_changed.connect(_refresh_panel_overlays)
+	_btn_world_atlas_tab = Button.new()
+	_btn_world_atlas_tab.custom_minimum_size = Vector2(96, 28)
+	_btn_world_atlas_tab.add_theme_font_size_override("font_size", 12)
+	$BottomBar/HBox.add_theme_constant_override("separation", 6)
+	$BottomBar/HBox.add_child(_btn_world_atlas_tab)
+	var sync_atlas_btn := func() -> void:
+		if not is_instance_valid(_btn_world_atlas_tab):
+			return
+		var era_ok: bool = GameState.current_era >= 1
+		_btn_world_atlas_tab.text = "九州舆图" if era_ok else "🔒 九州舆图"
+		XianxiaTheme.apply_compact_button_variant(_btn_world_atlas_tab, "gold" if era_ok else "slate")
+		_btn_world_atlas_tab.modulate = Color(1, 1, 1, 1) if era_ok else Color(0.68, 0.70, 0.75, 0.85)
+	sync_atlas_btn.call()
+	GameState.era_changed.connect(func(_e: int, _info: Dictionary) -> void:
+		sync_atlas_btn.call()
+	)
+	_btn_world_atlas_tab.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		if _panel_world_atlas:
+			_panel_world_atlas.visible = not _panel_world_atlas.visible
+			if _panel_world_atlas.visible and _panel_world_atlas.has_method("refresh"):
+				_panel_world_atlas.call("refresh")
 	)
 	for p in _all_bottom_panels():
 		p.visibility_changed.connect(_refresh_panel_overlays)
@@ -1560,7 +1590,7 @@ func _on_blueprint_selected(bid: String) -> void:
 	else:
 		var cfg := GameData.get_building(bid)
 		var cost_txt := _format_cost_short(cfg.get("cost", {}))
-		_lbl_blueprint.text = "建造蓝图：【%s】· %s行\n造价 %s　左键绿格落成 / 右键取消" % [
+		_lbl_blueprint.text = "建造蓝图：【%s】· %s行\n造价 %s　左键绿格落成 / 右键取消 [按 R 旋转朝向]" % [
 			cfg.get("name", bid), cfg.get("elem", "无"), cost_txt
 		]
 		if _blueprint_preview:

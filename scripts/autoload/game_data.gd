@@ -31,6 +31,16 @@ const SeasonClimateData := preload("res://scripts/data/season_climate_data.gd")
 const CropData := preload("res://scripts/data/crop_data.gd")
 const PlacementValidator := preload("res://scripts/world/placement_validator.gd")
 const ClimateTemperatureSystem := preload("res://scripts/systems/climate_temperature_system.gd")
+const MasterApprenticeSystem := preload("res://scripts/systems/master_apprentice_system.gd")
+const SectPoliticsSystem := preload("res://scripts/systems/sect_politics_system.gd")
+const InnerDemonSystem := preload("res://scripts/systems/inner_demon_system.gd")
+const EconomySinkSystem := preload("res://scripts/systems/economy_sink_system.gd")
+const WorldAtlasData := preload("res://scripts/data/world_atlas_data.gd")
+const WorldTravelSystem := preload("res://scripts/systems/world_travel_system.gd")
+const RegionTradeSystem := preload("res://scripts/systems/region_trade_system.gd")
+const RegionTownGenerator := preload("res://scripts/world/region_town_generator.gd")
+const RegionAuctionSystem := preload("res://scripts/systems/region_auction_system.gd")
+const SectTournamentSystem := preload("res://scripts/systems/sect_tournament_system.gd")
 
 const ERAS := EraData.ERAS
 const ASCENSION_PATHS := EraData.ASCENSION_PATHS
