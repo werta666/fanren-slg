@@ -28,6 +28,7 @@ const FloatingTextScript := preload("res://scripts/world/floating_text.gd")
 const FengshuiOverlayRenderer := preload("res://scripts/world/fengshui_overlay_renderer.gd")
 const BeastActorScript := preload("res://scripts/world/beast_actor.gd")
 const PlacementValidatorScript := preload("res://scripts/world/placement_validator.gd")
+const WallSpritesScript := preload("res://scripts/world/wall_sprites.gd")
 const SunShadowSystemScript := preload("res://scripts/world/sun_shadow_system.gd")
 const SeasonClimateDataScript := preload("res://scripts/data/season_climate_data.gd")
 
@@ -133,6 +134,9 @@ var build_mode_flip_h: bool = false
 var road_mode_type: String = ""
 var _road_painting: bool = false
 var _last_painted_road_grid: Vector2i = Vector2i(-999, -999)
+var _wall_dragging: bool = false
+var _wall_drag_start: Vector2i = Vector2i(-999, -999)
+var _wall_drag_cells: Array[Vector2i] = []
 var selected_building_uid: int = -1
 var hover_grid: Vector2i = Vector2i(-1, -1)
 var hover_resource_uid: int = -1
@@ -594,6 +598,44 @@ func get_building_footprint(bid: String, origin: Vector2i) -> Array[Vector2i]:
 	return [origin]
 
 
+func _is_wall_at(g: Vector2i) -> bool:
+	var b: Dictionary = GameState.get_building_at(g)
+	if b.is_empty():
+		return false
+	return bool(GameData.get_building(String(b.get("id", ""))).get("is_wall", false))
+
+
+func get_wall_mask_at(g: Vector2i) -> int:
+	var mask := 0
+	if _is_wall_at(g + Vector2i(1, 0)):
+		mask |= 1
+	if _is_wall_at(g + Vector2i(-1, 0)):
+		mask |= 2
+	if _is_wall_at(g + Vector2i(0, 1)):
+		mask |= 4
+	if _is_wall_at(g + Vector2i(0, -1)):
+		mask |= 8
+	return mask
+
+
+func get_wall_tex(sprite_key: String, mask: int) -> Texture2D:
+	return WallSpritesScript.get_tex(sprite_key, mask)
+
+
+func get_wall_sprite_offset(sprite_key: String) -> Vector2:
+	return WallSpritesScript.get_sprite_offset(sprite_key)
+
+
+func _refresh_walls_around(g: Vector2i) -> void:
+	for off in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var b: Dictionary = GameState.get_building_at(g + off)
+		if b.is_empty():
+			continue
+		if not bool(GameData.get_building(String(b.get("id", ""))).get("is_wall", false)):
+			continue
+		_spawn_or_update_building_node(b, false)
+
+
 func is_tile_walkable(g: Vector2i) -> bool:
 	if not is_in_bounds(g):
 		return false
@@ -778,6 +820,7 @@ func start_build_mode(building_id: String) -> void:
 		return
 	build_mode_id = building_id
 	build_mode_flip_h = false
+	_reset_wall_drag()
 	if GameState.selected_build_id != building_id:
 		GameState.select_build_blueprint(building_id)
 	AudioManager.play_sfx("ui_click")
@@ -790,6 +833,7 @@ func cancel_build_mode() -> void:
 		return
 	build_mode_id = ""
 	build_mode_flip_h = false
+	_reset_wall_drag()
 	if GameState.selected_build_id != "":
 		GameState.select_build_blueprint("")
 	build_mode_changed.emit("")
@@ -1426,6 +1470,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ng := world_to_grid(wpos)
 		if _road_painting and not road_mode_type.is_empty() and ng != _last_painted_road_grid:
 			_attempt_place_road_at(ng, true)
+		if _wall_dragging and not build_mode_id.is_empty() and ng != hover_grid:
+			_update_wall_drag(ng)
 		var prev_res := hover_resource_uid
 		var prev_bldg := hover_building_uid
 		var prev_cave := hover_cave_uid
@@ -1470,6 +1516,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			hover_grid = click_grid
 
 			if not build_mode_id.is_empty():
+				if _is_wall_build_mode():
+					if mb.pressed:
+						_wall_dragging = true
+						_wall_drag_start = click_grid
+						_wall_drag_cells = [click_grid]
+						ghost_layer.queue_redraw()
+					else:
+						_commit_wall_line()
+					get_viewport().set_input_as_handled()
+					return
 				if mb.pressed:
 					_attempt_place_at(click_grid)
 					get_viewport().set_input_as_handled()
@@ -1764,6 +1820,75 @@ func _attempt_place_at(grid_pos: Vector2i) -> void:
 	if not placed.is_empty():
 		select_building(int(placed.uid))
 		cancel_build_mode()
+
+
+func _is_wall_build_mode() -> bool:
+	if build_mode_id.is_empty():
+		return false
+	return bool(GameData.get_building(build_mode_id).get("is_wall", false))
+
+
+func _reset_wall_drag() -> void:
+	_wall_dragging = false
+	_wall_drag_start = Vector2i(-999, -999)
+	_wall_drag_cells = []
+
+
+func _wall_line_cells(from_grid: Vector2i, to_grid: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var dx := to_grid.x - from_grid.x
+	var dy := to_grid.y - from_grid.y
+	if absi(dx) >= absi(dy):
+		var step_x := 1 if dx >= 0 else -1
+		for i in range(absi(dx) + 1):
+			cells.append(Vector2i(from_grid.x + i * step_x, from_grid.y))
+	else:
+		var step_y := 1 if dy >= 0 else -1
+		for i in range(absi(dy) + 1):
+			cells.append(Vector2i(from_grid.x, from_grid.y + i * step_y))
+	return cells
+
+
+func _update_wall_drag(grid_pos: Vector2i) -> void:
+	_wall_drag_cells = _wall_line_cells(_wall_drag_start, grid_pos)
+	ghost_layer.queue_redraw()
+
+
+func get_wall_mask_preview(g: Vector2i, extra: Dictionary) -> int:
+	var mask := 0
+	if _is_wall_at(g + Vector2i(1, 0)) or extra.has(g + Vector2i(1, 0)):
+		mask |= 1
+	if _is_wall_at(g + Vector2i(-1, 0)) or extra.has(g + Vector2i(-1, 0)):
+		mask |= 2
+	if _is_wall_at(g + Vector2i(0, 1)) or extra.has(g + Vector2i(0, 1)):
+		mask |= 4
+	if _is_wall_at(g + Vector2i(0, -1)) or extra.has(g + Vector2i(0, -1)):
+		mask |= 8
+	return mask
+
+
+func _commit_wall_line() -> void:
+	if build_mode_id.is_empty() or _wall_drag_cells.is_empty():
+		_reset_wall_drag()
+		ghost_layer.queue_redraw()
+		return
+	var placed := 0
+	var fail_reason := ""
+	var anchor_grid := _wall_drag_cells[0]
+	for g in _wall_drag_cells:
+		var check := PlacementValidatorScript.validate_building_placement(self, GameState, build_mode_id, g)
+		if not bool(check.get("ok", false)):
+			if fail_reason.is_empty():
+				fail_reason = String(check.get("reason", "无法建造"))
+			continue
+		if GameState.place_building(build_mode_id, g, false, false).is_empty():
+			fail_reason = "宗门资源不足"
+			break
+		placed += 1
+	if placed == 0 and not fail_reason.is_empty():
+		FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(anchor_grid), fail_reason, Color("#d14d3a"), 13, 1.2)
+	_reset_wall_drag()
+	ghost_layer.queue_redraw()
 
 
 func _attempt_place_road_at(grid_pos: Vector2i, is_drag: bool) -> void:
@@ -2180,8 +2305,9 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 	var elem_col: Color = ELEM_COLORS.get(elem, Color("#d8ae58"))
 	var is_large := (String(b.id) in LARGE_BUILDINGS) or (sprite_key in LARGE_SPRITES)
 	var is_under := bool(b.get("under_construction", false))
+	var is_wall := bool(cfg.get("is_wall", false))
 	var fb_sz := Vector2i(160, 160) if is_large else Vector2i(128, 128)
-	var tex: Texture2D = _get_sprite_tex(sprite_key, elem_col, fb_sz)
+	var tex: Texture2D = WallSpritesScript.get_tex(sprite_key, get_wall_mask_at(b.grid_pos)) if is_wall else _get_sprite_tex(sprite_key, elem_col, fb_sz)
 	var b_level := maxi(1, int(b.get("level", 1)))
 
 	var root: Node2D
@@ -2290,7 +2416,7 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 	var sprite_node: Sprite2D = root.get_node("Sprite")
 	sprite_node.texture = tex
 	sprite_node.flip_h = b_flip
-	sprite_node.offset = _building_base_offset(tex, float(fb_sz.y), is_large)
+	sprite_node.offset = get_wall_sprite_offset(sprite_key) if is_wall else _building_base_offset(tex, float(fb_sz.y), is_large)
 	var is_flat_bldg := (not is_under) and SunShadowSystemScript.is_flat_ground_building(String(b.id))
 	var cast_sh := SunShadowSystemScript.attach_cast_shadow(root, tex, sprite_node.offset, is_flat_bldg, is_large)
 	if cast_sh is Sprite2D:
@@ -4270,6 +4396,7 @@ func _on_month_passed(_year: int, _month: int) -> void:
 
 func _on_building_placed(b: Dictionary) -> void:
 	_spawn_or_update_building_node(b, true)
+	_refresh_walls_around(b.grid_pos)
 	var is_under := bool(b.get("under_construction", false))
 	var ptxt := ("划定工地【%s】" % String(b.name)) if is_under else ("建成【%s】" % String(b.name))
 	FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(b.grid_pos) + Vector2(0, -56), ptxt, Color("#f0cc7a"), 13, 1.4)
@@ -4344,6 +4471,7 @@ func _on_building_removed(uid: int, grid_pos: Vector2i) -> void:
 	var rpos := grid_to_world_elevated(grid_pos)
 	spawn_move_ripple(rpos, Color("#d8ae58"))
 	FloatingTextScript.spawn(ysort_root, rpos + Vector2(0, -44), "已拆除建筑", Color("#d8ae58"), 13, 1.3)
+	_refresh_walls_around(grid_pos)
 	_sync_eco_units()
 	_sync_caravans()
 	fengshui_layer.queue_redraw()
@@ -5032,11 +5160,54 @@ func _draw() -> void:
 	var cfg: Dictionary = GameData.get_building(bmode)
 	var elem := String(cfg.get("elem", "土"))
 	var is_large_g: bool = bool(world_map.call("_is_building_large", bmode))
+	var is_wall_g: bool = bool(cfg.get("is_wall", false))
+	if is_wall_g:
+		var drag_cells: Array = world_map.get("_wall_drag_cells")
+		var is_dragging: bool = drag_cells.size() > 1
+		var cell_list: Array = drag_cells.duplicate() if not drag_cells.is_empty() else [g]
+		cell_list.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a.x + a.y) < (b.x + b.y))
+		var cell_set := {}
+		for c in cell_list:
+			cell_set[c] = true
+		var ok_count := 0
+		var sprite_key_w := String(cfg.get("sprite", ""))
+		var w_off: Vector2 = world_map.call("get_wall_sprite_offset", sprite_key_w)
+		for c in cell_list:
+			var cpos: Vector2 = world_map.call("grid_to_world_elevated", c)
+			var ccheck: Dictionary = PlacementValidatorScript.validate_building_placement(world_map, GameState, bmode, c)
+			var cvalid: bool = bool(ccheck.get("ok", false))
+			if cvalid:
+				ok_count += 1
+			if is_dragging:
+				var cdiamond := PackedVector2Array([
+					cpos + Vector2(0.0, -hh),
+					cpos + Vector2(hw, 0.0),
+					cpos + Vector2(0.0, hh),
+					cpos + Vector2(-hw, 0.0),
+				])
+				draw_colored_polygon(cdiamond, Color(0.243, 0.659, 0.557, 0.45) if cvalid else Color(0.820, 0.302, 0.227, 0.45))
+				draw_polyline(PackedVector2Array([cdiamond[0], cdiamond[1], cdiamond[2], cdiamond[3], cdiamond[0]]), Color("#3ea88e") if cvalid else Color("#d14d3a"), 2.2)
+			var ctex: Texture2D = world_map.call("get_wall_tex", sprite_key_w, int(world_map.call("get_wall_mask_preview", c, cell_set)))
+			if ctex != null:
+				draw_texture(ctex, cpos + w_off - Vector2(ctex.get_width(), ctex.get_height()) * 0.5, Color(1.0, 1.0, 1.0, 0.78))
+		var cost_w: Dictionary = cfg.get("cost", {})
+		var cost_parts: Array[String] = []
+		for k in cost_w.keys():
+			cost_parts.append("%s %d" % [String(GameData.RES_CN_NAMES.get(k, k)), int(cost_w[k]) * cell_list.size()])
+		var w_lbl := "%s ×%d · %s" % [String(cfg.get("name", "")), cell_list.size(), " ".join(cost_parts)]
+		if ok_count < cell_list.size():
+			w_lbl += " · %d 格不可建" % (cell_list.size() - ok_count)
+		if not is_dragging:
+			w_lbl += " · 按住左键拉线连建，右键取消"
+		var cn_font_w: Font = world_map.get("_cn_font")
+		if cn_font_w:
+			draw_string(cn_font_w, center + Vector2(-160.0, -108.0), w_lbl, HORIZONTAL_ALIGNMENT_CENTER, 320.0, 12, Color("#f0cc7a") if ok_count > 0 else Color("#f17a68"))
+		return
 	var fb_sz := Vector2i(160, 160) if is_large_g else Vector2i(128, 128)
 	var tex: Texture2D = world_map.call("_get_sprite_tex", String(cfg.get("sprite", "bldg_hut")), border_col, fb_sz)
+	var base_off: Vector2 = world_map.call("_building_base_offset", tex, float(tex.get_height()) if tex else 128.0, is_large_g)
 	var th := float(tex.get_height()) if tex else 128.0
 	var tw := float(tex.get_width()) if tex else 128.0
-	var base_off: Vector2 = world_map.call("_building_base_offset", tex, th, is_large_g)
 	var anchor_pos: Vector2 = center + (Vector2(0.0, hh) if is_large_g else Vector2.ZERO)
 	var flip_h_g: bool = bool(world_map.get("build_mode_flip_h"))
 	if flip_h_g:

@@ -46,6 +46,7 @@ static func _b(
 		"defense_power": def_power,
 		"tower_range": tower_range,
 		"tower_dmg": tower_dmg,
+		"is_wall": bool(p_extra.get("is_wall", false)),
 		"storage_cap": p_extra.get("storage_cap", {}),
 		"mood_bonus": float(p_extra.get("mood_bonus", 0.0)),
 		"heal_power": float(p_extra.get("heal_power", 0.0)),
@@ -208,6 +209,13 @@ static func _build_catalog() -> Dictionary:
 	add.call(_b("river_pavilion", "临水画舫阁", "town", "城镇", "civic", "水", "mortal", 1, "bldg_river_pavilion", {"wood": 80, "stone": 55, "silver": 60}, {"morale": 2.2, "silver": 1.4}, "2x2水榭飞檐酒楼画舫阁，文人墨客与行商雅集之所，大幅提升心境与商税。", {"mood_bonus": 4.5, "trade_bonus": 0.12}))
 	add.call(_b("sect_embassy", "外事商馆驿站", "town", "城镇", "civic", "土", "mortal", 1, "bldg_sect_embassy", {"wood": 75, "stone": 65, "silver": 80}, {"silver": 1.6, "morale": 1.5}, "2x2宗门外事商馆，统筹九州行商队、降低各地贸易税率并提升走商议价收益。", {"trade_bonus": 0.15, "mood_bonus": 3.0}))
 
+	# v12: 5 tiered pure-defense wall segments (1x1, no workers, no tower)
+	add.call(_b("village_wall", "木桩篱笆墙", "village", "村子", "defense", "木", "mortal", 0, "bldg_village_wall", {"wood": 12, "stone": 6}, {}, "削尖木桩编成的篱笆矮墙，造价低廉，可连续铺设围护村舍，削弱来袭妖兽。", {"defense_power": 6.0, "is_wall": true}))
+	add.call(_b("town_wall", "青砖院墙", "town", "城镇", "defense", "土", "mortal", 1, "bldg_town_wall", {"stone": 22, "wood": 8}, {}, "青砖砌筑的院墙，压住镇落外围，削弱来犯之敌。", {"defense_power": 12.0, "is_wall": true}))
+	add.call(_b("city_wall", "青石城墙", "city", "城池", "defense", "土", "human", 2, "bldg_city_wall", {"stone": 45, "iron": 10}, {}, "厚重青石城墙，可连成城防外廓，大幅削弱妖潮冲击。", {"defense_power": 20.0, "is_wall": true}))
+	add.call(_b("cave_wall", "灵纹护山墙", "cave_mansion", "仙家洞府", "defense", "土", "human", 3, "bldg_cave_wall", {"stone": 60, "iron": 20, "spirit_stone": 45}, {}, "刻满御妖灵纹的护山石墙，阵纹自行激发，削弱来犯妖修。", {"defense_power": 32.0, "is_wall": true}))
+	add.call(_b("sect_wall", "仙阵护山墙", "sect", "宗门", "defense", "金", "human", 4, "bldg_sect_wall", {"stone": 90, "iron": 40, "spirit_stone": 110, "spirit_jade": 6}, {}, "白玉嵌金的护山大阵墙，阵纹流转，震慑并削弱一切来犯强敌。", {"defense_power": 48.0, "is_wall": true}))
+
 	return m
 
 static var BUILDINGS: Dictionary = _build_catalog()
@@ -218,24 +226,28 @@ const ORDERED_IDS: Array[String] = [
 	"village_granary", "village_warehouse", "village_teahouse", "village_clinic", "village_shrine",
 	"village_smithy", "village_watchtower", "village_dock", "village_herb_shed", "village_kiln",
 	"village_well", "village_militia_yard", "village_sheepfold", "village_charcoal_camp", "village_cellar", "village_bonfire",
+	"village_wall",
 	# town (20)
 	"brick_house", "gentry_manor", "ancestral_hall", "town_inn", "market",
 	"lumber_mill", "waterwheel_farm", "body_dojo", "ancient_tree", "town_granary",
 	"town_warehouse", "town_vault", "town_theater", "town_academy", "town_clinic",
 	"town_wood_yard", "town_coal_depot", "town_herb_house", "town_constable", "town_winehouse", "hearth_furnace",
 	"town_archway", "street_shops", "river_pavilion", "sect_embassy",
+	"town_wall",
 	# city (20)
 	"city_wall_gate", "city_yamen", "city_granary", "deep_coal_mine", "iron_foundry_mine",
 	"herb_garden", "training", "city_warehouse", "city_treasury", "city_spirit_vault",
 	"city_bathhouse", "city_tavern", "city_hospital", "city_imperial_college", "city_artifact_workshop",
 	"city_cultivator_inn", "city_mansion_block", "city_tower_wall", "city_silkworm_yard", "city_guild_hall", "spirit_stone_pit", "duel_arena", "spirit_heat_array",
 	"teleport_pillar", "city_bell_tower",
+	"city_wall",
 	# cave_mansion (24)
 	"immortal_abode", "spirit_vein_mine", "spirit_timber_yard", "alchemy_pavilion", "smithy",
 	"talisman_hall", "beast_pen", "demon_pool", "demon_forge", "yellow_spring_forge",
 	"cave_storage_hall", "cave_herb_cellar", "cave_dao_pavilion", "cave_meditation_room", "cave_weapon_hall",
 	"cave_spirit_pool", "cave_flame_chamber", "cave_guard_formation", "cave_guest_cliff", "cave_jade_vault",
 	"scripture_pavilion", "transmission_tower", "sect_guild", "beast_garden",
+	"cave_wall",
 	# sect (27)
 	"sect_main_hall", "spirit_array", "scripture_tower", "immortal_herb_terrace", "yao_tree",
 	"soul_altar", "immortal_palace", "sect_qiankun_vault", "sect_treasure_pavilion", "sect_spirit_spring",
@@ -243,6 +255,7 @@ const ORDERED_IDS: Array[String] = [
 	"sect_sword_terrace", "sect_herb_vault", "sect_outer_quarters", "sect_tribulation_altar", "sect_beast_peak",
 	"dragon_blood_pool", "totem_war_pillar", "totem_ancestral_altar", "dao_origin_stele", "dragon_sanctuary",
 	"sword_stele", "soul_pagoda",
+	"sect_wall",
 ]
 
 const ROAD_TYPES: Dictionary = {

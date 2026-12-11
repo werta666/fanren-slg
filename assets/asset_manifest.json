@@ -15,11 +15,11 @@
                     "#d14d3a"
                 ],
     "counts":  {
-                   "total":  269,
+                   "total":  274,
                    "ui":  32,
                    "tiles":  22,
                    "props":  31,
-                   "sprites":  104,
+                   "sprites":  109,
                    "icons":  69,
                    "audio":  11
                },
@@ -3985,6 +3985,42 @@
                                         }
                    },
                    {
+                       "id":  "bldg_cave_wall",
+                       "category":  "sprites",
+                       "role":  "world entity sprite",
+                       "path":  "assets/sprites/bldg_cave_wall.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "128x128",
+                                         "alpha":  true,
+                                         "color_count":  22,
+                                         "anchor":  "bottom-center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "ai-assistant"
+                                        }
+                   },
+                   {
                        "id":  "bldg_cave_weapon_hall",
                        "category":  "sprites",
                        "role":  "world entity sprite",
@@ -4342,6 +4378,42 @@
                                             "in_engine_reviewed":  false,
                                             "technical_checks_passed":  true,
                                             "approved_by":  "pixel-artist"
+                                        }
+                   },
+                   {
+                       "id":  "bldg_city_wall",
+                       "category":  "sprites",
+                       "role":  "world entity sprite",
+                       "path":  "assets/sprites/bldg_city_wall.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "128x128",
+                                         "alpha":  true,
+                                         "color_count":  23,
+                                         "anchor":  "bottom-center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "ai-assistant"
                                         }
                    },
                    {
@@ -5461,6 +5533,42 @@
                                         }
                    },
                    {
+                       "id":  "bldg_sect_wall",
+                       "category":  "sprites",
+                       "role":  "world entity sprite",
+                       "path":  "assets/sprites/bldg_sect_wall.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "128x128",
+                                         "alpha":  true,
+                                         "color_count":  19,
+                                         "anchor":  "bottom-center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "ai-assistant"
+                                        }
+                   },
+                   {
                        "id":  "bldg_smithy",
                        "category":  "sprites",
                        "role":  "world entity sprite",
@@ -5929,6 +6037,42 @@
                                         }
                    },
                    {
+                       "id":  "bldg_town_wall",
+                       "category":  "sprites",
+                       "role":  "world entity sprite",
+                       "path":  "assets/sprites/bldg_town_wall.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "128x128",
+                                         "alpha":  true,
+                                         "color_count":  21,
+                                         "anchor":  "bottom-center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "ai-assistant"
+                                        }
+                   },
+                   {
                        "id":  "bldg_town_wall_tower",
                        "category":  "sprites",
                        "role":  "world entity sprite",
@@ -6286,6 +6430,42 @@
                                             "in_engine_reviewed":  false,
                                             "technical_checks_passed":  true,
                                             "approved_by":  "pixel-artist"
+                                        }
+                   },
+                   {
+                       "id":  "bldg_village_wall",
+                       "category":  "sprites",
+                       "role":  "world entity sprite",
+                       "path":  "assets/sprites/bldg_village_wall.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "128x128",
+                                         "alpha":  true,
+                                         "color_count":  30,
+                                         "anchor":  "bottom-center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "ai-assistant"
                                         }
                    },
                    {

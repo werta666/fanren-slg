@@ -60,6 +60,13 @@ static func trigger_raid(gs: Node, force_tier: int = 0) -> Dictionary:
 			"hp": pw * 2,
 		})
 
+	var total_def := get_total_defense_power(gs)
+	var def_ratio := clampf(total_def / (total_def + 150.0), 0.0, 0.6)
+	if def_ratio > 0.0:
+		for b in beasts:
+			var hp_base := float(b.get("hp", 100))
+			b["hp"] = maxi(int(round(hp_base * (1.0 - def_ratio))), int(float(b.get("power", 50)) * 0.5))
+
 	var raid := {
 		"id": "raid_%d_%d" % [gs.year, gs.rng.randi_range(100, 999)],
 		"era": gs.current_era,
@@ -72,9 +79,24 @@ static func trigger_raid(gs: Node, force_tier: int = 0) -> Dictionary:
 	AudioManager.play_sfx("cataclysm_horn")
 	gs.beast_raid_triggered.emit(raid)
 	var rmsg := "%s %d 股敌踪自荒野逼近山门（总战力 %d）！" % [title, count, total_pow]
+	if def_ratio > 0.0:
+		rmsg += "城防工事已削弱来敌 %d%% 生命。" % int(round(def_ratio * 100.0))
 	gs.log_message.emit(rmsg, "danger")
 	gs._note_skip_major("外敌袭扰", rmsg)
 	return raid
+
+
+static func get_total_defense_power(gs: Node) -> float:
+	var total := 0.0
+	for b in gs.buildings:
+		if not gs.is_building_operational(b):
+			continue
+		var cfg: Dictionary = GameData.get_building(String(b.get("id", "")))
+		var base := float(cfg.get("defense_power", 0.0))
+		if base <= 0.0:
+			continue
+		total += base * (1.0 + 0.35 * float(maxi(1, int(b.get("level", 1))) - 1))
+	return total
 
 
 static func resolve_raid(gs: Node, raid_info: Dictionary, victory: bool) -> Dictionary:
