@@ -13,6 +13,7 @@ const CultivationSystem := preload("res://scripts/systems/cultivation_system.gd"
 const GeneticsSystem := preload("res://scripts/systems/genetics_system.gd")
 const EncounterSystem := preload("res://scripts/systems/encounter_system.gd")
 const ChronicleSystem := preload("res://scripts/systems/chronicle_system.gd")
+const WorldGeneratorScript := preload("res://scripts/world/world_generator.gd")
 const SaveSystem := preload("res://scripts/systems/save_system.gd")
 const EconomyMarketSystem := preload("res://scripts/systems/economy_market_system.gd")
 const ThreatRaidSystem := preload("res://scripts/systems/threat_raid_system.gd")
@@ -50,6 +51,7 @@ signal building_removed(uid: int, grid_pos: Vector2i)
 signal building_selected(building: Dictionary)
 signal build_blueprint_selected(building_id: String)
 signal roads_changed()
+signal road_progress_changed()
 signal fengshui_overlay_toggled(enabled: bool)
 signal fengshui_updated(fengshui_info: Dictionary)
 signal deck_changed(owned_ids: Array[String], equipped_ids: Array[String], synergy_info: Dictionary)
@@ -95,6 +97,7 @@ signal npc_settlements_changed(settlements: Array[Dictionary])
 signal resident_order_changed(uid: int, order: String)
 signal flames_changed(flames: Array[String])
 signal immortal_realm_unlocked(ascender_name: String)
+signal meadow_expanded(previous: Rect2i)
 signal custom_vein_spawned(vein: Dictionary)
 signal saved_bases_changed(bases: Array[Dictionary])
 signal log_message(text: String, tone: String)
@@ -136,6 +139,9 @@ const INT_RESOURCE_KEYS := [
 
 var map_size: int = DEFAULT_MAP_SIZE
 var valley_center: Vector2i = Vector2i(512, 512)
+# The coordinate origin stays fixed while the playable meadow grows.
+var meadow: WorldGeneratorScript
+var modified_resources: Dictionary = {}
 var world_seed: int = 20261127
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var game_started: bool = false
@@ -225,6 +231,9 @@ var fengshui_overlay_enabled: bool = false
 
 var _month_accum: float = 0.0
 var _day_accum: float = 0.0
+# Only batch presentation signals. Balances and resident data change immediately.
+var _settling_calendar: bool = false
+var _calendar_roster_dirty: bool = false
 var _next_uid: int = 1
 var _next_cave_uid: int = 1
 var _visitor_cooldown_days: int = 15
@@ -354,8 +363,7 @@ func start_new_game(seed_val: int = -1, chosen_map_size: int = DEFAULT_MAP_SIZE,
 	_next_uid += residents.size()
 	_sync_disciples_projection()
 
-	# Spawn 1 early stage-gated Qi cave + optional AI neutral neighbor villages (0, 2, or 3)
-	trigger_cave_spawn(true)
+	# Neighbors remain available through diplomacy until their land is unlocked.
 	_spawn_npc_settlements(clampi(neighbor_count, 0, 3))
 
 	_recompute_all()
@@ -377,7 +385,7 @@ func start_new_game(seed_val: int = -1, chosen_map_size: int = DEFAULT_MAP_SIZE,
 	affiliations_changed.emit(affiliated_sects)
 	flames_changed.emit(discovered_flames)
 	atmosphere_changed.emit(blood_intensity, dearth_intensity)
-	log_message.emit("荒野开坑（%d×%d山河）：5名凡人搭起茅舍，请指派村民砍树挖煤采石起步（种子 %d）。" % [map_size, map_size, world_seed], "gold")
+	log_message.emit("竹林草地 %d×%d 格 · 选中村民，右键采尽石块或草木即可建造。推进纪元可扩地（种子 %d）。" % [meadow.bounds.size.x, meadow.bounds.size.y, world_seed], "gold")
 
 func _sanitize_map_size(sz: int) -> int:
 	if sz in ALLOWED_MAP_SIZES:
@@ -408,6 +416,8 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	frost_map = {}
 	winter_clothes_active = false
 	current_era = 0
+	meadow = WorldGeneratorScript.new(world_seed, map_size, current_era)
+	modified_resources = {}
 	ascension_path = ""
 	ascension_pending = false
 	immortal_unlocked = false
@@ -594,7 +604,8 @@ func spend_resources(cost: Dictionary) -> bool:
 			resources[k] = int(maxf(0.0, round(val)))
 		else:
 			resources[k] = maxf(0.0, val)
-	resources_changed.emit(resources)
+	if not _settling_calendar:
+		resources_changed.emit(resources)
 	return true
 
 func _warn_storage_cap(res_key: String, cap: float) -> void:
@@ -623,7 +634,47 @@ func add_resources(delta: Dictionary) -> void:
 			resources[k] = maxf(0.0, val)
 		else:
 			resources[k] = maxf(0.0, val)
-	resources_changed.emit(resources)
+	if not _settling_calendar:
+		resources_changed.emit(resources)
+
+func has_resource_obstacle(g: Vector2i) -> bool:
+	if modified_resources.has(g):
+		return not bool(modified_resources[g].depleted)
+	for vein in custom_veins:
+		if vein.grid_pos == g:
+			return not bool(vein.get("depleted", false))
+	return not meadow.resource_kind_at(g).is_empty()
+
+func plot_block_reason(g: Vector2i, ignore_uid: int = -1) -> String:
+	if not meadow.bounds.has_point(g):
+		return "超出草地边界，推进纪元可扩地" if current_era < 4 else "超出草地边界"
+	if has_resource_obstacle(g):
+		return "选中村民，右键采尽石块或草木后再建造"
+	var owner := get_building_at(g)
+	if not owner.is_empty() and int(owner.uid) != ignore_uid:
+		return "该地块已有建筑"
+	for cave in active_caves:
+		if cave.grid_pos == g:
+			return "该地块有洞府入口"
+	if g == meadow.hermit_pos or meadow.site_positions.find_key(g) != null:
+		return "该地块有遗迹"
+	for settlement in npc_settlements:
+		var pos: Vector2i = settlement.grid_pos
+		if settlement.stance == "annexed" or not meadow.bounds.has_point(pos):
+			continue
+		if g in GameData.PlacementValidator.get_npc_settlement_footprint(pos):
+			return "该地块已有聚落"
+		for sat in settlement.buildings:
+			if g in GameData.PlacementValidator.get_footprint(sat.id, pos + sat.offset):
+				return "该地块已有聚落"
+	return ""
+
+func _footprint_block_reason(bid: String, origin: Vector2i, sprite: String, ignore_uid: int = -1) -> String:
+	for fp in GameData.PlacementValidator.get_footprint(bid, origin, sprite):
+		var reason := plot_block_reason(fp, ignore_uid)
+		if not reason.is_empty():
+			return reason
+	return ""
 
 func can_place_building(building_id: String, grid_pos: Vector2i) -> Dictionary:
 	var cfg := GameData.get_building(building_id)
@@ -634,14 +685,9 @@ func can_place_building(building_id: String, grid_pos: Vector2i) -> Dictionary:
 	var tech_req := String(cfg.get("tech_req", ""))
 	if not tech_req.is_empty() and not bool(unlocked_techs.get(tech_req, false)):
 		return {"ok": false, "reason": "需先由天道卡牌或典籍解锁技艺【%s】" % GameData.get_tech_cn(tech_req)}
-	if grid_pos.x < 2 or grid_pos.x > map_size - 3 or grid_pos.y < 2 or grid_pos.y > map_size - 3:
-		return {"ok": false, "reason": "超出宗门地脉边界"}
-	var spr := String(cfg.get("sprite", ""))
-	for fp in GameData.PlacementValidator.get_footprint(building_id, grid_pos, spr):
-		if fp.x < 2 or fp.x > map_size - 3 or fp.y < 2 or fp.y > map_size - 3:
-			return {"ok": false, "reason": "超出宗门地脉边界"}
-		if not get_building_at(fp).is_empty():
-			return {"ok": false, "reason": "该地块已有建筑"}
+	var reason := _footprint_block_reason(building_id, grid_pos, String(cfg.get("sprite", "")))
+	if not reason.is_empty():
+		return {"ok": false, "reason": reason}
 	if not can_afford(cfg.get("cost", {})):
 		return {"ok": false, "reason": "宗门资源不足"}
 	return {"ok": true, "reason": ""}
@@ -650,15 +696,21 @@ func place_building(building_id: String, grid_pos: Vector2i, free: bool = false,
 	var cfg := GameData.get_building(building_id)
 	if cfg.is_empty():
 		return {}
-	if not free:
+	if free:
+		if not _footprint_block_reason(building_id, grid_pos, String(cfg.get("sprite", ""))).is_empty():
+			return {}
+	else:
 		var check := can_place_building(building_id, grid_pos)
 		if not bool(check.ok):
 			log_message.emit(check.reason, "warn")
 			return {}
 		spend_resources(cfg.get("cost", {}))
 
-	if roads.has(grid_pos):
-		roads.erase(grid_pos)
+	var removed_road := false
+	for fp in GameData.PlacementValidator.get_footprint(building_id, grid_pos, String(cfg.get("sprite", ""))):
+		if roads.erase(fp):
+			removed_road = true
+	if removed_road:
 		roads_changed.emit()
 
 	var uid := _next_uid
@@ -822,10 +874,9 @@ func place_road(road_type: String, grid_pos: Vector2i, free: bool = false) -> Di
 		return {"ok": false, "message": "未知道路类型"}
 	if not free and current_era < int(rcfg.get("era", 0)):
 		return {"ok": false, "message": "需推进至纪元 %d 解锁此阶道路" % int(rcfg.get("era", 0))}
-	if grid_pos.x < 2 or grid_pos.x > map_size - 3 or grid_pos.y < 2 or grid_pos.y > map_size - 3:
-		return {"ok": false, "message": "超出宗门地脉边界"}
-	if not get_building_at(grid_pos).is_empty():
-		return {"ok": false, "message": "该地块已有建筑，无法铺路"}
+	var reason := plot_block_reason(grid_pos)
+	if not reason.is_empty():
+		return {"ok": false, "message": reason}
 	if roads.has(grid_pos) and String(roads[grid_pos].get("type", "")) == road_type:
 		return {"ok": false, "message": "该处已是同阶道路"}
 	if not free:
@@ -860,7 +911,10 @@ func advance_road_construction(grid_pos: Vector2i, work_amount: float) -> bool:
 		rd["under_construction"] = false
 		AudioManager.play_sfx("build_place")
 	roads[grid_pos] = rd
-	roads_changed.emit()
+	if prog >= total:
+		roads_changed.emit()
+	else:
+		road_progress_changed.emit()
 	return true
 
 func demolish_road(grid_pos: Vector2i, refund_ratio: float = 1.0) -> bool:
@@ -905,17 +959,23 @@ func assign_worker_to_building(resident_uid: int, bldg_uid: int) -> bool:
 	var r: Dictionary = residents[ridx]
 	if int(r.get("away_months", 0)) > 0 or String(r.get("health_state", "healthy")) in ["sick", "elderly_frail"]:
 		return false
-	unassign_worker(resident_uid)
-
-	bidx = _find_building_idx(bldg_uid)
-	if bidx < 0:
-		return false
 	var b: Dictionary = buildings[bidx]
 	var cap := get_building_worker_capacity(b)
 	if bool(b.get("under_construction", false)):
 		cap = maxi(2, cap)
-	if cap <= 0:
+	# Reject a full destination before releasing the previous job. Check both
+	# sides of a repeated assignment so incomplete saves can still be repaired.
+	var assigned: Array = b.get("assigned_worker_uids", [])
+	var already_here := assigned.has(resident_uid)
+	if cap <= 0 or (not already_here and assigned.size() >= cap):
 		return false
+	if already_here and int(r.get("assigned_building_uid", -1)) == bldg_uid:
+		return true
+	unassign_worker(resident_uid)
+	bidx = _find_building_idx(bldg_uid)
+	if bidx < 0:
+		return false
+	b = buildings[bidx]
 	var workers: Array = b.get("assigned_worker_uids", []).duplicate()
 	if not workers.has(resident_uid):
 		if workers.size() >= cap:
@@ -956,6 +1016,23 @@ func unassign_worker(resident_uid: int) -> bool:
 		residents_changed.emit(residents)
 	return changed
 
+func find_available_farm(resident_uid: int, from_grid: Vector2i) -> Dictionary:
+	var nearest := {}
+	var distance := INF
+	for b in buildings:
+		if b.id not in ["farm", "waterwheel_farm", "city_granary"] or not is_building_operational(b):
+			continue
+		var workers: Array = b.get("assigned_worker_uids", [])
+		if workers.has(resident_uid):
+			return b
+		if workers.size() >= get_building_worker_capacity(b):
+			continue
+		var d := from_grid.distance_squared_to(b.grid_pos)
+		if d < distance:
+			nearest = b
+			distance = d
+	return nearest
+
 func get_next_auto_assignment(resident_uid: int) -> Dictionary:
 	var ridx := _find_resident_idx(resident_uid)
 	if ridx < 0:
@@ -989,9 +1066,9 @@ func get_next_auto_assignment(resident_uid: int) -> Dictionary:
 
 	if auto_job_priority != "balanced" and auto_job_priority != "build":
 		if auto_job_priority == "grain":
-			for b in buildings:
-				if is_building_operational(b) and b.id in ["farm", "waterwheel_farm", "city_granary"]:
-					return {"type": "work", "target_uid": int(b.uid), "grid_pos": b.get("grid_pos", valley_center), "name": String(b.get("name", "灵田"))}
+			var farm := find_available_farm(resident_uid, valley_center)
+			if not farm.is_empty():
+				return {"type": "work", "target_uid": int(farm.uid), "grid_pos": farm.grid_pos, "name": String(farm.get("name", "灵田"))}
 		else:
 			return {"type": "gather", "res_type": auto_job_priority}
 
@@ -1161,6 +1238,10 @@ func transmute_building(uid: int, target_id: String, free: bool = false) -> bool
 	var dst_cfg := GameData.get_building(target_id)
 	if dst_cfg.is_empty():
 		return false
+	var reason := _footprint_block_reason(target_id, b.grid_pos, String(dst_cfg.get("sprite", "")), uid)
+	if not reason.is_empty():
+		log_message.emit(reason, "warn")
+		return false
 	var allowed: Array = src_cfg.get("transmute_to", [])
 	if not free and not allowed.has(target_id):
 		log_message.emit("【%s】无法原地点化为【%s】。" % [b.name, dst_cfg.name], "warn")
@@ -1304,12 +1385,18 @@ func force_advance_era() -> bool:
 	return _set_era(current_era + 1)
 
 func _set_era(new_era: int) -> bool:
+	var previous := meadow.bounds
 	current_era = clampi(new_era, 0, 4)
+	meadow.bounds = WorldGeneratorScript.bounds_for(valley_center, current_era)
+	if meadow.bounds != previous:
+		meadow_expanded.emit(previous)
 	era_milestone_years = 0
 	var era_info := GameData.get_era(current_era)
 	AudioManager.play_sfx("era_gong")
 	era_changed.emit(current_era, era_info)
-	var msg := "纪元更迭！步入【%s · %s】" % [era_info.badge, era_info.name]
+	var msg := "步入【%s · %s】，竹林退至外围，草地扩至 %d×%d 格！" % [era_info.badge, era_info.name, meadow.bounds.size.x, meadow.bounds.size.y]
+	if current_era == 1 and active_caves.is_empty():
+		trigger_cave_spawn(true)
 	log_message.emit(msg, "gold")
 	_note_skip_major("纪元更迭", msg)
 	if current_era == 2 and ascension_path.is_empty() and not ascension_pending:
@@ -1401,6 +1488,24 @@ func get_resident_mastery_cap(res: Dictionary) -> float:
 	var bonus := 10.0 if (equipped_card_ids.has("c41") or _has_building("dao_origin_stele")) else 0.0
 	return BloodlineData.get_manual_mastery_cap(res, mcfg, bonus)
 
+# Event rewards must land on vacant, unlocked ground without replacing a
+# harvested resource, which already has a permanent record at its coordinates.
+func _event_plot(preferred: Vector2i, for_vein: bool = false) -> Vector2i:
+	var area := meadow.bounds
+	var anchor := preferred.clamp(area.position, area.end - Vector2i.ONE)
+	for r in range(area.size.x):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var g := anchor + Vector2i(dx, dy)
+				if not area.has_point(g) or roads.has(g) or not plot_block_reason(g).is_empty():
+					continue
+				if for_vein and modified_resources.has(g):
+					continue
+				return g
+	return Vector2i(-1, -1)
+
 func _activate_card_special_effects(card_id: String) -> void:
 	if triggered_card_bonuses.has(card_id):
 		return
@@ -1439,14 +1544,18 @@ func _activate_card_special_effects(card_id: String) -> void:
 	var vein_res := String(c.get("spawn_rich_vein", ""))
 	if not vein_res.is_empty():
 		var voff := Vector2i(rng.randi_range(6, 11), rng.randi_range(-9, -4))
-		var vpos := Vector2i(clampi(valley_center.x + voff.x, 8, map_size - 9), clampi(valley_center.y + voff.y, 8, map_size - 9))
+		var vpos := _event_plot(valley_center + voff, true)
+		if vpos.x < 0:
+			add_resources({vein_res: 600})
+			log_message.emit("草地已满，矿脉资源直接入库。", "gold")
+			return
 		var vein := {
 			"uid": 880000 + custom_veins.size() + 1,
 			"res_type": vein_res,
 			"name": "太古灵石矿母脉",
 			"amount": 600,
 			"max_amount": 600,
-			"prop": "prop_spirit_stone",
+			"prop": "prop_spirit_vein",
 			"grid_pos": vpos,
 			"depleted": false,
 		}
@@ -1458,6 +1567,10 @@ func _activate_card_special_effects(card_id: String) -> void:
 		var rpos := Vector2i(clampi(valley_center.x + rng.randi_range(-18, 18), 8, map_size - 9), clampi(valley_center.y + rng.randi_range(-18, 18), 8, map_size - 9))
 		if absi(rpos.x - valley_center.x) + absi(rpos.y - valley_center.y) < 10:
 			rpos.x += 12
+		rpos = _event_plot(rpos)
+		if rpos.x < 0:
+			log_message.emit("草地已满，暂无空地显化遗迹。", "warn")
+			return
 		var rcave := {
 			"uid": _next_cave_uid,
 			"template_id": "cave_dragon_palace",
@@ -1624,8 +1737,7 @@ func induct_cultivator(uid: int) -> Dictionary:
 		if idx2 >= 0:
 			r = residents[idx2]
 	_recompute_all()
-	residents_changed.emit(residents)
-	disciples_changed.emit(disciples)
+	_notify_roster_changed()
 	AudioManager.play_sfx("pill_chime")
 	log_message.emit("【%s】正式入仙途，步入 %s！" % [r.name, GameData.get_realm(r.realm).name], "gold")
 	return r
@@ -1713,8 +1825,7 @@ func assign_disciple_gear(uid: int, manual_id: String, artifact_id: String) -> D
 	residents[idx] = d
 	_sync_disciples_projection()
 	inventory_changed.emit()
-	residents_changed.emit(residents)
-	disciples_changed.emit(disciples)
+	_notify_roster_changed()
 	AudioManager.play_sfx("ui_click")
 	return d
 
@@ -1769,8 +1880,7 @@ func attempt_resident_breakthrough(uid: int, pill_id: String = "", use_flame_pil
 		var idx_m := _find_resident_idx(uid)
 		if idx_m >= 0:
 			res = residents[idx_m]
-	residents_changed.emit(residents)
-	disciples_changed.emit(disciples)
+	_notify_roster_changed()
 	AudioManager.play_sfx("era_gong" if bool(out.ok) else "cataclysm_horn")
 	log_message.emit(String(out.message), "gold" if bool(out.ok) else "danger")
 	out["disciple"] = res
@@ -2249,7 +2359,8 @@ func load_from_slot(slot_id: String) -> Dictionary:
 
 func export_save_payload() -> Dictionary:
 	return {
-		"version": 1,
+		"version": SaveSystem.VERSION,
+		"modified_resources": modified_resources.duplicate(true),
 		"map_size": map_size,
 		"valley_center": valley_center,
 		"world_seed": world_seed,
@@ -2350,9 +2461,7 @@ func load_from_dict(data: Dictionary) -> bool:
 	return import_save_payload(data)
 
 func import_save_payload(data: Dictionary) -> bool:
-	if data.is_empty():
-		return false
-	if not data.has("world_seed") and not data.has("year") and not data.has("residents") and not data.has("resources"):
+	if int(data.get("version", 0)) != SaveSystem.VERSION or not data.has_all(["world_seed", "year", "residents", "resources", "modified_resources"]):
 		return false
 	_cancel_pending_npc_tick()
 	map_size = clampi(int(data.get("map_size", DEFAULT_MAP_SIZE)), 64, 4096)
@@ -2366,7 +2475,9 @@ func import_save_payload(data: Dictionary) -> bool:
 	month = int(data.get("month", 1))
 	day = int(data.get("day", 1))
 	month_progress = float(data.get("month_progress", 0.0))
-	current_era = int(data.get("current_era", 0))
+	current_era = clampi(int(data.get("current_era", 0)), 0, 4)
+	meadow = WorldGeneratorScript.new(world_seed, map_size, current_era)
+	modified_resources = data.modified_resources.duplicate(true)
 	ascension_path = String(data.get("ascension_path", ""))
 	ascension_pending = bool(data.get("ascension_pending", false))
 	immortal_unlocked = bool(data.get("immortal_unlocked", false))
@@ -2602,6 +2713,9 @@ func trigger_cave_spawn(force: bool = false) -> Dictionary:
 		return {}
 	var cave := EncounterSystem.spawn_cave(_next_cave_uid, current_era, get_highest_realm_order(), immortal_unlocked, equipped_card_ids, rng, valley_center, map_size)
 	if cave.is_empty():
+		return {}
+	cave.grid_pos = _event_plot(cave.grid_pos)
+	if cave.grid_pos.x < 0:
 		return {}
 	_next_cave_uid += 1
 	active_caves.append(cave)
@@ -3135,7 +3249,6 @@ func _sync_affiliated_sect_mirror() -> void:
 	affiliated_sect = affiliated_sects[0] if not affiliated_sects.is_empty() else {}
 	affiliation_changed.emit(affiliated_sect)
 	affiliations_changed.emit(affiliated_sects)
-	affiliations_changed.emit(affiliated_sects)
 
 func _remove_affiliated_sect_by_id(sect_id: String) -> Dictionary:
 	for i in range(affiliated_sects.size()):
@@ -3248,8 +3361,7 @@ func consult_sect_elder(sect_id: String = "") -> Dictionary:
 			r_c["qi_exp"] = float(r_c.get("qi_exp", 0.0)) + 60.0
 			residents[idx] = r_c
 			_sync_disciples_projection()
-			residents_changed.emit(residents)
-			disciples_changed.emit(disciples)
+			_notify_roster_changed()
 	add_resources({"pill": 1})
 	AudioManager.play_sfx("pill_chime")
 	var msg := "向【%s】驻寨长老请教道法（%s），门人功法熟练度 +12%%、灵气 +60 并获赐回元丹 ×1！" % [sect.name, "耗好感20" if used_favor else "耗灵石20"]
@@ -4230,8 +4342,14 @@ func _advance_calendar_day() -> void:
 		_advance_calendar_month()
 	day_changed.emit(year, month, day, get_season())
 
-func _get_building_staff_stats(b: Dictionary) -> Dictionary:
-	var cfg := GameData.get_building(String(b.get("id", "")))
+func _index_workers() -> Dictionary:
+	# Local to one pass so recruitments, trips and deaths need no cache invalidation.
+	var by_uid := {}
+	for r in residents:
+		by_uid[int(r.uid)] = r
+	return by_uid
+
+func _get_building_staff_stats(b: Dictionary, cfg: Dictionary, by_uid: Dictionary) -> Dictionary:
 	if not bool(cfg.get("requires_workers", false)):
 		return {"requires": false, "ratio": 1.0, "eff": 1.0, "count": 0, "cap": 0}
 	var cap := get_building_worker_capacity(b)
@@ -4241,7 +4359,7 @@ func _get_building_staff_stats(b: Dictionary) -> Dictionary:
 	var active_cnt := 0
 	var eff_sum := 0.0
 	for wuid_v in workers:
-		var r := get_resident(int(wuid_v))
+		var r: Dictionary = by_uid.get(int(wuid_v), {})
 		if r.is_empty():
 			continue
 		if int(r.get("away_months", 0)) > 0:
@@ -4266,12 +4384,17 @@ func _get_building_staff_stats(b: Dictionary) -> Dictionary:
 func _on_day_tick() -> void:
 	var mood_aura := 0.0
 	var heal_aura := 0.0
+	var by_uid := {}
 	for b in buildings:
 		if not is_building_operational(b):
 			continue
 		var cfg := GameData.get_building(b.id)
+		if float(cfg.get("mood_bonus", 0.0)) == 0.0 and float(cfg.get("heal_power", 0.0)) == 0.0:
+			continue
+		if by_uid.is_empty() and bool(cfg.get("requires_workers", false)):
+			by_uid = _index_workers()
 		var lvl_m := 1.0 + 0.25 * float(int(b.get("level", 1)) - 1)
-		var st := _get_building_staff_stats(b)
+		var st := _get_building_staff_stats(b, cfg, by_uid)
 		var staff_m := float(st.ratio) * float(st.eff) if bool(st.requires) else 1.0
 		mood_aura += float(cfg.get("mood_bonus", 0.0)) * lvl_m * staff_m
 		heal_aura += float(cfg.get("heal_power", 0.0)) * lvl_m * staff_m
@@ -4401,6 +4524,23 @@ func _on_day_tick() -> void:
 			if not bool(acc_res.get("ok", false)):
 				break
 
+func _notify_roster_changed() -> void:
+	if _settling_calendar:
+		_calendar_roster_dirty = true
+		return
+	residents_changed.emit(residents)
+	disciples_changed.emit(disciples)
+
+func _finish_calendar_settlement() -> void:
+	# Flush synchronously, including during time skips. Annual listeners and
+	# autosaves must still see the state before the January production pass.
+	_settling_calendar = false
+	if _calendar_roster_dirty:
+		_calendar_roster_dirty = false
+		_sync_disciples_projection()
+		_notify_roster_changed()
+	resources_changed.emit(resources)
+
 func _advance_calendar_month() -> void:
 	month += 1
 	if month > 12:
@@ -4413,6 +4553,12 @@ func _advance_calendar_month() -> void:
 	month_passed.emit(year, month)
 
 func _on_month_tick() -> void:
+	_settling_calendar = true
+	_settle_month()
+	_finish_calendar_settlement()
+	advance_era_if_ready()
+
+func _settle_month() -> void:
 	var season := get_season()
 	var w_roll: Dictionary = GameData.SeasonClimateData.roll_weather(month, rng)
 	current_weather = String(w_roll.get("id", "clear"))
@@ -4447,14 +4593,17 @@ func _on_month_tick() -> void:
 	}
 
 	var bonus_map: Dictionary = fengshui_summary.get("building_bonuses", {})
+	var by_uid := _index_workers()
+	var active_types := {}
 	for b in buildings:
 		if not is_building_operational(b):
 			continue
+		active_types[b.id] = true
 		var cfg := GameData.get_building(b.id)
 		var prod: Dictionary = cfg.get("produces", {})
 		if prod.is_empty():
 			continue
-		var st := _get_building_staff_stats(b)
+		var st := _get_building_staff_stats(b, cfg, by_uid)
 		if bool(st.requires) and int(st.count) <= 0:
 			continue
 		var staff_mult := (float(st.ratio) * float(st.eff)) if bool(st.requires) else 1.0
@@ -4556,8 +4705,7 @@ func _on_month_tick() -> void:
 			var bsp := BloodlineData.get_bloodline_stats(rp)
 			log_message.emit("【祖坛血脉返祖】%s 受图腾/圣殿温养，%s晋升至 %d成·%s！" % [String(rp.name), String(bsp.type_name), int(bsp.tenths), String(bsp.tier_name)], "jade")
 			_sync_disciples_projection()
-			residents_changed.emit(residents)
-			disciples_changed.emit(disciples)
+			_notify_roster_changed()
 
 	empower_cooldown_months = maxi(0, empower_cooldown_months - 1)
 	sect_envoy_cooldown_months = maxi(0, sect_envoy_cooldown_months - 1)
@@ -4621,6 +4769,9 @@ func _on_month_tick() -> void:
 			lecture_aura = true
 			break
 
+	var has_spring := active_types.has("sect_spirit_spring")
+	var has_alchemy := active_types.has("alchemy_pavilion") or active_types.has("cave_flame_chamber") or active_types.has("sect_pill_sanctuary")
+	var has_forge := active_types.has("talisman_hall") or active_types.has("smithy") or active_types.has("demon_forge") or active_types.has("yellow_spring_forge")
 	var res_changed := false
 	for i in range(residents.size()):
 		var r: Dictionary = residents[i]
@@ -4667,7 +4818,7 @@ func _on_month_tick() -> void:
 			res_changed = true
 		var tox_before := float(r.get("pill_toxicity", 0.0))
 		if tox_before > 0.0:
-			CultivationSystem.cleanse_pill_toxicity(r, 4.0 if _has_building("sect_spirit_spring") else 1.5)
+			CultivationSystem.cleanse_pill_toxicity(r, 4.0 if has_spring else 1.5)
 			if not is_equal_approx(tox_before, float(r.get("pill_toxicity", 0.0))):
 				res_changed = true
 		var max_life := RealmData.get_max_lifespan(String(r.get("realm", "mortal")))
@@ -4694,13 +4845,13 @@ func _on_month_tick() -> void:
 					r["manual_mastery"] = minf(m_cap, float(r.get("manual_mastery", 0.0)) + 6.0 * float(tr_b.get("mastery_mult", 1.0)))
 					r["dao_heart"] = minf(100.0, float(r.get("dao_heart", 80.0)) + 5.0)
 				"brew":
-					if (_has_building("alchemy_pavilion") or _has_building("cave_flame_chamber") or _has_building("sect_pill_sanctuary")) and float(resources.get("herb", 0.0)) >= 1.0:
+					if has_alchemy and float(resources.get("herb", 0.0)) >= 1.0:
 						spend_resources({"herb": 1.0})
 						add_resources({"pill": 1})
 						if not String(r.get("bound_flame_id", "")).is_empty() and rng.randf() < 0.25:
 							add_resources({"flame_pills": 1})
 				"craft":
-					if (_has_building("talisman_hall") or _has_building("smithy") or _has_building("demon_forge") or _has_building("yellow_spring_forge")) and float(resources.get("spirit_stone", 0.0)) >= 1.0:
+					if has_forge and float(resources.get("spirit_stone", 0.0)) >= 1.0:
 						spend_resources({"spirit_stone": 1.0})
 						if rng.randf() < 0.6:
 							add_resources({"talisman_guard": 1})
@@ -4743,7 +4894,7 @@ func _on_month_tick() -> void:
 	var cave_chance := 0.12 if not _has_building("town_inn") else 0.22
 	if equipped_card_ids.has("c19"):
 		cave_chance += 0.12
-	if active_caves.size() < 3 and rng.randf() < cave_chance:
+	if current_era >= 1 and active_caves.size() < 3 and rng.randf() < cave_chance:
 		trigger_cave_spawn(false)
 
 	if pending_encounter.is_empty():
@@ -4811,13 +4962,15 @@ func _on_month_tick() -> void:
 	_tick_card_decrees_and_events_month()
 
 	if res_changed:
-		_sync_disciples_projection()
-		residents_changed.emit(residents)
-		disciples_changed.emit(disciples)
-
-	advance_era_if_ready()
+		_notify_roster_changed()
 
 func _on_year_tick() -> void:
+	_settling_calendar = true
+	_settle_year()
+	_calendar_roster_dirty = true
+	_finish_calendar_settlement()
+
+func _settle_year() -> void:
 	var survivors: Array[Dictionary] = []
 	var died_list: Array[Dictionary] = []
 	var died_names: Array[String] = []
@@ -4839,12 +4992,11 @@ func _on_year_tick() -> void:
 			if not dead_art.is_empty() and GameData.ARTIFACTS.has(dead_art):
 				artifact_inventory[dead_art] = int(artifact_inventory.get(dead_art, 0)) + 1
 				art_returned = true
-			for bi in range(buildings.size()):
-				var warr: Array = buildings[bi].get("assigned_worker_uids", [])
-				if warr.has(duid):
-					var nw := warr.duplicate()
-					nw.erase(duid)
-					buildings[bi]["assigned_worker_uids"] = nw
+		for b in buildings:
+			var workers: Array = b.get("assigned_worker_uids", [])
+			for wi in range(workers.size() - 1, -1, -1):
+				if dead_uid_set.has(int(workers[wi])):
+					workers.remove_at(wi)
 		for si in range(survivors.size()):
 			var sp_uid := int(survivors[si].get("spouse_id", -1))
 			if sp_uid >= 0 and dead_uid_set.has(sp_uid):
@@ -4915,11 +5067,6 @@ func _on_year_tick() -> void:
 		affiliated_sects = kept_sects
 		_sync_affiliated_sect_mirror()
 
-	_sync_disciples_projection()
-	residents_changed.emit(residents)
-	disciples_changed.emit(disciples)
-	resources_changed.emit(resources)
-
 func _find_legacy_inheritor_idx(dead_uid: int) -> int:
 	if residents.is_empty():
 		return -1
@@ -4953,14 +5100,14 @@ func _are_kin(a: Dictionary, b: Dictionary) -> bool:
 func _personality_compat(p1: String, p2: String) -> float:
 	if p1 == p2:
 		return 1.25
-	var good_pairs := {
+	const GOOD_PAIRS := {
 		"diligent|serene": 1.30, "serene|diligent": 1.30,
 		"sword_hearted|serene": 1.25, "serene|sword_hearted": 1.25,
 		"affectionate|diligent": 1.35, "diligent|affectionate": 1.35,
 		"clever|affectionate": 1.25, "affectionate|clever": 1.25,
 		"unruly|sword_hearted": 1.20, "sword_hearted|unruly": 1.20,
 	}
-	return float(good_pairs.get("%s|%s" % [p1, p2], 0.95))
+	return float(GOOD_PAIRS.get("%s|%s" % [p1, p2], 0.95))
 
 func _step_social_ecology() -> void:
 	if not bool(auto_settings.get("auto_romance", true)):
@@ -4974,18 +5121,24 @@ func _step_social_ecology() -> void:
 	if singles.size() < 2:
 		return
 
+	# Keep the same pair and RNG order. Resolve realm data once per candidate.
+	var realm_orders := PackedInt32Array()
+	for idx in singles:
+		var realm_id := String(residents[idx].get("realm", "mortal"))
+		realm_orders.append(int(RealmData.get_realm(realm_id).get("order", 0)))
 	var married_this_month := false
 	for idx_a_pos in range(singles.size()):
 		var ia := singles[idx_a_pos]
 		var ra: Dictionary = residents[ia]
 		if int(ra.get("spouse_id", -1)) >= 0:
 			continue
-		var rels_a: Dictionary = (ra.get("relationships", {}) as Dictionary).duplicate(true)
+		var rels_a: Dictionary = (ra.get("relationships", {}) as Dictionary).duplicate()
 		for k_uid in rels_a.keys():
 			if not (rels_a[k_uid] is Dictionary):
 				continue
 			var rec: Dictionary = rels_a[k_uid]
 			if int(rec.get("cooldown", 0)) > 0:
+				rec = rec.duplicate()
 				rec["cooldown"] = int(rec.get("cooldown", 0)) - 1
 				rels_a[k_uid] = rec
 
@@ -5003,9 +5156,7 @@ func _step_social_ecology() -> void:
 			var is_cult_pair := String(ra.get("realm", "mortal")) != "mortal" or String(rb.get("realm", "mortal")) != "mortal"
 			if not is_cult_pair and age_diff > 20:
 				continue
-			var ro_a := int(RealmData.get_realm(String(ra.get("realm", "mortal"))).get("order", 0))
-			var ro_b := int(RealmData.get_realm(String(rb.get("realm", "mortal"))).get("order", 0))
-			if is_cult_pair and absi(ro_a - ro_b) > 2:
+			if is_cult_pair and absi(realm_orders[idx_a_pos] - realm_orders[idx_b_pos]) > 2:
 				continue
 
 			var same_bldg := int(ra.get("assigned_building_uid", -1)) >= 0 and int(ra.get("assigned_building_uid", -1)) == int(rb.get("assigned_building_uid", -1))
@@ -5090,9 +5241,7 @@ func _try_monthly_marriage_and_birth(season: String) -> void:
 			log_message.emit(bmsg, "gold" if child.aptitude_grade in ["天才", "绝世天骄", "完美妖孽"] else "jade")
 			AudioManager.play_sfx("pill_chime")
 			_sync_disciples_projection()
-			residents_changed.emit(residents)
-			disciples_changed.emit(disciples)
-			resources_changed.emit(resources)
+			_notify_roster_changed()
 			return
 
 # ==================== HARVEST, OBJECTIVES & COMBAT ====================
@@ -5772,7 +5921,7 @@ func _spawn_npc_settlements(count: int) -> void:
 			"blood_type": "dragon", "blood_purity": 0.30,
 			"manuals": ["qingshi_qi", "bull_bone", "dragon_scale_art", "qingyun_sword_scroll"], "recipes": ["pill_huiyuan"],
 			"res": {"grain": 120, "wood": 90, "herb": 45, "iron": 25, "spirit_stone": 30},
-			"offset": Vector2i(-56, -44),
+			"offset": Vector2i(-9, -20),
 		},
 		{
 			"name": "赤石镇", "tier": "town", "sprite": "bldg_npc_town",
@@ -5780,7 +5929,7 @@ func _spawn_npc_settlements(count: int) -> void:
 			"blood_type": "demon", "blood_purity": 0.50,
 			"manuals": ["houtu_qi", "hundred_beast_body", "ziwei_array_canon"], "recipes": ["pill_juqi", "pill_xisui"],
 			"res": {"grain": 160, "stone": 140, "iron": 60, "coal": 80, "spirit_stone": 65},
-			"offset": Vector2i(62, -48),
+			"offset": Vector2i(9, -20),
 		},
 		{
 			"name": "云隐寨", "tier": "village", "sprite": "bldg_npc_village",
@@ -5788,7 +5937,7 @@ func _spawn_npc_settlements(count: int) -> void:
 			"blood_type": "ghost", "blood_purity": 0.40,
 			"manuals": ["wood_elixir", "soul_banner", "wanshou_taming_script"], "recipes": ["pill_zhuji"],
 			"res": {"wood": 150, "herb": 90, "spirit_stone": 55, "iron": 35},
-			"offset": Vector2i(14, 68),
+			"offset": Vector2i(9, 19),
 		},
 	]
 	for i in range(mini(count, presets.size())):
@@ -5796,8 +5945,9 @@ func _spawn_npc_settlements(count: int) -> void:
 		var uid := _next_uid
 		_next_uid += 1
 		var off: Vector2i = pr.offset
-		var gx := clampi(valley_center.x + off.x + rng.randi_range(-6, 6), 12, map_size - 13)
-		var gy := clampi(valley_center.y + off.y + rng.randi_range(-6, 6), 12, map_size - 13)
+		# The entire village, including satellite buildings, fits the third ring.
+		var gx := valley_center.x + off.x + rng.randi_range(-2, 2)
+		var gy := valley_center.y + off.y
 		var tier_s := String(pr.tier)
 		var has_blood := rng.randf() < 0.55
 		var bt_pool := ["dragon", "yao", "demon", "ghost", "human"]
@@ -6168,7 +6318,8 @@ func _absorb_neighbor_settlement(idx: int) -> Dictionary:
 		residents.append(new_r)
 		gained_pop += 1
 	resources["population"] = residents.size()
-	add_saved_base("分坛·%s" % String(n.name), Vector2i(n.get("grid_pos", valley_center)))
+	if meadow.bounds.has_point(n.grid_pos):
+		add_saved_base("分坛·%s" % String(n.name), n.grid_pos)
 	npc_settlements[idx] = n
 	_recompute_all()
 	npc_settlements_changed.emit(npc_settlements)
@@ -6864,5 +7015,4 @@ func _apply_random_event_effects(effects: Dictionary, r_uid: int, r2_uid: int) -
 		break
 	if r_dirty:
 		_sync_disciples_projection()
-		residents_changed.emit(residents)
-		disciples_changed.emit(disciples)
+		_notify_roster_changed()

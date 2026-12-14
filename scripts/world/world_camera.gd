@@ -1,10 +1,10 @@
 extends Camera2D
 class_name WorldCamera
-## 2.5D Isometric Camera Controller for 72x72 World:
+## 2.5D isometric meadow camera
 ##   - Frame-rate independent exponential pan & zoom smoothing (1 - exp(-rate * dt))
 ##   - WASD / Arrow keys + Middle/Right mouse drag panning (short right-click <= 8px reserved for RTS orders)
 ##   - Mouse wheel zoom (0.45x ~ 2.0x)
-##   - View-rectangle bounds clamping accounting for zoom
+##   - Keep the focus point inside the unlocked diamond at every zoom
 ##   - Trauma-based screen shake & overlapping-safe hit-stop
 
 signal camera_moved(pos: Vector2, zoom_val: float)
@@ -21,9 +21,10 @@ signal camera_moved(pos: Vector2, zoom_val: float)
 @export var max_roll: float = 0.045
 @export var shake_strength: float = 1.0
 
-var bounds_rect: Rect2 = Rect2(-3600.0, -300.0, 7200.0, 4200.0)
 var trauma: float = 0.0
 
+var _meadow_center := Vector2.ZERO
+var _meadow_half_size := Vector2.ZERO
 var _target_pos: Vector2 = Vector2.ZERO
 var _target_zoom: float = 1.0
 var _t: float = 0.0
@@ -43,17 +44,15 @@ func _ready() -> void:
 	make_current()
 
 
-func setup_bounds(world_rect: Rect2, initial_focus: Vector2) -> void:
-	bounds_rect = world_rect
-	_target_pos = initial_focus
-	global_position = initial_focus
-	_clamp_target()
-	global_position = _target_pos
+func set_meadow_bounds(center: Vector2, half_size: Vector2) -> void:
+	_meadow_center = center
+	_meadow_half_size = half_size
+	_target_pos = _clamp_to_meadow(_target_pos)
+	global_position = _clamp_to_meadow(global_position)
 
 
 func focus_on(world_pos: Vector2, immediate: bool = false) -> void:
-	_target_pos = world_pos
-	_clamp_target()
+	_target_pos = _clamp_to_meadow(world_pos)
 	if immediate:
 		global_position = _target_pos
 
@@ -101,8 +100,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		_drag_total_dist += mm.relative.length()
 		if _drag_button == MOUSE_BUTTON_MIDDLE or _drag_total_dist > 8.0:
-			_target_pos -= mm.relative / maxf(zoom.x, 0.1)
-			_clamp_target()
+			focus_on(_target_pos - mm.relative / maxf(zoom.x, 0.1))
 			if _drag_button == MOUSE_BUTTON_RIGHT:
 				_last_right_drag_consumed = true
 			get_viewport().set_input_as_handled()
@@ -123,8 +121,7 @@ func _process(dt: float) -> void:
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 			move_vec.x += 1.0
 		if move_vec != Vector2.ZERO:
-			_target_pos += move_vec.normalized() * (pan_speed / maxf(zoom.x, 0.4)) * real_dt
-			_clamp_target()
+			focus_on(_target_pos + move_vec.normalized() * (pan_speed / maxf(zoom.x, 0.4)) * real_dt)
 
 	var pan_rate := pan_smooth_rate * (2.0 if _dragging else 1.0)
 	var t_pan := 1.0 - exp(-pan_rate * real_dt)
@@ -138,7 +135,6 @@ func _process(dt: float) -> void:
 	if absf(z - _target_zoom) < 0.0005:
 		z = _target_zoom
 	zoom = Vector2(z, z)
-	_clamp_target()
 
 	if trauma > 0.0:
 		trauma = maxf(trauma - decay * real_dt, 0.0)
@@ -160,25 +156,13 @@ func _process(dt: float) -> void:
 
 func _set_zoom_target(new_z: float) -> void:
 	_target_zoom = clampf(new_z, min_zoom, max_zoom)
-	_clamp_target()
 
 
-func _clamp_target() -> void:
-	var vp := get_viewport_rect().size
-	if vp.x <= 0.0 or vp.y <= 0.0:
-		return
-	var half_view := (vp * 0.5) / maxf(_target_zoom, 0.1)
-	var min_x := bounds_rect.position.x + half_view.x
-	var max_x := bounds_rect.end.x - half_view.x
-	var min_y := bounds_rect.position.y + half_view.y
-	var max_y := bounds_rect.end.y - half_view.y
-
-	if min_x > max_x:
-		_target_pos.x = bounds_rect.get_center().x
-	else:
-		_target_pos.x = clampf(_target_pos.x, min_x, max_x)
-
-	if min_y > max_y:
-		_target_pos.y = bounds_rect.get_center().y
-	else:
-		_target_pos.y = clampf(_target_pos.y, min_y, max_y)
+func _clamp_to_meadow(point: Vector2) -> Vector2:
+	if _meadow_half_size.x <= 0.0 or _meadow_half_size.y <= 0.0:
+		return point
+	# Clamp along the two grid axes so dragging against a sloped edge slides along it.
+	var p := (point - _meadow_center) / _meadow_half_size
+	var u := clampf(p.y + p.x, -1.0, 1.0)
+	var v := clampf(p.y - p.x, -1.0, 1.0)
+	return _meadow_center + Vector2(u - v, u + v) * _meadow_half_size * 0.5

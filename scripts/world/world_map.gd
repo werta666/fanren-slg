@@ -1,7 +1,6 @@
 extends Node2D
 class_name WorldMap
-## 2.5D Isometric 72x72 World Map (TILE_W=96, TILE_H=48, ELEV_STEP_PX=14):
-##   - Seamless multi-variant terrain + 2.5D cliff faces (no grid border lines)
+## Isometric meadow with a movable bamboo and mist boundary.
 ##   - Harvestable natural resource nodes (pines, bamboo, stone, iron, herbs, spirit veins)
 ##   - RTS left-click / drag box selection + right-click contextual orders
 ##   - Five-Element Fengshui overlay ([F] key or HUD toggle)
@@ -20,6 +19,7 @@ signal minimap_updated()
 signal visitor_clicked(visitor_data: Dictionary)
 signal npc_settlement_clicked(n_uid: int)
 
+const MeadowBorder := preload("res://scripts/world/meadow_border.gd")
 const WorldGeneratorScript := preload("res://scripts/world/world_generator.gd")
 const WorldCameraScript := preload("res://scripts/world/world_camera.gd")
 const WorldUnitScript := preload("res://scripts/world/world_unit.gd")
@@ -32,15 +32,14 @@ const WallSpritesScript := preload("res://scripts/world/wall_sprites.gd")
 const SunShadowSystemScript := preload("res://scripts/world/sun_shadow_system.gd")
 const SeasonClimateDataScript := preload("res://scripts/data/season_climate_data.gd")
 
-const CHUNK_SIZE := 16
+const CHUNK_SIZE := WorldGeneratorScript.CHUNK_SIZE
 const MAX_CACHED_CHUNKS := 160
 const MAX_CHUNK_RENDERS := 100
 const CHUNK_BUILD_BUDGET := 1
 const MINIMAP_RES := 64
-const LOCAL_MINIMAP_SPAN := 160
+const LOCAL_MINIMAP_SPAN := 24
 const TILE_W := 96
 const TILE_H := 48
-const ELEV_STEP_PX := 14.0
 
 const LARGE_BUILDINGS := [
 	"gentry_manor", "ancestral_hall",
@@ -64,32 +63,6 @@ const LARGE_SPRITES := [
 	"bldg_npc_village", "bldg_npc_town",
 	"bldg_city_bell_tower", "bldg_river_pavilion", "bldg_sect_embassy"
 ]
-
-const TILE_FALLBACK_COLORS := {
-	"grass": Color("#5b9265"),
-	"fertile": Color("#9e7b52"),
-	"rock": Color("#5c6876"),
-	"vein": Color("#46878f"),
-	"water": Color("#4fa1c2"),
-	"blood": Color("#75322e"),
-	"ghost": Color("#4e3c78"),
-	"peak": Color("#6d8294"),
-	"forest": Color("#3a6e4c"),
-	"path": Color("#8c7c66"),
-}
-
-const MINIMAP_TERRAIN_COLORS := {
-	"grass": Color("#4a7c59"),
-	"fertile": Color("#9e7b52"),
-	"forest": Color("#2d5a43"),
-	"rock": Color("#5c6873"),
-	"vein": Color("#3b8a8c"),
-	"water": Color("#3a7ca5"),
-	"blood": Color("#7a3235"),
-	"ghost": Color("#4e3e6e"),
-	"peak": Color("#6d828c"),
-	"path": Color("#8b7355"),
-}
 
 const WARM_GLOW_BUILDINGS := [
 	"hut", "brick_house", "gentry_manor", "ancestral_hall", "town_inn",
@@ -116,7 +89,6 @@ const ELEM_COLORS := {
 @onready var decal_layer: Node2D = $DecalLayer
 @onready var fengshui_layer: Node2D = $FengshuiLayer
 @onready var ysort_root: Node2D = $YSortRoot
-@onready var cloud_layer: Node2D = $CloudShadowLayer
 @onready var ambient_motes: CPUParticles2D = $AmbientMotes
 @onready var ghost_layer: Node2D = $GhostLayer
 @onready var effects_layer: Node2D = $EffectsLayer
@@ -153,38 +125,31 @@ var _pending_chunk_queue: Array[Vector2i] = []
 var _chunk_prop_uids: Dictionary = {}
 var _res_by_uid: Dictionary = {}
 var _res_by_grid: Dictionary = {}
-var _modified_resources: Dictionary = {}
+var _meadow_border := MeadowBorder.new()
 var _slain_beasts: Dictionary = {}
 var _visible_grid_rect: Rect2i = Rect2i(0, 0, 1, 1)
 var _visible_world_rect: Rect2 = Rect2()
 var _last_chunk_window: Rect2i = Rect2i(-1, -1, 0, 0)
 var _last_cam_draw_pos: Vector2 = Vector2(-999999.0, -999999.0)
 var _last_cam_draw_zoom: float = -1.0
-var _cam_still_timer: float = 0.0
 
 var _minimap_tiles_cache: PackedColorArray = PackedColorArray()
 var _minimap_tiles_version: int = 1
-var _minimap_tiles_dirty: bool = true
-var _last_minimap_origin: Vector2i = Vector2i(-9999, -9999)
-var _last_minimap_mode: String = ""
-var _minimap_sampling_active: bool = false
-var _minimap_sample_row: int = 0
-var _minimap_pending_origin: Vector2i = Vector2i.ZERO
-var _minimap_pending_span: int = 160
 
 var _textures: Dictionary = {}
 var _tex_base_offset_cache: Dictionary = {}
 var _structure_occupied_cells: Dictionary = {}
+var _pathfinder := WorldPathfinder.new()
 var heat_overlay_enabled: bool = false
 var _heat_overlay_layer: Node2D = null
 var _warm_light_tex: Texture2D = null
-var _tile_variants: Dictionary = {}
 var _world_atlas_tex: ImageTexture = null
-var _atlas_tile_uvs: Dictionary = {}
+var _grass_uvs: Array[Rect2] = []
 var _atlas_decal_uvs: Dictionary = {}
-var _atlas_white_uv: Vector2 = Vector2(504.0 / 512.0, 504.0 / 512.0)
 var _chunk_render_script: GDScript = null
-var _cloud_sprites: Array[Dictionary] = []
+enum MeadowLayer { GROUND, BORDER, FOLIAGE, MINERAL }
+var _meadow_materials: Array[ShaderMaterial] = []
+var _footsteps := PackedVector2Array()
 var _building_nodes: Dictionary = {}
 var _sect_camp_nodes: Dictionary = {}
 var _npc_settlement_nodes: Dictionary = {}
@@ -202,6 +167,14 @@ var wild_beasts: Array[Dictionary] = []
 var _beast_by_uid: Dictionary = {}
 var _beast_attackers: Dictionary = {}
 var _unit_nodes: Array[WorldUnitScript] = []
+const MAX_UNIT_PATHS_PER_FRAME := 4
+const PATH_BUDGET_USEC := 2000
+const MAX_AUTO_HAULERS := 4
+var _path_queue: Dictionary = {} # FIFO by unit id. A new order replaces the old destination.
+var _path_frame := -1
+var _path_count := 0
+var _path_usec := 0
+var _near_unit_rect := Rect2()
 var _selected_unit_uids: Array[int] = []
 var _next_unit_uid: int = 1
 var _current_season: String = "春"
@@ -228,7 +201,6 @@ var _ecology_camps: Array[Dictionary] = []
 var _ecology_camp_nodes: Dictionary = {}
 var _ecology_raid_cooldown_months: int = 4
 var _raid_warning_flash: float = 0.0
-var _gen_mutex: Mutex = Mutex.new()
 
 
 func _ready() -> void:
@@ -236,10 +208,12 @@ func _ready() -> void:
 	_cn_font = SystemFont.new()
 	_cn_font.font_names = PackedStringArray(["Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimSun"])
 
+	_meadow_border.name = "MeadowBorder"
+	add_child(_meadow_border)
 	_preload_chunk_render_assets()
 	_preload_road_textures()
 	_chunk_render_script = _create_chunk_render_script()
-	_init_gpu_clouds()
+	_setup_meadow_materials()
 
 	if ground_layer:
 		ground_layer.z_index = -1000
@@ -280,9 +254,12 @@ func _connect_gamestate() -> void:
 		GameState.building_removed.connect(_on_building_removed)
 	if GameState.has_signal("roads_changed"):
 		GameState.roads_changed.connect(_on_roads_changed)
+		GameState.road_progress_changed.connect(road_layer.queue_redraw)
 	GameState.fengshui_updated.connect(_on_fengshui_updated)
 	GameState.disciples_changed.connect(_on_disciples_changed)
+	GameState.meadow_expanded.connect(_on_meadow_expanded)
 	GameState.era_changed.connect(_on_era_changed)
+	GameState.climate_changed.connect(_on_meadow_weather)
 	GameState.dao_evolution_changed.connect(_on_dao_changed)
 	GameState.resources_changed.connect(_on_resources_changed)
 	GameState.combat_finished.connect(_on_combat_finished)
@@ -326,10 +303,14 @@ func _connect_gamestate() -> void:
 
 
 func rebuild_world(seed_val: int, new_map_size: int = -1) -> void:
+	_path_queue.clear()
+	_eco_sync_pending = false
+	_pathfinder = WorldPathfinder.new()
+	_structure_occupied_cells.clear()
 	_world_rng.seed = seed_val + 4242
 	map_size = clampi(new_map_size, 64, 4096) if new_map_size > 0 else GameState.map_size
 	valley_center = Vector2i(map_size / 2, map_size / 2)
-	generator = WorldGeneratorScript.new(seed_val, map_size)
+	generator = GameState.meadow
 
 	_chunk_cache.clear()
 	_chunk_tick = 0
@@ -348,13 +329,9 @@ func rebuild_world(seed_val: int, new_map_size: int = -1) -> void:
 	_chunk_prop_uids.clear()
 	_res_by_uid.clear()
 	_res_by_grid.clear()
-	_modified_resources.clear()
 	_slain_beasts.clear()
 	_last_chunk_window = Rect2i(-1, -1, 0, 0)
-	_minimap_tiles_dirty = true
-	_minimap_sampling_active = false
 	_last_cam_draw_pos = Vector2(-999999.0, -999999.0)
-	_cam_still_timer = 0.0
 
 	for ruid in _resource_prop_nodes.keys():
 		var rn_node: Variant = _resource_prop_nodes[ruid]
@@ -421,16 +398,11 @@ func rebuild_world(seed_val: int, new_map_size: int = -1) -> void:
 	_cave_nodes.clear()
 	_cave_grid_map.clear()
 
-	var top_p := grid_to_world(Vector2i(0, 0))
-	var bottom_p := grid_to_world(Vector2i(map_size - 1, map_size - 1))
-	var left_p := grid_to_world(Vector2i(0, map_size - 1))
-	var right_p := grid_to_world(Vector2i(map_size - 1, 0))
-	var rect := Rect2(
-		Vector2(left_p.x - 240.0, top_p.y - 240.0),
-		Vector2(right_p.x - left_p.x + 480.0, bottom_p.y - top_p.y + 480.0)
-	)
-	camera.setup_bounds(rect, grid_to_world_elevated(valley_center))
-
+	_setup_meadow_bounds()
+	_on_meadow_weather(GameState.current_weather, GameState.ambient_temp)
+	_meadow_materials[MeadowLayer.GROUND].set_shader_parameter("foot_count", 0)
+	camera.focus_on(_meadow_border.position, true)
+	camera.force_update_scroll()
 	_update_visible_chunks(true)
 	_rebuild_landmarks()
 	_sync_all_buildings()
@@ -454,6 +426,32 @@ func rebuild_world(seed_val: int, new_map_size: int = -1) -> void:
 	_emit_selection_changed()
 
 
+func _setup_meadow_bounds() -> void:
+	_meadow_border.setup(self)
+	var half_size := Vector2(TILE_W, TILE_H) * 0.5 * float(generator.bounds.size.x - 1)
+	camera.set_meadow_bounds(_meadow_border.position, half_size)
+
+
+func _on_meadow_expanded(previous: Rect2i) -> void:
+	# A clipped edge chunk can gain cells without changing its chunk coordinate.
+	# Only rebuild those edges. Workers, orders and the interior remain live.
+	for cc: Vector2i in _chunk_cache.keys():
+		if previous.encloses(Rect2i(cc * CHUNK_SIZE, Vector2i(CHUNK_SIZE, CHUNK_SIZE))):
+			continue
+		_unmount_chunk(cc)
+		_chunk_cache.erase(cc)
+		if _chunk_render_nodes.has(cc):
+			_chunk_render_nodes[cc].queue_free()
+			_chunk_render_nodes.erase(cc)
+	_pathfinder = WorldPathfinder.new()
+	_setup_meadow_bounds()
+	_update_visible_chunks(true)
+	_rebuild_landmarks()
+	_sync_npc_settlements()
+	_sync_caravans()
+	minimap_updated.emit()
+
+
 func grid_to_world(g: Vector2i) -> Vector2:
 	return Vector2(
 		float(g.x - g.y) * (float(TILE_W) * 0.5),
@@ -462,28 +460,12 @@ func grid_to_world(g: Vector2i) -> Vector2:
 
 
 func grid_to_world_elevated(g: Vector2i) -> Vector2:
-	var p := grid_to_world(g)
-	p.y -= float(get_elevation_at(g)) * ELEV_STEP_PX
-	return p
+	return grid_to_world(g)
 
 
 func world_to_grid(world_pos: Vector2) -> Vector2i:
-	var half_w := float(TILE_W) * 0.5
-	var half_h := float(TILE_H) * 0.5
-	var gx_f := (world_pos.x / half_w + world_pos.y / half_h) * 0.5
-	var gy_f := (world_pos.y / half_h - world_pos.x / half_w) * 0.5
-	var best := Vector2i(roundi(gx_f), roundi(gy_f))
-	var best_d := 999999.0
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var c := Vector2i(best.x + dx, best.y + dy)
-			if is_in_bounds(c):
-				var cp := grid_to_world_elevated(c)
-				var d := cp.distance_squared_to(world_pos)
-				if d < best_d:
-					best_d = d
-					best = c
-	return best
+	# On flat ground the inverse is exact, including the last half tile at the edge.
+	return Vector2i(world_to_grid_float(world_pos).round())
 
 
 func world_to_grid_float(world_pos: Vector2) -> Vector2:
@@ -496,37 +478,15 @@ func world_to_grid_float(world_pos: Vector2) -> Vector2:
 
 
 func is_in_bounds(g: Vector2i) -> bool:
-	return g.x >= 0 and g.x < map_size and g.y >= 0 and g.y < map_size
-
-
-func _sample_cell_fast(gx: int, gy: int) -> Dictionary:
-	if gx < 0 or gx >= map_size or gy < 0 or gy >= map_size or generator == null:
-		return {"tile": WorldGeneratorScript.TILE_WATER, "elev": 0, "walkable": false}
-	var ccoord := Vector2i(gx >> 4, gy >> 4)
-	if _chunk_cache.has(ccoord):
-		var c: Dictionary = _chunk_cache[ccoord]
-		var idx := (gy & 15) * CHUNK_SIZE + (gx & 15)
-		var tiles_arr: PackedStringArray = c.tiles
-		var elevs_arr: PackedByteArray = c.elevs
-		var walks_arr: PackedByteArray = c.walkables
-		return {
-			"tile": tiles_arr[idx],
-			"elev": int(elevs_arr[idx]),
-			"walkable": walks_arr[idx] == 1,
-		}
-	return generator.sample_cell(gx, gy)
+	return generator != null and generator.bounds.has_point(g)
 
 
 func get_tile_at(g: Vector2i) -> String:
-	if not is_in_bounds(g):
-		return WorldGeneratorScript.TILE_GRASS
-	return String(_sample_cell_fast(g.x, g.y).tile)
+	return WorldGeneratorScript.TILE_GRASS if is_in_bounds(g) else ""
 
 
-func get_elevation_at(g: Vector2i) -> int:
-	if not is_in_bounds(g):
-		return 0
-	return int(_sample_cell_fast(g.x, g.y).elev)
+func get_elevation_at(_g: Vector2i) -> int:
+	return 0
 
 
 func _tex_base_offset(tex: Texture2D, fallback_h: float = 128.0, ground_drop_px: float = 22.0) -> Vector2:
@@ -560,11 +520,21 @@ func _building_base_offset(tex: Texture2D, fallback_h: float, is_large: bool) ->
 
 
 func _rebuild_structure_occupied_cells() -> void:
+	var previous := _structure_occupied_cells
 	_structure_occupied_cells = PlacementValidatorScript.collect_structure_occupied_cells(GameState)
-	for ruid_v in _resource_prop_nodes.keys():
-		var ruid := int(ruid_v)
-		if _res_by_uid.has(ruid):
-			_update_resource_prop_visual(_res_by_uid[ruid])
+	# Only changed footprints affect navigation or hide/reveal resource props.
+	for g: Vector2i in previous:
+		if not _structure_occupied_cells.has(g):
+			_on_occupancy_changed(g)
+	for g: Vector2i in _structure_occupied_cells:
+		if not previous.has(g):
+			_on_occupancy_changed(g)
+
+
+func _on_occupancy_changed(g: Vector2i) -> void:
+	_pathfinder.invalidate_cell(g)
+	if _res_by_grid.has(g):
+		_update_resource_prop_visual(_res_by_grid[g])
 
 
 func _get_warm_light_tex() -> Texture2D:
@@ -637,42 +607,106 @@ func _refresh_walls_around(g: Vector2i) -> void:
 
 
 func is_tile_walkable(g: Vector2i) -> bool:
-	if not is_in_bounds(g):
-		return false
-	return bool(_sample_cell_fast(g.x, g.y).walkable)
+	return is_in_bounds(g)
 
 
 func is_point_blocked(g: Vector2i) -> bool:
-	if not is_in_bounds(g):
+	if not is_in_bounds(g) or _structure_occupied_cells.has(g):
 		return true
-	if not is_tile_walkable(g):
-		return true
-	if _structure_occupied_cells.has(g):
-		return true
-	for b in GameState.buildings:
-		var bid: String = String(b.get("id", ""))
-		var bpos: Vector2i = b.get("grid_pos", Vector2i.ZERO)
-		if g in get_building_footprint(bid, bpos):
-			return true
+	# Off-screen resources must still block paths and construction.
 	if _res_by_grid.has(g):
-		var rn: Dictionary = _res_by_grid[g]
-		if not bool(rn.get("depleted", false)):
-			return true
-	return false
+		return not bool(_res_by_grid[g].depleted)
+	return GameState.has_resource_obstacle(g)
+
+
+func get_path_blockers(cc: Vector2i) -> Array[Vector2i]:
+	var blocked: Array[Vector2i] = []
+	var start := cc * CHUNK_SIZE
+	for y in range(start.y, mini(start.y + CHUNK_SIZE, map_size)):
+		for x in range(start.x, mini(start.x + CHUNK_SIZE, map_size)):
+			var gp := Vector2i(x, y)
+			if is_point_blocked(gp):
+				blocked.append(gp)
+	return blocked
 
 
 func get_site_grid(site_id: String) -> Vector2i:
-	if generator and generator.site_positions.has(site_id):
+	if generator and generator.site_positions.has(site_id) and is_in_bounds(generator.site_positions[site_id]):
 		return generator.site_positions[site_id]
 	return valley_center + Vector2i(4, 0)
 
 
 func find_world_path(from_g: Vector2i, to_g: Vector2i) -> Array[Vector2]:
-	return WorldPathfinder.find_world_path(self, from_g, to_g)
+	return _pathfinder.find_world_path(self, from_g, to_g)
 
 
 func find_adjacent_walkable(target_g: Vector2i, from_g: Vector2i) -> Vector2i:
-	return WorldPathfinder.find_adjacent_walkable(self, target_g, from_g)
+	var area := generator.bounds
+	return WorldPathfinder.find_adjacent_walkable(self, target_g.clamp(area.position, area.end - Vector2i.ONE), from_g)
+
+
+func _has_path_budget() -> bool:
+	var frame := Engine.get_process_frames()
+	if _path_frame != frame:
+		_path_frame = frame
+		_path_count = 0
+		_path_usec = 0
+	return _path_count < MAX_UNIT_PATHS_PER_FRAME and _path_usec < PATH_BUDGET_USEC
+
+
+func reserve_unit_path(unit: WorldUnitScript) -> bool:
+	if _has_path_budget() and _path_queue.is_empty():
+		return true
+	_path_queue[unit.uid] = unit
+	return false
+
+
+func cancel_unit_path(unit: WorldUnitScript) -> void:
+	_path_queue.erase(unit.uid)
+
+
+func solve_unit_path(from_g: Vector2i, to_g: Vector2i, force_grid := false) -> Array[Vector2]:
+	var start := Time.get_ticks_usec()
+	var path := _pathfinder.find_world_path(self, from_g, to_g, force_grid)
+	_path_usec += Time.get_ticks_usec() - start
+	_path_count += 1
+	return path
+
+
+func _drain_unit_paths() -> void:
+	if _path_queue.is_empty() or GameState.sim_speed <= 0:
+		return
+	for id in _path_queue.keys():
+		if not _has_path_budget():
+			break
+		var unit = _path_queue.get(id)
+		_path_queue.erase(id)
+		if is_instance_valid(unit) and not unit.is_queued_for_deletion():
+			unit.resolve_pending_path()
+
+
+func unit_simulation_tier(pos: Vector2, grid: Vector2i) -> int:
+	if visible and _visible_world_rect.has_point(pos):
+		return 0
+	if visible and _near_unit_rect.has_point(pos):
+		return 1
+	return 2 if _loaded_chunk_set.has(grid / CHUNK_SIZE) else 3
+
+
+func can_haul(unit: WorldUnitScript) -> bool:
+	# One representative per resource post, up to four in the whole valley.
+	var runners := 0
+	for u in _unit_nodes:
+		if not is_instance_valid(u) or u == unit or not u.mobile_hauler or u.away_months > 0:
+			continue
+		if u.state not in [WorldUnitScript.State.MOVING_TO_NODE, WorldUnitScript.State.GATHERING, WorldUnitScript.State.CARRYING_TO_DEPOT]:
+			continue
+		if u.work_post_uid == unit.work_post_uid:
+			return false
+		runners += 1
+		if runners >= MAX_AUTO_HAULERS:
+			return false
+	return true
 
 
 func request_patrol_destination(current_g: Vector2i, rng: RandomNumberGenerator, unit_role: String = "", job_id: String = "") -> Vector2i:
@@ -697,8 +731,7 @@ func request_patrol_destination(current_g: Vector2i, rng: RandomNumberGenerator,
 		var pick: Vector2i = targets[rng.randi_range(0, targets.size() - 1)]
 		return find_adjacent_walkable(pick, current_g)
 	var wander := current_g + Vector2i(rng.randi_range(-6, 6), rng.randi_range(-6, 6))
-	wander.x = clampi(wander.x, 3, map_size - 4)
-	wander.y = clampi(wander.y, 3, map_size - 4)
+	wander = wander.clamp(generator.bounds.position, generator.bounds.end - Vector2i.ONE)
 	if not is_point_blocked(wander):
 		return wander
 	return current_g
@@ -709,6 +742,15 @@ func request_patrol_destination(current_g: Vector2i, rng: RandomNumberGenerator,
 func get_resource_node_by_uid(node_uid: int) -> Dictionary:
 	if _res_by_uid.has(node_uid):
 		return _res_by_uid[node_uid]
+	# A camera pan can unmount the resource sprite during a harvest. Read the
+	# deterministic chunk directly and leave the visible prop index untouched.
+	if generator != null:
+		var gp := generator.resource_grid(node_uid)
+		if is_in_bounds(gp):
+			var c := _ensure_chunk(gp.x / CHUNK_SIZE, gp.y / CHUNK_SIZE)
+			for rn in c.get("resources", []):
+				if rn.uid == node_uid:
+					return rn
 	return {}
 
 
@@ -716,7 +758,7 @@ func find_nearest_resource(res_type: String, from_g: Vector2i) -> Dictionary:
 	var best: Dictionary = {}
 	var best_dist := 999999
 	for rn in _res_by_uid.values():
-		if bool(rn.get("depleted", false)):
+		if bool(rn.get("depleted", false)) or _structure_occupied_cells.has(rn.grid_pos):
 			continue
 		if not res_type.is_empty() and String(rn.get("res_type", "")) != res_type:
 			continue
@@ -726,20 +768,23 @@ func find_nearest_resource(res_type: String, from_g: Vector2i) -> Dictionary:
 			best_dist = d
 			best = rn
 
-	if not best.is_empty():
+	if not best.is_empty() and (best_dist <= CHUNK_SIZE or _loaded_chunk_set.has(from_g / CHUNK_SIZE)):
 		return best
 
 	# Expand search across nearby chunks around from_g if not in active viewport
 	if generator != null:
 		var base_cx := from_g.x >> 4
 		var base_cy := from_g.y >> 4
-		var max_c := (map_size / CHUNK_SIZE) - 1
-		for radius in range(1, 5):
-			for cy in range(maxi(0, base_cy - radius), mini(max_c, base_cy + radius) + 1):
-				for cx in range(maxi(0, base_cx - radius), mini(max_c, base_cx + radius) + 1):
+		var first := generator.bounds.position / CHUNK_SIZE
+		var last := (generator.bounds.end - Vector2i.ONE) / CHUNK_SIZE
+		for radius in range(maxi(last.x - first.x, last.y - first.y) + 1):
+			for cy in range(maxi(first.y, base_cy - radius), mini(last.y, base_cy + radius) + 1):
+				for cx in range(maxi(first.x, base_cx - radius), mini(last.x, base_cx + radius) + 1):
+					if maxi(absi(cx - base_cx), absi(cy - base_cy)) != radius:
+						continue
 					var c := _ensure_chunk(cx, cy)
 					for rn in c.get("resources", []):
-						if bool(rn.get("depleted", false)):
+						if bool(rn.get("depleted", false)) or _structure_occupied_cells.has(rn.grid_pos):
 							continue
 						if not res_type.is_empty() and String(rn.get("res_type", "")) != res_type:
 							continue
@@ -748,7 +793,7 @@ func find_nearest_resource(res_type: String, from_g: Vector2i) -> Dictionary:
 						if d < best_dist:
 							best_dist = d
 							best = rn
-			if not best.is_empty():
+			if not best.is_empty() and best_dist <= maxi(1, radius) * CHUNK_SIZE:
 				return best
 	return best
 
@@ -771,37 +816,36 @@ func find_best_depot(res_type: String, from_g: Vector2i, preferred_uid: int = -1
 
 
 func extract_from_resource_node(node_uid: int, max_take: float) -> Dictionary:
-	if not _res_by_uid.has(node_uid):
-		return {}
-	var rn: Dictionary = _res_by_uid[node_uid]
-	if bool(rn.get("depleted", false)):
+	var rn := get_resource_node_by_uid(node_uid)
+	if rn.is_empty() or bool(rn.get("depleted", false)) or max_take <= 0.0:
 		return {}
 	var cur_amt := float(rn.get("amount", 0))
 	var taken := minf(cur_amt, max_take)
 	var rem := int(maxf(0.0, cur_amt - taken))
 	rn["amount"] = rem
 	var gp: Vector2i = rn.grid_pos
+	rn["depleted"] = rem <= 0
+	GameState.modified_resources[gp] = {"amount": rem, "depleted": rem <= 0}
+	if node_uid == hover_resource_uid:
+		screen_overlay.queue_redraw()
 	if rem <= 0:
-		rn["depleted"] = true
-		rn["prop"] = "prop_stump" if String(rn.res_type) == "wood" else ""
+		_pathfinder.invalidate_cell(gp)
+		rn["prop"] = ""
 		_update_resource_prop_visual(rn)
-		_minimap_tiles_dirty = true
 		minimap_updated.emit()
-	_modified_resources[gp] = {"amount": rem, "depleted": bool(rn.get("depleted", false))}
-	_res_by_uid[node_uid] = rn
-	_res_by_grid[gp] = rn
+	# Dictionaries are shared by the chunk and the two visible indices.
 	return {"res_type": rn.res_type, "amount": taken, "remaining": rem}
 
 
 func _find_resource_at(world_pos: Vector2, click_grid: Vector2i) -> Dictionary:
 	if _res_by_grid.has(click_grid):
 		var direct: Dictionary = _res_by_grid[click_grid]
-		if not bool(direct.get("depleted", false)):
+		if not bool(direct.get("depleted", false)) and not _structure_occupied_cells.has(click_grid):
 			return direct
 	var best: Dictionary = {}
 	var best_d := 40.0
 	for rn in _res_by_uid.values():
-		if bool(rn.get("depleted", false)):
+		if bool(rn.get("depleted", false)) or _structure_occupied_cells.has(rn.grid_pos):
 			continue
 		var rp := grid_to_world_elevated(rn.grid_pos) + Vector2(0.0, -18.0)
 		var d := rp.distance_to(world_pos)
@@ -970,13 +1014,17 @@ func command_selected_units(order_type: String) -> void:
 				u.command_cultivator_order(order_type, true)
 			FloatingTextScript.spawn(ysort_root, units[0].position + Vector2(0, -34), "法旨·%s" % String(order_names.get(order_type, order_type)), Color("#3ea88e"), 13, 1.3)
 		"farm":
-			var depot := find_best_depot("grain", units[0].current_grid)
-			if not depot.is_empty():
-				for u in units:
-					if u.resident_uid >= 0 and u.realm_order >= 3 and GameState.has_method("notify_cultivator_mortal_labor"):
-						GameState.notify_cultivator_mortal_labor(u.resident_uid)
-					u.command_work_building(int(depot.uid))
-				FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(depot.grid_pos) + Vector2(0, -34), "遵命·耕作", Color("#6ec05f"), 13, 1.2)
+			var farms := {}
+			for u in units:
+				var farm := GameState.find_available_farm(u.resident_uid, u.current_grid)
+				if farm.is_empty():
+					continue
+				if u.resident_uid >= 0 and u.realm_order >= 3 and GameState.has_method("notify_cultivator_mortal_labor"):
+					GameState.notify_cultivator_mortal_labor(u.resident_uid)
+				u.command_work_building(int(farm.uid))
+				farms[farm.uid] = farm.grid_pos
+			for pos in farms.values():
+				FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(pos) + Vector2(0, -34), "遵命·耕作", Color("#6ec05f"), 13, 1.2)
 		"wood", "stone", "coal", "iron", "herb", "spirit_stone", "spirit_jade":
 			for u in units:
 				if u.resident_uid >= 0 and u.realm_order >= 3 and order_type in ["wood", "stone", "coal", "iron", "herb"] and GameState.has_method("notify_cultivator_mortal_labor"):
@@ -1124,14 +1172,14 @@ func dispatch_units_to_job(task_key: String, resident_uids: Array = []) -> int:
 				u.try_auto_assign()
 				cnt += 1
 		elif task_key == "grain":
-			var depot := find_best_depot("grain", u.current_grid)
+			var depot := GameState.find_available_farm(u.resident_uid, u.current_grid)
 			if not depot.is_empty():
 				u.command_work_building(int(depot.uid), true)
 				cnt += 1
 		else:
 			var rn := find_nearest_resource(task_key, u.current_grid)
 			if not rn.is_empty():
-				u.command_gather_node(int(rn.uid), -1)
+				u.command_gather_node(int(rn.uid), -1, -1 if has_filter else WorldUnitScript.AUTO_GATHER_POST)
 				cnt += 1
 	return cnt
 
@@ -1156,71 +1204,18 @@ func set_minimap_mode(mode: String) -> void:
 
 
 func _get_minimap_window() -> Dictionary:
-	if minimap_mode == "global":
-		return {"origin": Vector2i(0, 0), "span": map_size}
-	var span := mini(LOCAL_MINIMAP_SPAN, map_size)
-	var cam_g := world_to_grid(camera.global_position) if camera else valley_center
-	var ox := clampi(cam_g.x - span / 2, 0, maxi(0, map_size - span))
-	var oy := clampi(cam_g.y - span / 2, 0, maxi(0, map_size - span))
-	return {"origin": Vector2i(ox, oy), "span": span}
+	var area := generator.bounds
+	if minimap_mode == "global" or area.size.x <= LOCAL_MINIMAP_SPAN:
+		return {"origin": area.position, "span": area.size.x}
+	var span := Vector2i.ONE * LOCAL_MINIMAP_SPAN
+	var origin := (world_to_grid(camera.global_position) - span / 2).clamp(area.position, area.end - span)
+	return {"origin": origin, "span": LOCAL_MINIMAP_SPAN}
 
 
 func _rebuild_minimap_tiles_sync() -> void:
-	var win := _get_minimap_window()
-	var origin: Vector2i = win.origin
-	var span := maxi(1, int(win.span))
-	var span_f := float(span)
 	_minimap_tiles_cache.resize(MINIMAP_RES * MINIMAP_RES)
-	if generator != null:
-		for sy in range(MINIMAP_RES):
-			var gy := clampi(origin.y + int((float(sy) + 0.5) / float(MINIMAP_RES) * span_f), 0, map_size - 1)
-			for sx in range(MINIMAP_RES):
-				var gx := clampi(origin.x + int((float(sx) + 0.5) / float(MINIMAP_RES) * span_f), 0, map_size - 1)
-				var tid := String(_sample_cell_fast(gx, gy).tile)
-				_minimap_tiles_cache[sy * MINIMAP_RES + sx] = MINIMAP_TERRAIN_COLORS.get(tid, MINIMAP_TERRAIN_COLORS["grass"])
-	_minimap_tiles_dirty = false
-	_minimap_sampling_active = false
-	_last_minimap_origin = origin
-	_last_minimap_mode = minimap_mode
+	_minimap_tiles_cache.fill(Color("#4a7c59"))
 	_minimap_tiles_version += 1
-
-
-func _step_incremental_minimap() -> void:
-	if generator == null:
-		return
-	var win := _get_minimap_window()
-	var origin: Vector2i = win.origin
-	var span := maxi(1, int(win.span))
-
-	if not _minimap_sampling_active:
-		var dist_moved := origin.distance_to(Vector2(_last_minimap_origin))
-		var should_start := _minimap_tiles_dirty or (_last_minimap_mode != minimap_mode) or (_cam_still_timer >= 0.15 and dist_moved >= 8.0)
-		if should_start:
-			_minimap_sampling_active = true
-			_minimap_sample_row = 0
-			_minimap_pending_origin = origin
-			_minimap_pending_span = span
-			_minimap_tiles_dirty = false
-			if _minimap_tiles_cache.size() != MINIMAP_RES * MINIMAP_RES:
-				_minimap_tiles_cache.resize(MINIMAP_RES * MINIMAP_RES)
-		else:
-			return
-
-	var end_row := mini(MINIMAP_RES, _minimap_sample_row + 8)
-	var span_f := float(maxi(1, _minimap_pending_span))
-	for sy in range(_minimap_sample_row, end_row):
-		var gy := clampi(_minimap_pending_origin.y + int((float(sy) + 0.5) / float(MINIMAP_RES) * span_f), 0, map_size - 1)
-		for sx in range(MINIMAP_RES):
-			var gx := clampi(_minimap_pending_origin.x + int((float(sx) + 0.5) / float(MINIMAP_RES) * span_f), 0, map_size - 1)
-			var tid := String(_sample_cell_fast(gx, gy).tile)
-			_minimap_tiles_cache[sy * MINIMAP_RES + sx] = MINIMAP_TERRAIN_COLORS.get(tid, MINIMAP_TERRAIN_COLORS["grass"])
-	_minimap_sample_row = end_row
-	if _minimap_sample_row >= MINIMAP_RES:
-		_minimap_sampling_active = false
-		_last_minimap_origin = _minimap_pending_origin
-		_last_minimap_mode = minimap_mode
-		_minimap_tiles_version += 1
-		minimap_updated.emit()
 
 
 func get_minimap_data() -> Dictionary:
@@ -1243,7 +1238,7 @@ func get_minimap_data() -> Dictionary:
 	var min_y := minf(minf(c0.y, c1.y), minf(c2.y, c3.y))
 	var max_y := maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y))
 	var cam_rect := Rect2(
-		Vector2((min_x - float(origin.x)) / span_f, (min_y - float(origin.y)) / span_f),
+		Vector2((min_x + 0.5 - origin.x) / span_f, (min_y + 0.5 - origin.y) / span_f),
 		Vector2((max_x - min_x) / span_f, (max_y - min_y) / span_f)
 	)
 
@@ -1251,23 +1246,23 @@ func get_minimap_data() -> Dictionary:
 	for u in _unit_nodes:
 		if not is_instance_valid(u):
 			continue
-		var np := Vector2(float(u.current_grid.x - origin.x) / span_f, float(u.current_grid.y - origin.y) / span_f)
+		var np := (Vector2(u.current_grid - origin) + Vector2(0.5, 0.5)) / span_f
 		if np.x >= -0.05 and np.x <= 1.05 and np.y >= -0.05 and np.y <= 1.05:
 			u_list.append({"grid_pos": np * float(MINIMAP_RES), "norm_pos": np, "role": u.unit_role, "selected": u.is_selected})
 
 	var b_list: Array[Dictionary] = []
 	for b in GameState.buildings:
 		var bp: Vector2i = b.grid_pos
-		var np := Vector2(float(bp.x - origin.x) / span_f, float(bp.y - origin.y) / span_f)
+		var np := (Vector2(bp - origin) + Vector2(0.5, 0.5)) / span_f
 		if np.x >= -0.05 and np.x <= 1.05 and np.y >= -0.05 and np.y <= 1.05:
 			b_list.append({"grid_pos": np * float(MINIMAP_RES), "norm_pos": np, "id": b.id, "race": b.race})
 
 	var r_list: Array[Dictionary] = []
 	for rn in _res_by_uid.values():
-		if bool(rn.get("depleted", false)):
+		if bool(rn.get("depleted", false)) or _structure_occupied_cells.has(rn.grid_pos):
 			continue
 		var rp: Vector2i = rn.grid_pos
-		var np := Vector2(float(rp.x - origin.x) / span_f, float(rp.y - origin.y) / span_f)
+		var np := (Vector2(rp - origin) + Vector2(0.5, 0.5)) / span_f
 		if np.x >= 0.0 and np.x <= 1.0 and np.y >= 0.0 and np.y <= 1.0:
 			r_list.append({"grid_pos": np * float(MINIMAP_RES), "norm_pos": np, "res_type": rn.res_type})
 
@@ -1275,13 +1270,17 @@ func get_minimap_data() -> Dictionary:
 	if generator:
 		for sid in generator.site_positions.keys():
 			var sp: Vector2i = generator.site_positions[sid]
-			var np := Vector2(float(sp.x - origin.x) / span_f, float(sp.y - origin.y) / span_f)
+			if not is_in_bounds(sp):
+				continue
+			var np := (Vector2(sp - origin) + Vector2(0.5, 0.5)) / span_f
 			if minimap_mode == "global" or (np.x >= -0.05 and np.x <= 1.05 and np.y >= -0.05 and np.y <= 1.05):
 				s_list.append({"id": sid, "grid_pos": np * float(MINIMAP_RES), "norm_pos": np.clamp(Vector2.ZERO, Vector2.ONE)})
 	for c in GameState.active_caves:
 		var cuid: int = int(c.get("uid", 0))
-		var cpos: Vector2i = _cave_grid_map.get(cuid, valley_center + Vector2i(0, -14))
-		var np := Vector2(float(cpos.x - origin.x) / span_f, float(cpos.y - origin.y) / span_f)
+		if not _cave_grid_map.has(cuid):
+			continue
+		var cpos: Vector2i = _cave_grid_map[cuid]
+		var np := (Vector2(cpos - origin) + Vector2(0.5, 0.5)) / span_f
 		if minimap_mode == "global" or (np.x >= -0.05 and np.x <= 1.05 and np.y >= -0.05 and np.y <= 1.05):
 			s_list.append({"id": "cave_%d" % cuid, "grid_pos": np * float(MINIMAP_RES), "norm_pos": np.clamp(Vector2.ZERO, Vector2.ONE), "kind": "cave", "name": String(c.get("name", "仙家洞府"))})
 
@@ -1292,20 +1291,20 @@ func get_minimap_data() -> Dictionary:
 		if is_r:
 			has_active_raid = true
 		var bg: Vector2i = b.grid_pos
-		var np := Vector2(float(bg.x - origin.x) / span_f, float(bg.y - origin.y) / span_f)
+		var np := (Vector2(bg - origin) + Vector2(0.5, 0.5)) / span_f
 		if np.x >= 0.0 and np.x <= 1.0 and np.y >= 0.0 and np.y <= 1.0:
 			beast_list.append({"grid_pos": np * float(MINIMAP_RES), "norm_pos": np, "tier": int(b.tier), "is_raid": is_r})
 
 	var camp_list: Array[Dictionary] = []
 	for camp in _ecology_camps:
 		var cg: Vector2i = camp.get("grid_pos", valley_center)
-		var np := Vector2(float(cg.x - origin.x) / span_f, float(cg.y - origin.y) / span_f)
+		var np := (Vector2(cg - origin) + Vector2(0.5, 0.5)) / span_f
 		if minimap_mode == "global" or (np.x >= -0.05 and np.x <= 1.05 and np.y >= -0.05 and np.y <= 1.05):
 			camp_list.append({"grid_pos": np * float(MINIMAP_RES), "norm_pos": np.clamp(Vector2.ZERO, Vector2.ONE), "kind": String(camp.get("kind", "beast_den"))})
 
 	return {
 		"size": MINIMAP_RES,
-		"world_size": map_size,
+		"world_size": generator.bounds.size.x,
 		"minimap_mode": minimap_mode,
 		"tiles": _minimap_tiles_cache,
 		"tiles_version": _minimap_tiles_version,
@@ -1324,10 +1323,11 @@ func get_minimap_data() -> Dictionary:
 func focus_world_from_minimap(norm_pos: Vector2) -> void:
 	var win := _get_minimap_window()
 	var origin: Vector2i = win.origin
-	var span := float(win.span)
-	var gx := clampi(origin.x + int(round(clampf(norm_pos.x, 0.0, 1.0) * (span - 1.0))), 0, map_size - 1)
-	var gy := clampi(origin.y + int(round(clampf(norm_pos.y, 0.0, 1.0) * (span - 1.0))), 0, map_size - 1)
-	camera.focus_on(grid_to_world_elevated(Vector2i(gx, gy)), true)
+	var span := int(win.span)
+	var delta := Vector2i((norm_pos.clamp(Vector2.ZERO, Vector2.ONE) * span).floor())
+	var g := origin + delta.min(Vector2i.ONE * (span - 1))
+	camera.focus_on(grid_to_world(g), true)
+	camera.force_update_scroll()
 	_update_visible_chunks(true)
 	_rebuild_minimap_tiles_sync()
 	minimap_updated.emit()
@@ -1372,6 +1372,9 @@ func spawn_harvest_popup(grid_pos: Vector2i, res_type: String, amount: float) ->
 # ==================== INPUT & PROCESS ====================
 
 func _process(delta: float) -> void:
+	_drain_unit_paths()
+	if not visible:
+		return
 	_anim_time += delta
 	_minimap_tick += delta
 	if _minimap_tick >= 0.6:
@@ -1384,16 +1387,12 @@ func _process(delta: float) -> void:
 		if camera.global_position.distance_squared_to(_last_cam_draw_pos) > 4.0 or absf(camera.zoom.x - _last_cam_draw_zoom) > 0.002:
 			_last_cam_draw_pos = camera.global_position
 			_last_cam_draw_zoom = camera.zoom.x
-			_cam_still_timer = 0.0
 			_update_visible_chunks(false)
+			_update_hover(get_global_mouse_position())
 			if fengshui_enabled:
 				fengshui_layer.queue_redraw()
-		else:
-			_cam_still_timer += delta
-		_step_gpu_clouds(camera.global_position)
 
 	_drain_pending_chunks(CHUNK_BUILD_BUDGET)
-	_step_incremental_minimap()
 	_step_wild_beasts(delta)
 	_step_defense_towers(delta)
 	_step_unit_separation(delta)
@@ -1428,6 +1427,29 @@ func _process(delta: float) -> void:
 
 func _event_to_world_pos(event: InputEventMouse) -> Vector2:
 	return get_global_transform_with_canvas().affine_inverse() * event.position
+
+
+func _update_hover(wpos: Vector2) -> void:
+	var ng := world_to_grid(wpos)
+	var prev_res := hover_resource_uid
+	var prev_bldg := hover_building_uid
+	var prev_cave := hover_cave_uid
+	var prev_beast := hover_beast_uid
+	var rnode := _find_resource_at(wpos, ng)
+	hover_resource_uid = int(rnode.get("uid", -1)) if not rnode.is_empty() else -1
+	var hb := GameState.get_building_at(ng)
+	hover_building_uid = int(hb.get("uid", -1)) if not hb.is_empty() else -1
+	var hbeast := _find_beast_at(wpos, ng)
+	hover_beast_uid = int(hbeast.get("uid", -1)) if not hbeast.is_empty() else -1
+	var hcave := _find_cave_at(wpos, ng)
+	hover_cave_uid = int(hcave.get("uid", -1)) if not hcave.is_empty() else -1
+
+	if ng != hover_grid or prev_res != hover_resource_uid or prev_bldg != hover_building_uid or prev_cave != hover_cave_uid or prev_beast != hover_beast_uid:
+		hover_grid = ng
+		if prev_bldg != hover_building_uid:
+			_refresh_building_highlights()
+		ghost_layer.queue_redraw()
+		screen_overlay.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1472,25 +1494,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_attempt_place_road_at(ng, true)
 		if _wall_dragging and not build_mode_id.is_empty() and ng != hover_grid:
 			_update_wall_drag(ng)
-		var prev_res := hover_resource_uid
-		var prev_bldg := hover_building_uid
-		var prev_cave := hover_cave_uid
-		var prev_beast := hover_beast_uid
-		var rnode := _find_resource_at(wpos, ng)
-		hover_resource_uid = int(rnode.get("uid", -1)) if not rnode.is_empty() else -1
-		var hb := GameState.get_building_at(ng)
-		hover_building_uid = int(hb.get("uid", -1)) if not hb.is_empty() else -1
-		var hbeast := _find_beast_at(wpos, ng)
-		hover_beast_uid = int(hbeast.get("uid", -1)) if not hbeast.is_empty() else -1
-		var hcave := _find_cave_at(wpos, ng)
-		hover_cave_uid = int(hcave.get("uid", -1)) if not hcave.is_empty() else -1
-
-		if ng != hover_grid or prev_res != hover_resource_uid or prev_bldg != hover_building_uid or prev_cave != hover_cave_uid or prev_beast != hover_beast_uid:
-			hover_grid = ng
-			if prev_bldg != hover_building_uid:
-				_refresh_building_highlights()
-			ghost_layer.queue_redraw()
-			screen_overlay.queue_redraw()
+		_update_hover(wpos)
 
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -1683,6 +1687,8 @@ func _handle_left_short_click(click_world: Vector2, click_grid: Vector2i, shift:
 		var sites: Dictionary = generator.site_positions
 		for sid in sites.keys():
 			var sp: Vector2i = sites[sid]
+			if not is_in_bounds(sp):
+				continue
 			if absi(sp.x - click_grid.x) + absi(sp.y - click_grid.y) <= 1:
 				var sdata := GameData.get_wild_site(sid)
 				AudioManager.play_sfx("ui_click")
@@ -1897,7 +1903,8 @@ func _attempt_place_road_at(grid_pos: Vector2i, is_drag: bool) -> void:
 	_last_painted_road_grid = grid_pos
 	if not is_in_bounds(grid_pos) or is_point_blocked(grid_pos):
 		if not is_drag:
-			FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(grid_pos), "此地势险峻或有林木阻挡！", Color("#d14d3a"), 12, 1.0)
+			var reason := GameState.plot_block_reason(grid_pos)
+			FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(grid_pos), reason if not reason.is_empty() else "此处不可铺路", Color("#d14d3a"), 12, 1.0)
 		return
 	var res: Dictionary = GameState.place_road(road_mode_type, grid_pos, false)
 	if bool(res.get("ok", false)):
@@ -1974,6 +1981,8 @@ func _rebuild_landmarks() -> void:
 
 
 func _create_landmark_node(id_key: String, gpos: Vector2i, label_text: String, sprite_key: String, col: Color) -> void:
+	if not is_in_bounds(gpos):
+		return
 	var root := Node2D.new()
 	root.name = "Site_%s" % id_key
 	root.position = grid_to_world_elevated(gpos)
@@ -2007,14 +2016,14 @@ func _create_landmark_node(id_key: String, gpos: Vector2i, label_text: String, s
 
 func _ensure_chunk(cx: int, cy: int) -> Dictionary:
 	var coord := Vector2i(cx, cy)
+	if generator == null or not generator.contains_chunk(coord):
+		return {}
 	_chunk_tick += 1
 	if _chunk_cache.has(coord):
 		var cached: Dictionary = _chunk_cache[coord]
 		cached["last_used_tick"] = _chunk_tick
 		return cached
-	if generator == null:
-		return {}
-	var c := generator.generate_chunk(cx, cy, _modified_resources, _slain_beasts)
+	var c := generator.generate_chunk(cx, cy, GameState.modified_resources, _slain_beasts)
 	c["last_used_tick"] = _chunk_tick
 	_chunk_cache[coord] = c
 
@@ -2047,6 +2056,7 @@ func _update_visible_chunks(force: bool = false) -> void:
 	var w_min := Vector2(minf(minf(w0.x, w1.x), minf(w2.x, w3.x)), minf(minf(w0.y, w1.y), minf(w2.y, w3.y)))
 	var w_max := Vector2(maxf(maxf(w0.x, w1.x), maxf(w2.x, w3.x)), maxf(maxf(w0.y, w1.y), maxf(w2.y, w3.y)))
 	_visible_world_rect = Rect2(w_min - Vector2(180.0, 220.0), (w_max - w_min) + Vector2(360.0, 440.0))
+	_near_unit_rect = _visible_world_rect.grow(480.0)
 
 	var g0 := world_to_grid_float(_visible_world_rect.position)
 	var g1 := world_to_grid_float(Vector2(_visible_world_rect.end.x, _visible_world_rect.position.y))
@@ -2056,13 +2066,15 @@ func _update_visible_chunks(force: bool = false) -> void:
 	var gx_max := clampi(int(ceil(maxf(maxf(g0.x, g1.x), maxf(g2.x, g3.x)))) + 2, 0, map_size - 1)
 	var gy_min := clampi(int(floor(minf(minf(g0.y, g1.y), minf(g2.y, g3.y)))) - 2, 0, map_size - 1)
 	var gy_max := clampi(int(ceil(maxf(maxf(g0.y, g1.y), maxf(g2.y, g3.y)))) + 2, 0, map_size - 1)
-	_visible_grid_rect = Rect2i(gx_min, gy_min, gx_max - gx_min + 1, gy_max - gy_min + 1)
+	var area := generator.bounds
+	_visible_grid_rect = Rect2i(gx_min, gy_min, gx_max - gx_min + 1, gy_max - gy_min + 1).intersection(area)
 
-	var max_c := maxi(0, (map_size / CHUNK_SIZE) - 1)
-	var cx_min := clampi((gx_min / CHUNK_SIZE) - 1, 0, max_c)
-	var cx_max := clampi((gx_max / CHUNK_SIZE) + 1, 0, max_c)
-	var cy_min := clampi((gy_min / CHUNK_SIZE) - 1, 0, max_c)
-	var cy_max := clampi((gy_max / CHUNK_SIZE) + 1, 0, max_c)
+	var first := area.position / CHUNK_SIZE
+	var last := (area.end - Vector2i.ONE) / CHUNK_SIZE
+	var cx_min := maxi((gx_min / CHUNK_SIZE) - 1, first.x)
+	var cx_max := mini((gx_max / CHUNK_SIZE) + 1, last.x)
+	var cy_min := maxi((gy_min / CHUNK_SIZE) - 1, first.y)
+	var cy_max := mini((gy_max / CHUNK_SIZE) + 1, last.y)
 	var new_win := Rect2i(cx_min, cy_min, cx_max - cx_min + 1, cy_max - cy_min + 1)
 
 	if not force and new_win == _last_chunk_window:
@@ -2112,37 +2124,11 @@ func _update_visible_chunks(force: bool = false) -> void:
 
 
 func _drain_pending_chunks(budget: int) -> void:
-	if _pending_chunk_queue.is_empty():
-		return
-	var to_build: Array[Vector2i] = []
-	while to_build.size() < budget and not _pending_chunk_queue.is_empty():
+	while budget > 0 and not _pending_chunk_queue.is_empty():
 		var cc: Vector2i = _pending_chunk_queue.pop_front()
 		if not _loaded_chunk_set.has(cc):
-			to_build.append(cc)
-	if to_build.is_empty():
-		return
-	if to_build.size() >= 2 and generator != null:
-		var uncached: Array[Vector2i] = []
-		for cc in to_build:
-			if not _chunk_cache.has(cc):
-				uncached.append(cc)
-		if uncached.size() >= 2:
-			var results: Array = []
-			results.resize(uncached.size())
-			var gen_ref := generator
-			var gm := _gen_mutex
-			var gid := WorkerThreadPool.add_group_task(func(idx: int) -> void:
-				var c_coord := uncached[idx]
-				gm.lock()
-				var cdata: Dictionary = gen_ref.generate_chunk(c_coord.x, c_coord.y)
-				gm.unlock()
-				results[idx] = cdata
-			, uncached.size(), -1, true)
-			WorkerThreadPool.wait_for_group_task_completion(gid)
-			for i in range(uncached.size()):
-				_chunk_cache[uncached[i]] = results[i]
-	for cc in to_build:
-		_mount_chunk(cc)
+			_mount_chunk(cc)
+			budget -= 1
 
 
 func _mount_chunk(cc: Vector2i) -> void:
@@ -2160,17 +2146,15 @@ func _mount_chunk(cc: Vector2i) -> void:
 		cr.z_as_relative = true
 		cr.z_index = cc.x + cc.y
 		cr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		cr.material = _meadow_materials[MeadowLayer.GROUND]
 		cr.set_script(_chunk_render_script)
 		cr.set("chunk_coord", cc)
-		cr.set("map_size", map_size)
 		cr.set("tiles", c.tiles)
-		cr.set("elevs", c.elevs)
 		cr.set("decals", c.decals)
-		cr.set("generator", generator)
+		cr.set("seed_val", generator.world_seed)
 		cr.set("atlas_tex", _world_atlas_tex)
-		cr.set("atlas_tile_uvs", _atlas_tile_uvs)
+		cr.set("grass_uvs", _grass_uvs)
 		cr.set("atlas_decal_uvs", _atlas_decal_uvs)
-		cr.set("white_uv", _atlas_white_uv)
 		ground_layer.add_child(cr)
 		cr.queue_redraw()
 		_chunk_render_nodes[cc] = cr
@@ -2181,16 +2165,12 @@ func _mount_chunk(cc: Vector2i) -> void:
 		var rn: Dictionary = rn_orig
 		var ruid := int(rn.uid)
 		var gp: Vector2i = rn.grid_pos
-		if _modified_resources.has(gp):
-			var m: Dictionary = _modified_resources[gp]
-			rn["amount"] = int(m.get("amount", rn.amount))
-			rn["depleted"] = bool(m.get("depleted", false))
-			if bool(rn.get("depleted", false)):
-				rn["prop"] = "prop_stump" if String(rn.res_type) == "wood" else ""
 		_res_by_uid[ruid] = rn
 		_res_by_grid[gp] = rn
 		prop_uids.append(ruid)
 
+		if rn.depleted:
+			continue
 		if not _resource_prop_nodes.has(ruid) or not is_instance_valid(_resource_prop_nodes[ruid]):
 			var root := Node2D.new()
 			root.name = "Prop_%d" % ruid
@@ -2204,6 +2184,7 @@ func _mount_chunk(cc: Vector2i) -> void:
 			_resource_prop_nodes[ruid] = root
 		_update_resource_prop_visual(rn)
 	_chunk_prop_uids[cc] = prop_uids
+	_pathfinder.invalidate_chunk(cc)
 
 	for b_info in c.get("beasts", []):
 		var buid := int(b_info.uid)
@@ -2234,6 +2215,7 @@ func _evict_excess_chunk_renders() -> void:
 
 
 func _unmount_chunk(cc: Vector2i) -> void:
+	_pathfinder.invalidate_chunk(cc)
 	_loaded_chunk_set.erase(cc)
 	if _chunk_render_nodes.has(cc) and is_instance_valid(_chunk_render_nodes[cc]):
 		(_chunk_render_nodes[cc] as Node2D).visible = false
@@ -2272,6 +2254,7 @@ func _update_resource_prop_visual(rn: Dictionary) -> void:
 	var sp: Sprite2D = root.get_node("Sprite")
 	var prop_key := String(rn.get("prop", ""))
 	var gp: Vector2i = rn.get("grid_pos", Vector2i.ZERO)
+	root.visible = not bool(rn.depleted)
 	if prop_key.is_empty() or _structure_occupied_cells.has(gp):
 		sp.visible = false
 		var old_sh: Node = root.get_node_or_null("CastShadow")
@@ -2282,7 +2265,9 @@ func _update_resource_prop_visual(rn: Dictionary) -> void:
 	var fb_col := Color("#6ec05f") if String(rn.res_type) in ["wood", "herb"] else (Color("#48f2ba") if String(rn.res_type) == "spirit_jade" else Color("#707a8a"))
 	sp.texture = _get_prop_tex(prop_key, fb_col)
 	sp.offset = _tex_base_offset(sp.texture, 64.0, 10.0)
-	SunShadowSystemScript.attach_cast_shadow(root, sp.texture, sp.offset, false, false)
+	var sway := String(rn.res_type) in ["wood", "herb"]
+	sp.material = _meadow_materials[MeadowLayer.FOLIAGE if sway else MeadowLayer.MINERAL]
+	SunShadowSystemScript.attach_resource_shadow(root, sp, sway)
 
 
 func _sync_all_buildings() -> void:
@@ -2513,6 +2498,8 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 
 	root.set_meta("under_construction", is_under)
 	root.set_meta("last_level", b_level)
+	root.set_meta("footprint_id", b.id)
+	root.set_meta("footprint_pos", b.grid_pos)
 
 	var tag_node: Label = root.get_node("Tag")
 	var stars := "★".repeat(b_level)
@@ -2654,6 +2641,8 @@ func _pick_unique_spawn_grid(preferred: Vector2i, used_grids: Dictionary) -> Vec
 
 
 func _step_unit_separation(delta: float) -> void:
+	if GameState.sim_speed <= 0:
+		return
 	_sep_accum += delta
 	_merchant_spawn_timer -= delta
 	if _merchant_spawn_timer <= 0.0:
@@ -2663,17 +2652,24 @@ func _step_unit_separation(delta: float) -> void:
 		return
 	var dt_step := _sep_accum
 	_sep_accum = 0.0
-	if _unit_nodes.size() <= 1:
-		return
+	var foot_count := 0
 	var grid_bins: Dictionary = {}
 	var active: Array[WorldUnitScript] = []
 	for u in _unit_nodes:
-		if is_instance_valid(u) and u.visible and u.state != WorldUnitScript.State.EXPLORING_CAVE and u.state != WorldUnitScript.State.SWORD_PATROL:
+		if is_instance_valid(u) and u.visible and _near_unit_rect.has_point(u.position) and u.state != WorldUnitScript.State.EXPLORING_CAVE and u.state != WorldUnitScript.State.SWORD_PATROL:
 			active.append(u)
+			if foot_count < _footsteps.size() and u._moving_hold > 0.0 and _visible_world_rect.has_point(u.position):
+				_footsteps[foot_count] = u.position
+				foot_count += 1
 			var bkey := Vector2i(int(floor(u.position.x / 32.0)), int(floor(u.position.y / 32.0)))
 			if not grid_bins.has(bkey):
 				grid_bins[bkey] = []
 			(grid_bins[bkey] as Array).append(u)
+	# Piggyback on the separation tick, without a second scan of the residents.
+	var ground := _meadow_materials[MeadowLayer.GROUND]
+	if foot_count > 0:
+		ground.set_shader_parameter("footsteps", _footsteps)
+	ground.set_shader_parameter("foot_count", foot_count)
 	var n := active.size()
 	if n <= 1:
 		return
@@ -2722,9 +2718,22 @@ var _syncing_eco_units: bool = false
 var _eco_sync_pending: bool = false
 
 
+func _queue_eco_sync() -> void:
+	if _eco_sync_pending:
+		return
+	_eco_sync_pending = true
+	_flush_eco_sync.call_deferred()
+
+
+func _flush_eco_sync() -> void:
+	if _eco_sync_pending and is_inside_tree() and not is_queued_for_deletion():
+		_sync_eco_units()
+		_emit_selection_changed()
+
+
 func _sync_eco_units() -> void:
 	if _syncing_eco_units:
-		_eco_sync_pending = true
+		_queue_eco_sync()
 		return
 	_syncing_eco_units = true
 	_eco_sync_pending = false
@@ -2752,7 +2761,7 @@ func _sync_eco_units() -> void:
 			else:
 				_selected_unit_uids.erase(u.uid)
 				u.queue_free()
-		elif u.unit_role == "suzerain_guard" or u.unit_role == "caravan":
+		elif u.unit_role in ["suzerain_guard", "caravan", "merchant"]:
 			kept_units.append(u)
 			used_spawn_grids[u.current_grid] = true
 		elif u.visitor_uid >= 0 or u.ai_settlement_uid >= 0:
@@ -2791,10 +2800,9 @@ func _sync_eco_units() -> void:
 		newly_spawned.append(nu)
 
 	for nu in newly_spawned:
-		if is_instance_valid(nu):
+		if is_instance_valid(nu) and nu.state == WorldUnitScript.State.IDLE:
 			nu.try_auto_assign()
 	_syncing_eco_units = false
-	_eco_sync_pending = false
 
 	minimap_updated.emit()
 
@@ -2811,15 +2819,17 @@ func _on_custom_vein_spawned(v: Dictionary) -> void:
 		return
 	var ruid := int(v.get("uid", -1))
 	var gp: Vector2i = v.get("grid_pos", valley_center + Vector2i(7, -5))
-	if ruid < 0:
+	if ruid < 0 or not is_in_bounds(gp):
 		return
 	var rn := v.duplicate(true)
-	if _modified_resources.has(gp):
-		var m: Dictionary = _modified_resources[gp]
+	rn["label"] = v.name
+	if GameState.modified_resources.has(gp):
+		var m: Dictionary = GameState.modified_resources[gp]
 		rn["amount"] = int(m.get("amount", rn.amount))
 		rn["depleted"] = bool(m.get("depleted", false))
 	_res_by_uid[ruid] = rn
 	_res_by_grid[gp] = rn
+	_pathfinder.invalidate_cell(gp)
 	if not _resource_prop_nodes.has(ruid) or not is_instance_valid(_resource_prop_nodes[ruid]):
 		var root := Node2D.new()
 		root.name = "Prop_%d" % ruid
@@ -3329,14 +3339,9 @@ func _sync_caves(caves_arr: Array) -> void:
 		if _cave_nodes.has(cuid) and is_instance_valid(_cave_nodes[cuid]):
 			continue
 		var c: Dictionary = active_ids[cuid]
-		var raw_g: Vector2i = c.get("grid_pos", valley_center + Vector2i(0, -14))
-		# Translate 72-space template coordinates relative to dynamic valley_center
-		if raw_g.x >= 0 and raw_g.x < 72 and raw_g.y >= 0 and raw_g.y < 72 and map_size >= 128:
-			raw_g = valley_center + (raw_g - Vector2i(36, 36))
-		var gpos := Vector2i(clampi(raw_g.x, 4, map_size - 5), clampi(raw_g.y, 4, map_size - 5))
-		_ensure_chunk(gpos.x >> 4, gpos.y >> 4)
-		if is_point_blocked(gpos):
-			gpos = find_adjacent_walkable(gpos, valley_center)
+		var gpos: Vector2i = c.grid_pos
+		if not is_in_bounds(gpos):
+			continue
 		_cave_grid_map[cuid] = gpos
 
 		var spr_key := String(c.get("sprite", "site_cave_qi"))
@@ -3416,12 +3421,14 @@ func _apply_season_atmosphere(season: String, animate: bool) -> void:
 		_season_tween = create_tween()
 		_season_tween.set_parallel(true)
 		_season_tween.tween_property(ground_layer, "modulate", ground_tint, 1.4)
+		_season_tween.tween_property(_meadow_border, "self_modulate", ground_tint, 1.4)
 		_season_tween.tween_property(decal_layer, "modulate", decal_tint, 1.4)
 		if ambient_motes:
 			_season_tween.tween_property(ambient_motes, "color", mote_tint, 1.4)
 	else:
 		if ground_layer:
 			ground_layer.modulate = ground_tint
+			_meadow_border.self_modulate = ground_tint
 		if decal_layer:
 			decal_layer.modulate = decal_tint
 		if ambient_motes:
@@ -3435,8 +3442,7 @@ func _on_resources_changed(_r: Dictionary) -> void:
 
 
 func _on_residents_changed(_residents: Array) -> void:
-	_sync_eco_units()
-	_emit_selection_changed()
+	_queue_eco_sync()
 
 
 func _on_caves_changed(caves: Array) -> void:
@@ -3690,7 +3696,7 @@ func _on_family_event(event_type: String, text: String) -> void:
 
 
 func _on_auto_settings_changed(_settings: Dictionary) -> void:
-	_sync_eco_units()
+	_queue_eco_sync()
 
 
 func _pick_cave_explorer(cave_grid: Vector2i) -> WorldUnitScript:
@@ -3885,11 +3891,12 @@ func _on_affiliations_changed(_sects: Array) -> void:
 
 
 func _sync_npc_settlements() -> void:
+	_rebuild_structure_occupied_cells()
 	var active_by_uid: Dictionary = {}
 	for s in GameState.npc_settlements:
 		if not (s is Dictionary):
 			continue
-		if String(s.get("stance", "neutral")) == "annexed":
+		if String(s.get("stance", "neutral")) == "annexed" or not is_in_bounds(s.grid_pos):
 			continue
 		var nuid := int(s.get("uid", -1))
 		if nuid >= 0:
@@ -4043,7 +4050,6 @@ func _sync_npc_settlements() -> void:
 				_pop_node(sat_root)
 				new_sats.append(sat_root)
 			_npc_satellite_nodes[nuid] = new_sats
-			_rebuild_structure_occupied_cells()
 
 		# Spawn living AI NPCs for this settlement
 		var target_ai := clampi(2 + int(int(s.get("population", 6)) / 6), 2, 6)
@@ -4067,6 +4073,7 @@ func _sync_npc_settlements() -> void:
 			var au := WorldUnitScript.new()
 			var aname := "%s%s%d" % [short_s, a_role_cn, cur_ai + 1]
 			au.setup(self, _next_unit_uid, a_role, aname, ag, atex, atex, atex, Color.WHITE, false, _next_unit_uid)
+			au.village_patrol = cur_ai == 1
 			au.ai_settlement_uid = nuid
 			au.ai_home_grid = gp
 			au.ai_trade_active = is_trade
@@ -4101,7 +4108,7 @@ func _sync_caravans() -> void:
 	for s in GameState.npc_settlements:
 		if not (s is Dictionary):
 			continue
-		if String(s.get("stance", "neutral")) == "annexed":
+		if String(s.get("stance", "neutral")) == "annexed" or not is_in_bounds(s.grid_pos):
 			continue
 		if not bool(s.get("trade_active", false)):
 			continue
@@ -4229,13 +4236,15 @@ func _sync_ecology_camps() -> void:
 	_ecology_camps.clear()
 	for spec in desired:
 		var cid := String(spec.id)
-		active_ids[cid] = true
 		var ang := float(spec.ang)
 		var dist := float(spec.dist)
 		var raw_g := Vector2i(
 			clampi(valley_center.x + int(round(cos(ang) * dist)), 6, map_size - 7),
 			clampi(valley_center.y + int(round(sin(ang) * dist)), 6, map_size - 7)
 		)
+		if not is_in_bounds(raw_g):
+			continue
+		active_ids[cid] = true
 		var cg := find_adjacent_walkable(raw_g, valley_center)
 		var camp := {
 			"id": cid,
@@ -4332,7 +4341,7 @@ func _launch_ecology_raid(camp: Dictionary) -> void:
 
 func _on_suzerain_punitive_raid(sect: Dictionary) -> void:
 	var s_name := String(sect.get("name", "上宗"))
-	var border_g := valley_center + Vector2i(-10, -10)
+	var border_g := find_adjacent_walkable(valley_center + Vector2i(-10, -10), valley_center)
 	var bpos := grid_to_world_elevated(border_g)
 	camera.add_trauma(0.55)
 	spawn_move_ripple(bpos, Color("#d14d3a"))
@@ -4395,12 +4404,13 @@ func _on_month_passed(_year: int, _month: int) -> void:
 
 
 func _on_building_placed(b: Dictionary) -> void:
+	_rebuild_structure_occupied_cells()
 	_spawn_or_update_building_node(b, true)
 	_refresh_walls_around(b.grid_pos)
 	var is_under := bool(b.get("under_construction", false))
 	var ptxt := ("划定工地【%s】" % String(b.name)) if is_under else ("建成【%s】" % String(b.name))
 	FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(b.grid_pos) + Vector2(0, -56), ptxt, Color("#f0cc7a"), 13, 1.4)
-	_sync_eco_units()
+	_queue_eco_sync()
 	if is_under:
 		for u in _unit_nodes:
 			if is_instance_valid(u) and u.state == WorldUnitScript.State.IDLE and u.resident_uid >= 0 and u.visitor_uid < 0 and not u._is_cultivator:
@@ -4431,6 +4441,12 @@ func _dispatch_nearby_assist_cultivators(b: Dictionary) -> void:
 func _on_building_updated(b: Dictionary) -> void:
 	var uid := int(b.get("uid", -1))
 	var prev_node: Node2D = _building_nodes.get(uid, null)
+	# Progress and staff updates are frequent. Only transmutation or relocation
+	# can change an existing building's footprint.
+	if (not is_instance_valid(prev_node)
+			or prev_node.get_meta("footprint_id", "") != b.id
+			or prev_node.get_meta("footprint_pos", Vector2i.ZERO) != b.grid_pos):
+		_rebuild_structure_occupied_cells()
 	var was_under := bool(prev_node.get_meta("under_construction", false)) if is_instance_valid(prev_node) else false
 	var prev_lvl := int(prev_node.get_meta("last_level", 1)) if is_instance_valid(prev_node) else 1
 	var now_under := bool(b.get("under_construction", false))
@@ -4445,13 +4461,13 @@ func _on_building_updated(b: Dictionary) -> void:
 		var fin_txt := ("【%s】升至 %d 星！" % [String(b.name), now_lvl]) if upgraded_now else ("【%s】竣工落成！" % String(b.name))
 		FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(b.grid_pos) + Vector2(0, -60), fin_txt, Color("#f0cc7a"), 14, 1.5)
 		spawn_move_ripple(grid_to_world_elevated(b.grid_pos), Color("#f0cc7a"))
-		_sync_eco_units()
+		_queue_eco_sync()
 		_sync_caravans()
 		fengshui_layer.queue_redraw()
 		minimap_updated.emit()
 	elif upgraded_now:
 		FloatingTextScript.spawn(ysort_root, grid_to_world_elevated(b.grid_pos) + Vector2(0, -60), "【%s】升至 %d 星！" % [String(b.name), now_lvl], Color("#3ea88e"), 14, 1.5)
-		_sync_eco_units()
+		_queue_eco_sync()
 		_sync_caravans()
 		fengshui_layer.queue_redraw()
 	if uid == selected_building_uid:
@@ -4459,6 +4475,7 @@ func _on_building_updated(b: Dictionary) -> void:
 
 
 func _on_building_removed(uid: int, grid_pos: Vector2i) -> void:
+	_rebuild_structure_occupied_cells()
 	if _building_nodes.has(uid):
 		var old_n: Variant = _building_nodes[uid]
 		if old_n is Node and is_instance_valid(old_n):
@@ -4472,13 +4489,14 @@ func _on_building_removed(uid: int, grid_pos: Vector2i) -> void:
 	spawn_move_ripple(rpos, Color("#d8ae58"))
 	FloatingTextScript.spawn(ysort_root, rpos + Vector2(0, -44), "已拆除建筑", Color("#d8ae58"), 13, 1.3)
 	_refresh_walls_around(grid_pos)
-	_sync_eco_units()
+	_queue_eco_sync()
 	_sync_caravans()
 	fengshui_layer.queue_redraw()
 	minimap_updated.emit()
 
 
 func _on_roads_changed() -> void:
+	_pathfinder.invalidate_roads()
 	if road_layer:
 		road_layer.queue_redraw()
 	for u in _unit_nodes:
@@ -4499,17 +4517,17 @@ func _on_fengshui_updated(fs: Dictionary) -> void:
 
 
 func _on_disciples_changed(_disciples: Array) -> void:
-	_sync_eco_units()
+	_queue_eco_sync()
 
 
 func _on_era_changed(_new_era: int, _era_info: Dictionary) -> void:
-	_sync_eco_units()
+	_queue_eco_sync()
 	_sync_ecology_camps()
 	camera.add_trauma(0.28)
 
 
 func _on_dao_changed(_dao_info: Dictionary) -> void:
-	_sync_eco_units()
+	_queue_eco_sync()
 
 
 func _on_combat_finished(site_id_done: String, victory: bool, _rewards: Dictionary) -> void:
@@ -4641,30 +4659,6 @@ func _draw() -> void:
 
 # ==================== TEXTURE LOADING & FALLBACK ====================
 
-func _get_tile_tex(tile_id: String, gx: int = 0, gy: int = 0) -> Texture2D:
-	var key := "tile_%s" % tile_id
-	var h := absi((gx * 73856093) ^ (gy * 19349663) ^ int(GameState.world_seed))
-	if tile_id == "grass":
-		var mod_g := h % 4
-		if mod_g > 0:
-			var alt := "tile_grass_%d" % mod_g
-			if ResourceLoader.exists("res://assets/tiles/%s.png" % alt):
-				key = alt
-	elif tile_id == "fertile":
-		var mod_f := h % 3
-		if mod_f > 0:
-			var altf := "tile_fertile_%d" % mod_f
-			if ResourceLoader.exists("res://assets/tiles/%s.png" % altf):
-				key = altf
-	elif tile_id == "water":
-		if (h % 2) == 1 and ResourceLoader.exists("res://assets/tiles/tile_water_1.png"):
-			key = "tile_water_1"
-
-	var path := "res://assets/tiles/%s.png" % key
-	var fallback_col: Color = TILE_FALLBACK_COLORS.get(tile_id, Color("#5b9265"))
-	return _load_tex_cached(key, path, fallback_col, Vector2i(TILE_W, TILE_H), true)
-
-
 func _get_prop_tex(prop_key: String, fallback_col: Color) -> Texture2D:
 	var path := "res://assets/props/%s.png" % prop_key
 	var sz := Vector2i(80, 96) if ("pine" in prop_key or "bamboo" in prop_key) else (Vector2i(32, 24) if "decal" in prop_key else Vector2i(72, 56))
@@ -4728,67 +4722,33 @@ func _extract_rgba8_image(tex: Texture2D, target_size: Vector2i = Vector2i.ZERO)
 
 
 func _preload_chunk_render_assets() -> void:
-	_tile_variants.clear()
-	_atlas_tile_uvs.clear()
+	_grass_uvs.clear()
 	_atlas_decal_uvs.clear()
-
 	const ATLAS_SZ := 512
-	var atlas_img := Image.create(ATLAS_SZ, ATLAS_SZ, false, Image.FORMAT_RGBA8)
-	atlas_img.fill(Color(0, 0, 0, 0))
+	const DECAL_Y := TILE_H + 6
+	var atlas_img := Image.create(ATLAS_SZ, 128, false, Image.FORMAT_RGBA8)
+	var tile_size := Vector2i(TILE_W, TILE_H)
+	var atlas_size := Vector2(atlas_img.get_size())
+	for key in ["tile_grass", "tile_grass_1", "tile_grass_2", "tile_grass_3"]:
+		var tex := _load_tex_cached(key, "res://assets/tiles/%s.png" % key, Color("#5b9265"), tile_size, true)
+		var src := _extract_rgba8_image(tex, tile_size)
+		if src == null:
+			continue
+		var top_left := Vector2i(2 + _grass_uvs.size() * (TILE_W + 4), 2)
+		atlas_img.blit_rect(src, Rect2i(Vector2i.ZERO, tile_size), top_left)
+		_grass_uvs.append(Rect2(Vector2(top_left) / atlas_size, Vector2(tile_size) / atlas_size))
 
-	# 8x8 solid white block in bottom-right corner for cliffs, lips, and shorelines
-	for wy in range(496, 504):
-		for wx in range(496, 504):
-			atlas_img.set_pixel(wx, wy, Color.WHITE)
-	_atlas_white_uv = Vector2(500.0 / float(ATLAS_SZ), 500.0 / float(ATLAS_SZ))
-
-	# Pack all 96x48 terrain tiles with 2px transparent gutter (cell 100x52, 5 cols x 6 rows)
-	var tile_slot := 0
-	for tid in TILE_FALLBACK_COLORS.keys():
-		var arr: Array[Texture2D] = []
-		var uv_arr: Array[Rect2] = []
-		var fb_col: Color = TILE_FALLBACK_COLORS[tid]
-		var base_key := "tile_%s" % String(tid)
-		arr.append(_load_tex_cached(base_key, "res://assets/tiles/%s.png" % base_key, fb_col, Vector2i(TILE_W, TILE_H), true))
-		if tid == "grass":
-			for i in range(1, 4):
-				var alt := "tile_grass_%d" % i
-				if ResourceLoader.exists("res://assets/tiles/%s.png" % alt):
-					arr.append(_load_tex_cached(alt, "res://assets/tiles/%s.png" % alt, fb_col, Vector2i(TILE_W, TILE_H), true))
-		elif tid == "fertile":
-			for i in range(1, 3):
-				var altf := "tile_fertile_%d" % i
-				if ResourceLoader.exists("res://assets/tiles/%s.png" % altf):
-					arr.append(_load_tex_cached(altf, "res://assets/tiles/%s.png" % altf, fb_col, Vector2i(TILE_W, TILE_H), true))
-		elif tid == "water":
-			if ResourceLoader.exists("res://assets/tiles/tile_water_1.png"):
-				arr.append(_load_tex_cached("tile_water_1", "res://assets/tiles/tile_water_1.png", fb_col, Vector2i(TILE_W, TILE_H), true))
-		_tile_variants[tid] = arr
-
-		for tex in arr:
-			var col_i := tile_slot % 5
-			var row_i := tile_slot / 5
-			var px := col_i * 100 + 2
-			var py := row_i * 52 + 2
-			var src := _extract_rgba8_image(tex, Vector2i(TILE_W, TILE_H))
-			if src != null:
-				atlas_img.blit_rect(src, Rect2i(0, 0, TILE_W, TILE_H), Vector2i(px, py))
-			uv_arr.append(Rect2(float(px) / float(ATLAS_SZ), float(py) / float(ATLAS_SZ), float(TILE_W) / float(ATLAS_SZ), float(TILE_H) / float(ATLAS_SZ)))
-			tile_slot += 1
-		_atlas_tile_uvs[tid] = uv_arr
-
-	# Pack ecological decals at y = 320 (row below tiles)
 	var dx_cursor := 2
-	for prop_k in ["decal_flowers_1", "decal_flowers_2", "decal_grass_tuft", "decal_reeds", "decal_stones"]:
+	for prop_k in ["decal_flowers_1", "decal_flowers_2", "decal_grass_tuft"]:
 		var dtex := _get_prop_tex(prop_k, Color("#6ec05f"))
 		var dsrc := _extract_rgba8_image(dtex)
 		if dsrc != null:
 			var dsz := dsrc.get_size()
 			if dx_cursor + dsz.x + 2 >= ATLAS_SZ:
 				break
-			atlas_img.blit_rect(dsrc, Rect2i(Vector2i.ZERO, dsz), Vector2i(dx_cursor, 320))
+			atlas_img.blit_rect(dsrc, Rect2i(Vector2i.ZERO, dsz), Vector2i(dx_cursor, DECAL_Y))
 			_atlas_decal_uvs[prop_k] = {
-				"uv": Rect2(float(dx_cursor) / float(ATLAS_SZ), 320.0 / float(ATLAS_SZ), float(dsz.x) / float(ATLAS_SZ), float(dsz.y) / float(ATLAS_SZ)),
+				"uv": Rect2(Vector2(dx_cursor, DECAL_Y) / atlas_size, Vector2(dsz) / atlas_size),
 				"size": Vector2(dsz),
 			}
 			dx_cursor += dsz.x + 4
@@ -4796,67 +4756,35 @@ func _preload_chunk_render_assets() -> void:
 	_world_atlas_tex = ImageTexture.create_from_image(atlas_img)
 
 
-func _init_gpu_clouds() -> void:
-	if cloud_layer == null:
-		return
-	for ch in cloud_layer.get_children():
-		ch.queue_free()
-	_cloud_sprites.clear()
-	var cloud_tex: Texture2D = null
-	if ResourceLoader.exists("res://assets/props/fx_cloud_shadow.png"):
-		cloud_tex = load("res://assets/props/fx_cloud_shadow.png")
-	if cloud_tex == null:
-		return
-	for i in range(6):
-		var sp := Sprite2D.new()
-		sp.name = "GpuCloud_%d" % i
-		sp.texture = cloud_tex
-		sp.centered = true
-		sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		sp.modulate = Color(1.0, 1.0, 1.0, 0.22)
-		var sc := 1.75 + float(i % 3) * 0.42
-		sp.scale = Vector2(sc, sc * 0.85)
-		cloud_layer.add_child(sp)
-		_cloud_sprites.append({
-			"node": sp,
-			"seed_x": float((i * 731 + 193) % 3600),
-			"seed_y": float((i * 419 + 87) % 2000),
-			"speed": 16.0 + float(i % 4) * 5.5,
-			"phase": float(i),
-		})
+func _setup_meadow_materials() -> void:
+	_footsteps.resize(8)
+	for layer in MeadowLayer.values():
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://assets/shaders/meadow_light.gdshader")
+		mat.set_shader_parameter("layer", layer)
+		mat.set_shader_parameter("clouds", _meadow_border.clouds)
+		_meadow_materials.append(mat)
+	_meadow_border.material = _meadow_materials[MeadowLayer.BORDER]
 
 
-func _step_gpu_clouds(cam_pos: Vector2) -> void:
-	if _cloud_sprites.is_empty():
-		return
-	var span := 3600.0
-	var vspan := 2000.0
-	for entry in _cloud_sprites:
-		var sp: Sprite2D = entry.node
-		if not is_instance_valid(sp):
-			continue
-		var sx := float(entry.seed_x)
-		var sy := float(entry.seed_y)
-		var spd := float(entry.speed)
-		var ph := float(entry.phase)
-		var rx_off := fposmod(sx + _anim_time * spd - cam_pos.x * 0.65, span) - span * 0.5
-		var ry_off := fposmod(sy - cam_pos.y * 0.65, vspan) - vspan * 0.5
-		sp.position = Vector2(cam_pos.x + rx_off, cam_pos.y + ry_off + sin(_anim_time * 0.14 + ph) * 18.0)
+func _on_meadow_weather(weather: String, _temp: float) -> void:
+	var wind := float({"golden_wind": 1.55, "blizzard": 1.9, "spring_rain": 1.25,
+		"spirit_rain": 1.3, "heatwave": 0.55, "snow": 0.75}.get(weather, 1.0))
+	RenderingServer.global_shader_parameter_set("meadow_wind", wind)
+	var overcast := weather in ["spring_rain", "spirit_rain", "cold_overcast", "snow", "blizzard"]
+	RenderingServer.global_shader_parameter_set("meadow_sunlight", 0.42 if overcast else 1.0)
 
 
 func _create_chunk_render_script() -> GDScript:
 	var s := GDScript.new()
 	s.source_code = """extends Node2D
 var chunk_coord: Vector2i = Vector2i.ZERO
-var map_size: int = 1024
-var tiles: PackedStringArray = PackedStringArray()
-var elevs: PackedByteArray = PackedByteArray()
-var decals: Array = []
-var generator: WorldGenerator = null
-var atlas_tex: Texture2D = null
-var atlas_tile_uvs: Dictionary = {}
-var atlas_decal_uvs: Dictionary = {}
-var white_uv: Vector2 = Vector2(500.0 / 512.0, 500.0 / 512.0)
+var seed_val: int
+var tiles: PackedStringArray
+var decals: Array
+var atlas_tex: Texture2D
+var grass_uvs: Array[Rect2]
+var atlas_decal_uvs: Dictionary
 var _chunk_mesh: ArrayMesh = null
 
 func _push_quad(
@@ -4885,122 +4813,35 @@ func _push_quad(
 	indices.append(base + 2)
 	indices.append(base + 3)
 
-func _push_line_quad(
-	verts: PackedVector2Array, uvs: PackedVector2Array, cols: PackedColorArray, indices: PackedInt32Array,
-	a: Vector2, b: Vector2, half_w: float, col: Color
-) -> void:
-	var d := b - a
-	var len := d.length()
-	if len <= 0.01:
-		return
-	var n := Vector2(-d.y, d.x) / len * half_w
-	_push_quad(verts, uvs, cols, indices, a - n, b - n, b + n, a + n, white_uv, white_uv, white_uv, white_uv, col)
-
 func _build_chunk_mesh() -> void:
-	if tiles.size() < 256 or elevs.size() < 256 or generator == null or atlas_tex == null:
+	if tiles.size() < 256 or grass_uvs.is_empty() or atlas_tex == null:
 		return
 	var base_gx: int = chunk_coord.x * 16
 	var base_gy: int = chunk_coord.y * 16
 	var hw: float = 48.0
 	var hh: float = 24.0
-	var elev_px: float = 14.0
-	var seed_val: int = generator.world_seed
 
 	var verts := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var cols := PackedColorArray()
 	var indices := PackedInt32Array()
 
-	for sum_l in range(0, 31):
-		var lx_min: int = maxi(0, sum_l - 15)
-		var lx_max: int = mini(15, sum_l)
-		for lx in range(lx_min, lx_max + 1):
-			var ly: int = sum_l - lx
-			var gx: int = base_gx + lx
-			var gy: int = base_gy + ly
-			if gx >= map_size or gy >= map_size:
-				continue
-			var idx: int = ly * 16 + lx
-			var tid: String = tiles[idx]
-			var elev: int = int(elevs[idx])
-			var base_p := Vector2(float(gx - gy) * hw, float(gx + gy) * hh)
-			var top_p := base_p - Vector2(0.0, float(elev) * elev_px)
-
-			var left_lower := false
-			var right_lower := false
-			if elev > 0:
-				var e_down := int(elevs[(ly + 1) * 16 + lx]) if (ly + 1 < 16) else (int(generator.sample_cell(gx, gy + 1).elev) if (gy + 1 < map_size) else 0)
-				var e_right := int(elevs[ly * 16 + (lx + 1)]) if (lx + 1 < 16) else (int(generator.sample_cell(gx + 1, gy).elev) if (gx + 1 < map_size) else 0)
-				left_lower = (gy + 1 >= map_size) or (e_down < elev)
-				right_lower = (gx + 1 >= map_size) or (e_right < elev)
-				var cliff_h: float = float(elev) * elev_px
-				if left_lower:
-					_push_quad(verts, uvs, cols, indices,
-						top_p + Vector2(-hw, 0.0), top_p + Vector2(0.0, hh),
-						top_p + Vector2(0.0, hh + cliff_h), top_p + Vector2(-hw, cliff_h),
-						white_uv, white_uv, white_uv, white_uv, Color("#3f4c59"))
-					_push_quad(verts, uvs, cols, indices,
-						top_p + Vector2(-hw, cliff_h * 0.45), top_p + Vector2(0.0, hh + cliff_h * 0.45),
-						top_p + Vector2(0.0, hh + cliff_h * 0.72), top_p + Vector2(-hw, cliff_h * 0.72),
-						white_uv, white_uv, white_uv, white_uv, Color("#50606e"))
-				if right_lower:
-					_push_quad(verts, uvs, cols, indices,
-						top_p + Vector2(0.0, hh), top_p + Vector2(hw, 0.0),
-						top_p + Vector2(hw, cliff_h), top_p + Vector2(0.0, hh + cliff_h),
-						white_uv, white_uv, white_uv, white_uv, Color("#29333d"))
-					_push_quad(verts, uvs, cols, indices,
-						top_p + Vector2(0.0, hh + cliff_h * 0.45), top_p + Vector2(hw, cliff_h * 0.45),
-						top_p + Vector2(hw, cliff_h * 0.72), top_p + Vector2(0.0, hh + cliff_h * 0.72),
-						white_uv, white_uv, white_uv, white_uv, Color("#202830"))
-
-			var uv_list: Array = atlas_tile_uvs.get(tid, [])
-			if not uv_list.is_empty():
-				var smooth_n: float = sin(float(gx) * 0.31 + float(gy) * 0.23 + float(seed_val % 97)) * cos(float(gx) * 0.19 - float(gy) * 0.29)
-				var uvr: Rect2
-				if tid in ["grass", "fertile"] and uv_list.size() > 1:
-					var cluster_idx: int = int(floor((smooth_n + 1.0) * 0.5 * float(uv_list.size())))
-					uvr = uv_list[clampi(cluster_idx, 0, uv_list.size() - 1)]
-				else:
-					var h: int = absi((gx * 73856093) ^ (gy * 19349663) ^ seed_val)
-					uvr = uv_list[h % uv_list.size()]
-				var tone_shift: float = 1.0 + smooth_n * 0.035
-				var tile_col := Color(clampf(tone_shift, 0.94, 1.05), clampf(tone_shift + 0.005 * smooth_n, 0.94, 1.05), clampf(tone_shift - 0.01 * smooth_n, 0.94, 1.05), 1.0)
-				var tl := top_p + Vector2(-hw, -hh)
-				var br := top_p + Vector2(hw, hh)
-				_push_quad(verts, uvs, cols, indices,
-					tl, Vector2(br.x, tl.y), br, Vector2(tl.x, br.y),
-					uvr.position, Vector2(uvr.end.x, uvr.position.y), uvr.end, Vector2(uvr.position.x, uvr.end.y),
-					tile_col)
-
-			if elev > 0 and tid != "water":
-				var lip_col := Color("#4e8554") if elev == 1 else Color("#62887d")
-				var lip_hi := Color("#6ca868") if elev == 1 else Color("#80a89a")
-				if left_lower:
-					_push_quad(verts, uvs, cols, indices,
-						top_p + Vector2(-hw, 0.0), top_p + Vector2(0.0, hh),
-						top_p + Vector2(0.0, hh + 4.0), top_p + Vector2(-hw, 4.0),
-						white_uv, white_uv, white_uv, white_uv, lip_col)
-					_push_line_quad(verts, uvs, cols, indices, top_p + Vector2(-hw + 2.0, 0.5), top_p + Vector2(-1.0, hh - 0.5), 0.75, lip_hi)
-				if right_lower:
-					_push_quad(verts, uvs, cols, indices,
-						top_p + Vector2(0.0, hh), top_p + Vector2(hw, 0.0),
-						top_p + Vector2(hw, 4.0), top_p + Vector2(0.0, hh + 4.0),
-						white_uv, white_uv, white_uv, white_uv, lip_col.darkened(0.15))
-
-			if tid == "water":
-				var sand_col := Color(0.75, 0.63, 0.46, 0.55)
-				var t_up: String = tiles[(ly - 1) * 16 + lx] if ly > 0 else (String(generator.sample_cell(gx, gy - 1).tile) if gy > 0 else "water")
-				var t_left: String = tiles[ly * 16 + (lx - 1)] if lx > 0 else (String(generator.sample_cell(gx - 1, gy).tile) if gx > 0 else "water")
-				var t_down: String = tiles[(ly + 1) * 16 + lx] if ly + 1 < 16 else (String(generator.sample_cell(gx, gy + 1).tile) if gy + 1 < map_size else "water")
-				var t_right: String = tiles[ly * 16 + (lx + 1)] if lx + 1 < 16 else (String(generator.sample_cell(gx + 1, gy).tile) if gx + 1 < map_size else "water")
-				if gy > 0 and t_up != "water":
-					_push_line_quad(verts, uvs, cols, indices, top_p + Vector2(0.0, -hh), top_p + Vector2(hw, 0.0), 1.25, sand_col)
-				if gx > 0 and t_left != "water":
-					_push_line_quad(verts, uvs, cols, indices, top_p + Vector2(-hw, 0.0), top_p + Vector2(0.0, -hh), 1.25, sand_col)
-				if gy + 1 < map_size and t_down != "water":
-					_push_line_quad(verts, uvs, cols, indices, top_p + Vector2(-hw, 0.0), top_p + Vector2(0.0, hh), 1.0, sand_col)
-				if gx + 1 < map_size and t_right != "water":
-					_push_line_quad(verts, uvs, cols, indices, top_p + Vector2(0.0, hh), top_p + Vector2(hw, 0.0), 1.0, sand_col)
+	for idx in tiles.size():
+		if tiles[idx].is_empty():
+			continue
+		var gx := base_gx + idx % 16
+		var gy := base_gy + idx / 16
+		var p := Vector2(float(gx - gy) * hw, float(gx + gy) * hh)
+		var smooth_n := sin(gx * 0.31 + gy * 0.23 + (seed_val % 97)) * cos(gx * 0.19 - gy * 0.29)
+		var variant_idx := floori((smooth_n + 1.0) * 0.5 * grass_uvs.size())
+		var uv := grass_uvs[clampi(variant_idx, 0, grass_uvs.size() - 1)]
+		var tile_col := Color(1.0 + smooth_n * 0.035, 1.0 + smooth_n * 0.04, 1.0 + smooth_n * 0.025)
+		var tl := p - Vector2(hw, hh)
+		var br := p + Vector2(hw, hh)
+		_push_quad(verts, uvs, cols, indices,
+			tl, Vector2(br.x, tl.y), br, Vector2(tl.x, br.y),
+			uv.position, Vector2(uv.end.x, uv.position.y), uv.end, Vector2(uv.position.x, uv.end.y),
+			tile_col)
 
 	for d in decals:
 		var gp: Vector2i = d.grid_pos
@@ -5013,16 +4854,22 @@ func _build_chunk_mesh() -> void:
 			continue
 		var dd: Dictionary = dinfo
 		var uvd: Rect2 = dd.uv
-		var sz: Vector2 = dd.size
-		var d_elev: int = int(elevs[ly_d * 16 + lx_d])
+		var sz: Vector2 = dd.size * float(d.scale)
 		var off: Vector2 = d.offset
-		var p := Vector2(float(gp.x - gp.y) * hw, float(gp.x + gp.y) * hh - float(d_elev) * elev_px) + off
+		# Reuse the cell jitter to vary the silhouette without extra textures.
+		if off.x < 0:
+			uvd = Rect2(uvd.end.x, uvd.position.y, -uvd.size.x, uvd.size.y)
+		sz.x *= 1.0 + off.y * 0.028
+		var p := Vector2(float(gp.x - gp.y) * hw, float(gp.x + gp.y) * hh) + off
 		var tl := p - Vector2(sz.x * 0.5, sz.y * 0.75)
 		var br := tl + sz
 		_push_quad(verts, uvs, cols, indices,
 			tl, Vector2(br.x, tl.y), br, Vector2(tl.x, br.y),
 			uvd.position, Vector2(uvd.end.x, uvd.position.y), uvd.end, Vector2(uvd.position.x, uvd.end.y),
 			Color.WHITE)
+		# Tag just the top two vertices for the grass shader.
+		cols[-4] = Color(0.86 + off.y * 0.016, 0.93 + off.y * 0.008, 1, 0)
+		cols[-3] = cols[-4]
 
 	if verts.is_empty():
 		return
@@ -5106,6 +4953,9 @@ func _draw() -> void:
 	var rmode: String = String(world_map.get("road_mode_type"))
 	if bmode.is_empty() and rmode.is_empty():
 		return
+	var corners: PackedVector2Array = world_map._meadow_border.buildable_outline()
+	for i in 4:
+		draw_dashed_line(corners[i], corners[(i + 1) % 4], Color("#f4e2aabc"), 2.0, 12.0)
 	var g: Vector2i = world_map.get("hover_grid")
 	if not bool(world_map.call("is_in_bounds", g)):
 		return
@@ -5117,8 +4967,8 @@ func _draw() -> void:
 
 	if not rmode.is_empty():
 		var rcfg: Dictionary = GameData.get_road_type(rmode)
-		var has_bldg := not GameState.get_building_at(g).is_empty()
-		var ok_road := (not solid) and (not has_bldg) and not rcfg.is_empty() and GameState.current_era >= int(rcfg.get("era", 0))
+		var reason := GameState.plot_block_reason(g)
+		var ok_road := (not solid) and reason.is_empty() and not rcfg.is_empty() and GameState.current_era >= int(rcfg.get("era", 0))
 		var r_fill := Color(0.941, 0.800, 0.478, 0.36) if ok_road else Color(0.820, 0.302, 0.227, 0.45)
 		var r_border := Color("#f0cc7a") if ok_road else Color("#d14d3a")
 		var r_diamond := PackedVector2Array([
@@ -5135,7 +4985,7 @@ func _draw() -> void:
 			draw_texture(rtex, center - Vector2(48.0, 24.0), Color(1.0, 1.0, 1.0, 0.82))
 		var r_lbl := "铺设【%s】· 移速 %.2fx（点/拖铺路，右键取消）" % [String(rcfg.get("name", rmode)), float(rcfg.get("speed_mult", 1.15))]
 		if not ok_road:
-			r_lbl = "不可铺路：" + ("已有建筑" if has_bldg else ("水域/林木障碍" if solid else "纪元未解锁"))
+			r_lbl = "不可铺路：" + (reason if not reason.is_empty() else ("已有聚落" if solid else "纪元未解锁"))
 		var cn_font_r: Font = world_map.get("_cn_font")
 		if cn_font_r:
 			draw_string(cn_font_r, center + Vector2(-140.0, -46.0), r_lbl, HORIZONTAL_ALIGNMENT_CENTER, 280.0, 11, Color("#f0cc7a") if ok_road else Color("#f17a68"))
@@ -5236,7 +5086,7 @@ func _draw() -> void:
 
 	var label_txt := String(cfg.get("name", ""))
 	if not valid:
-		label_txt = "不可建：" + ("水域/林木障碍" if solid else String(check.get("reason", "条件不足")))
+		label_txt = "不可建：" + String(check.get("reason", "条件不足"))
 	else:
 		if not hint_lines.is_empty():
 			label_txt += " · " + hint_lines[0]
@@ -5365,6 +5215,8 @@ func _draw() -> void:
 	var hh := 24.0
 	for gp_v in hmap.keys():
 		var gp: Vector2i = gp_v
+		if not world_map.is_in_bounds(gp):
+			continue
 		var boost := float(hmap[gp])
 		var temp := amb + boost
 		var c: Vector2 = world_map.call("grid_to_world_elevated", gp)

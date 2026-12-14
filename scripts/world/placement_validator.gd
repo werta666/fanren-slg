@@ -1,6 +1,6 @@
 extends RefCounted
 class_name PlacementValidator
-## Unified 1x1 and 2x2 footprint, elevation, resource, cave, and NPC settlement placement validator.
+## Shared footprint and placement checks for the playable meadow.
 
 const BuildingDataScript := preload("res://scripts/data/building_data.gd")
 
@@ -61,6 +61,8 @@ static func collect_structure_occupied_cells(game_state: Node) -> Dictionary:
 		if not (s is Dictionary) or String(s.get("stance", "neutral")) == "annexed":
 			continue
 		var sg: Vector2i = s.get("grid_pos", Vector2i.ZERO)
+		if not game_state.meadow.bounds.has_point(sg):
+			continue
 		for fp in get_npc_settlement_footprint(sg):
 			occ[fp] = true
 		for sat in s.get("buildings", []):
@@ -82,33 +84,18 @@ static func validate_building_placement(world_map: Node, game_state: Node, bid: 
 	var spr := String(cfg.get("sprite", ""))
 	var fp_list := get_footprint(bid, origin, spr)
 	var blocked: Array[Vector2i] = []
-	var map_sz := int(game_state.map_size) if game_state != null else 512
-	var base_elev := -999
-	var elev_mismatch := false
-
+	var reason := ""
 	for fp in fp_list:
-		if fp.x < 2 or fp.x > map_sz - 3 or fp.y < 2 or fp.y > map_sz - 3:
+		var cell_reason: String = game_state.plot_block_reason(fp) if game_state != null else ""
+		if cell_reason.is_empty() and world_map != null and world_map.is_point_blocked(fp):
+			cell_reason = "该地块无法建造"
+		if not cell_reason.is_empty():
 			blocked.append(fp)
-			continue
-		if world_map != null:
-			if not bool(world_map.call("is_tile_walkable", fp)):
-				blocked.append(fp)
-				continue
-			var ev := int(world_map.call("get_elevation_at", fp))
-			if base_elev == -999:
-				base_elev = ev
-			elif ev != base_elev:
-				elev_mismatch = true
-				blocked.append(fp)
-				continue
-			if bool(world_map.call("is_point_blocked", fp)):
-				blocked.append(fp)
-				continue
+			if reason.is_empty():
+				reason = cell_reason
 
-	if elev_mismatch:
-		return {"ok": false, "reason": "地势高低不平，大型建筑需建在平坦地块！", "blocked_cells": blocked}
 	if not blocked.is_empty():
-		return {"ok": false, "reason": "此地势险峻或有林木/建筑/聚落阻挡！", "blocked_cells": blocked}
+		return {"ok": false, "reason": reason, "blocked_cells": blocked}
 
 	if game_state != null:
 		var gs_check: Dictionary = game_state.can_place_building(bid, origin)

@@ -132,7 +132,7 @@ func get_world_map() -> WorldMapScript:
 func _on_cave_world_entered(world: Dictionary) -> void:
 	if world_scene:
 		world_scene.visible = false
-		world_scene.set_process(false)
+		# World units keep working while hidden and still need their path queue.
 		world_scene.set_process_input(false)
 		world_scene.set_process_unhandled_input(false)
 	if hud_layer:
@@ -171,7 +171,7 @@ func _on_cave_world_exited(_world_id: String) -> void:
 func _on_region_world_entered(region_data: Dictionary) -> void:
 	if world_scene:
 		world_scene.visible = false
-		world_scene.set_process(false)
+		# World units keep working while hidden and still need their path queue.
 		world_scene.set_process_input(false)
 		world_scene.set_process_unhandled_input(false)
 	if hud_layer:

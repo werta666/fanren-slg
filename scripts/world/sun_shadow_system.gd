@@ -13,6 +13,7 @@ const FLAT_GROUND_BUILDINGS: Array[String] = [
 
 static var _shared_material: ShaderMaterial = null
 static var _flat_ao_script: GDScript = null
+static var _resource_shadows: Dictionary[bool, ShaderMaterial] = {}
 
 
 static func is_flat_ground_building(bid: String) -> bool:
@@ -42,7 +43,32 @@ static func update_sun(month: int, day_phase: float) -> Dictionary:
 		mat.set_shader_parameter("sun_skew_x", float(params.get("skew_x", 0.35)))
 		mat.set_shader_parameter("shadow_scale_y", float(params.get("scale_y", 0.42)))
 		mat.set_shader_parameter("shadow_color", params.get("shadow_color", Color(0.03, 0.04, 0.08, 0.34)))
+	var projection := Vector2(params.skew_x * 0.78, -params.scale_y)
+	for sway: bool in _resource_shadows:
+		var shadow := _resource_shadows[sway]
+		shadow.set_shader_parameter("projection", projection)
+		shadow.set_shader_parameter("shadow_color", params.shadow_color)
 	return params
+
+
+## Two shared materials cover vegetation and stone, independent of prop count.
+static func attach_resource_shadow(parent: Node2D, sprite: Sprite2D, sway: bool) -> void:
+	if not _resource_shadows.has(sway):
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://assets/shaders/foliage_shadow.gdshader")
+		material.set_shader_parameter("sway", sway)
+		_resource_shadows[sway] = material
+	var shadow := parent.get_node_or_null("CastShadow") as Sprite2D
+	if shadow == null:
+		shadow = Sprite2D.new()
+		shadow.name = "CastShadow"
+		shadow.z_index = -1
+		shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		parent.add_child(shadow)
+	shadow.texture = sprite.texture
+	shadow.offset = sprite.offset
+	shadow.material = _resource_shadows[sway]
+	shadow.visible = true
 
 
 static func _get_flat_ao_script() -> GDScript:

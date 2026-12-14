@@ -2,6 +2,7 @@ extends RefCounted
 ## Lightweight, fast binary Save/Load system using FASTLZ-compressed Godot Variant serialization
 ## plus a tiny separate .meta header file so slot lists load in <1 ms.
 
+const VERSION := 2
 const SLOT_ORDER: Array[String] = ["auto", "slot_1", "slot_2", "slot_3", "slot_4"]
 const SLOT_LABELS: Dictionary = {
 	"auto": "自动存档",
@@ -12,10 +13,10 @@ const SLOT_LABELS: Dictionary = {
 }
 
 static func _sav_path(slot_id: String) -> String:
-	return "user://wangu_save_%s.sav" % slot_id
+	return "user://wangu_v%d_%s.sav" % [VERSION, slot_id]
 
 static func _meta_path(slot_id: String) -> String:
-	return "user://wangu_save_%s.meta" % slot_id
+	return "user://wangu_v%d_%s.meta" % [VERSION, slot_id]
 
 static func save_slot(slot_id: String, meta: Dictionary, payload: Dictionary) -> Dictionary:
 	var t0 := Time.get_ticks_usec()

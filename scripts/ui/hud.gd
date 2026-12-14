@@ -245,6 +245,18 @@ var _nav_member_bar: PanelContainer = null
 var _nav_member_hbox: HBoxContainer = null
 var _btn_obj_more: Button = null
 var _obj_show_all: bool = false
+# 施工、入库和月结会在同一帧发出多组信号。只在绘制前读取一次最终状态。
+var _resources_dirty := false
+var _objectives_dirty := false
+var _activity_dirty := false
+var _detail_dirty := false
+var _selection_dirty := false
+var _last_resources: Dictionary = {}
+var _last_storage_caps: Dictionary = {}
+var _last_resource_era := -1
+var _last_objectives: Array = []
+var _last_activity: Dictionary = {}
+var _cataclysm_style := ""
 var _inspected_uid: int = -1
 var _selected_resident_uid: int = -1
 var _selected_units_cache: Array = []
@@ -460,8 +472,9 @@ func _process(delta: float) -> void:
 	if _idle_poll_accum >= 0.4:
 		_idle_poll_accum = 0.0
 		_refresh_idle_worker_button()
-		if _activity_section and _activity_section.visible:
-			_refresh_activity_list()
+		_activity_dirty = true
+
+	_flush_hud_updates()
 
 	if _log_fade_timer > 0.0:
 		_log_fade_timer -= delta
@@ -821,13 +834,8 @@ func _connect_controls() -> void:
 
 func _connect_game_state() -> void:
 	GameState.resources_changed.connect(_on_resources_changed)
-	GameState.calendar_changed.connect(_on_calendar_changed)
-	if GameState.has_signal("day_changed"):
-		GameState.connect("day_changed", _on_day_changed)
-	if GameState.has_signal("climate_changed"):
-		GameState.connect("climate_changed", func(_wid: String, _t: float) -> void:
-			_on_day_changed(GameState.year, GameState.month, GameState.day, GameState.get_season())
-		)
+	# day_changed 在当日气候和跨月结算完成后发出，日期栏不显示帧级进度。
+	GameState.day_changed.connect(_on_day_changed)
 	if GameState.has_signal("skip_summary_ready"):
 		GameState.connect("skip_summary_ready", func(summary: Dictionary) -> void:
 			if _modal_skip_summary and _modal_skip_summary.has_method("open_modal"):
@@ -872,18 +880,17 @@ func _connect_game_state() -> void:
 		_show_building_detail(b)
 	)
 	GameState.building_placed.connect(func(_b: Dictionary) -> void:
-		_refresh_objectives()
 		_on_resources_changed(GameState.resources)
-		if _minimap_canvas and _minimap_canvas.has_method("refresh_now"):
-			_minimap_canvas.call("refresh_now")
+		if _minimap_canvas:
+			_minimap_canvas.call("request_refresh")
 	)
 	GameState.building_updated.connect(func(b: Dictionary) -> void:
 		if int(b.get("uid", -1)) == _inspected_uid and _detail_card.visible:
-			_show_building_detail(b)
-		_refresh_objectives()
-		_on_resources_changed(GameState.resources)
-		if _activity_section and _activity_section.visible:
-			_refresh_activity_list()
+			_detail_dirty = true
+		# 工程进度只影响详情。开工、竣工、人员变化各自有对应的信号。
+		if not bool(b.get("under_construction", false)) or float(b.get("build_progress", 0.0)) <= 0.0:
+			_on_resources_changed(GameState.resources)
+			_activity_dirty = true
 	)
 	if GameState.has_signal("building_removed"):
 		GameState.connect("building_removed", func(uid: int, _pos: Vector2i) -> void:
@@ -891,60 +898,56 @@ func _connect_game_state() -> void:
 				_inspected_uid = -1
 				if _detail_card:
 					_detail_card.visible = false
-			_refresh_objectives()
 			_on_resources_changed(GameState.resources)
-			if _activity_section and _activity_section.visible:
-				_refresh_activity_list()
+			_activity_dirty = true
 		)
 	if GameState.has_signal("roads_changed"):
+		GameState.road_progress_changed.connect(func() -> void:
+			_activity_dirty = true
+		)
 		GameState.connect("roads_changed", func() -> void:
-			if _activity_section and _activity_section.visible:
-				_refresh_activity_list()
+			_activity_dirty = true
 		)
 	GameState.fengshui_updated.connect(func(_fs: Dictionary) -> void:
-		if _inspected_uid > 0 and _detail_card.visible:
-			_show_building_detail(GameState.get_building_by_uid(_inspected_uid))
+		_detail_dirty = true
 	)
 	GameState.build_blueprint_selected.connect(_on_blueprint_selected)
 	GameState.log_message.connect(_on_log_message)
 
 	if GameState.has_signal("resident_order_changed"):
 		GameState.connect("resident_order_changed", func(_uid: int, _order: String) -> void:
-			if _world_map and _world_map.has_method("get_selected_units_info"):
-				_selected_units_cache = _world_map.call("get_selected_units_info")
-			_render_selection_panel()
+			_selection_dirty = true
 		)
+	GameState.squads_changed.connect(func(_squads: Array) -> void:
+		_selection_dirty = true
+	)
 	if GameState.has_signal("harvest_delivered"):
 		GameState.connect("harvest_delivered", func(_rt: String, _amt: float, _gp: Vector2i) -> void:
-			_refresh_objectives()
+			_objectives_dirty = true
 		)
 	GameState.ascension_chosen.connect(func(_p: String, _d: Dictionary) -> void:
-		_refresh_objectives()
+		_objectives_dirty = true
 	)
 	GameState.deck_changed.connect(func(_o: Array, _e: Array, _s: Dictionary) -> void:
-		_refresh_objectives()
+		_objectives_dirty = true
 	)
 	GameState.residents_changed.connect(func(_r: Array) -> void:
-		_refresh_objectives()
-		if _inspected_uid > 0 and _detail_card and _detail_card.visible:
-			_show_building_detail(GameState.get_building_by_uid(_inspected_uid))
-		if _activity_section and _activity_section.visible:
-			_refresh_activity_list()
-		if not _selected_units_cache.is_empty() and _world_map and _world_map.has_method("get_selected_units_info"):
-			_selected_units_cache = _world_map.call("get_selected_units_info")
-			_render_selection_panel()
+		_on_resources_changed(GameState.resources)
+		_detail_dirty = true
+		_activity_dirty = true
+		_selection_dirty = true
 	)
 	GameState.disciples_changed.connect(func(_d: Array) -> void:
-		_refresh_objectives()
+		_objectives_dirty = true
 	)
 	GameState.combat_finished.connect(func(_sid: String, _vic: bool, _rew: Dictionary) -> void:
-		_refresh_objectives()
+		_objectives_dirty = true
 	)
 	GameState.cave_world_entered.connect(func(_w: Dictionary) -> void:
-		_refresh_objectives()
+		_objectives_dirty = true
 	)
 	GameState.cave_world_exited.connect(func(_wid: String) -> void:
-		_refresh_objectives()
+		_objectives_dirty = true
 	)
 	if GameState.has_signal("saved_bases_changed"):
 		GameState.connect("saved_bases_changed", func(_b: Array) -> void:
@@ -952,8 +955,32 @@ func _connect_game_state() -> void:
 		)
 
 
+func _flush_hud_updates() -> void:
+	if _resources_dirty:
+		_resources_dirty = false
+		_refresh_resources()
+	if _objectives_dirty:
+		_objectives_dirty = false
+		_refresh_objectives()
+	if _activity_dirty and _activity_section.is_visible_in_tree():
+		_refresh_activity_list()
+	if _detail_dirty:
+		_detail_dirty = false
+		if _inspected_uid > 0 and _detail_card.visible:
+			_show_building_detail(GameState.get_building_by_uid(_inspected_uid))
+	if _selection_dirty:
+		_selection_dirty = false
+		if not _selected_units_cache.is_empty() and _world_map:
+			var units: Array = _world_map.call("get_selected_units_info")
+			if units != _selected_units_cache:
+				_on_selection_changed(units)
+			else:
+				# 同一组单位的战力、战营和纪元权限也可能改变。
+				_render_selection_panel()
+				_refresh_selection_visibility()
+
+
 func _sync_all_from_state() -> void:
-	_on_resources_changed(GameState.resources)
 	var d_val := int(GameState.get("day")) if GameState.get("day") != null else 1
 	_on_day_changed(GameState.year, GameState.month, d_val, GameState.get_season())
 	_on_era_changed(GameState.current_era, GameData.get_era(GameState.current_era))
@@ -965,9 +992,7 @@ func _sync_all_from_state() -> void:
 	XianxiaTheme.apply_compact_button_variant(_btn_fengshui, "jade" if GameState.fengshui_overlay_enabled else "slate")
 	_refresh_minimap_header()
 	_refresh_saved_bases_dropdown()
-	if GameState.current_era < 3:
-		_on_cataclysm_countdown(0.0, "peaceful", -1.0)
-	_refresh_objectives()
+	_flush_hud_updates()
 	_refresh_idle_worker_button()
 	_refresh_panel_overlays()
 	if GameState.ascension_pending and _modal_ascension and _modal_ascension.has_method("open_modal"):
@@ -1255,11 +1280,6 @@ func _sync_nav_group_state() -> void:
 		XianxiaTheme.apply_compact_button_variant(_nav_group_buttons[gk], "gold" if String(gk) == group_key else "slate")
 
 
-func _on_calendar_changed(yr: int, mon: int, season: String, _prog: float) -> void:
-	var d_val := int(GameState.get("day")) if GameState.get("day") != null else 1
-	_on_day_changed(yr, mon, d_val, season)
-
-
 func _on_day_changed(yr: int, mon: int, d: int, season: String) -> void:
 	if _lbl_year:
 		var wid := String(GameState.get("current_weather")) if GameState.get("current_weather") != null else "clear"
@@ -1302,8 +1322,19 @@ func _refresh_sect_badge() -> void:
 		_lbl_sect_badge.tooltip_text = "\n".join(lines)
 
 
-func _on_resources_changed(r: Dictionary) -> void:
+func _on_resources_changed(_r: Dictionary) -> void:
+	_resources_dirty = true
+	_objectives_dirty = true
+
+
+func _refresh_resources() -> void:
+	var r: Dictionary = GameState.resources
 	var caps: Dictionary = GameState.storage_caps
+	if _last_resource_era == GameState.current_era and _last_resources == r and _last_storage_caps == caps:
+		return
+	_last_resource_era = GameState.current_era
+	_last_resources = r.duplicate()
+	_last_storage_caps = caps.duplicate()
 	_val_pop.text = "人 %d/%d(%.0f)" % [int(r.get("population", 0)), int(r.get("pop_cap", 0)), float(r.get("morale", 0.0))]
 
 	_set_capped_res_label(_val_grain, "粮", "grain", r, caps)
@@ -1357,7 +1388,6 @@ func _on_resources_changed(r: Dictionary) -> void:
 		_resource_row.tooltip_text = full_tip
 	if _icon_storage:
 		_icon_storage.tooltip_text = full_tip
-	_refresh_objectives()
 
 
 func _ensure_resource_groups() -> void:
@@ -1514,21 +1544,25 @@ var _last_nonzero_speed: int = 1
 
 
 func _refresh_minimap_header() -> void:
-	var msz := int(GameState.map_size) if GameState.get("map_size") != null else 1024
+	var msz := GameState.meadow.bounds.size.x
 	if _lbl_minimap:
-		_lbl_minimap.text = "堪舆 %d" % msz
+		_lbl_minimap.text = "草地 %d×%d" % [msz, msz]
+		_lbl_minimap.tooltip_text = "选中村民，右键采尽石块或草木即可建造。推进纪元可扩地。"
 	if _btn_minimap_mode:
 		_btn_minimap_mode.text = "全域" if _minimap_mode == "global" else "近域"
 		XianxiaTheme.apply_compact_button_variant(_btn_minimap_mode, "gold" if _minimap_mode == "global" else "slate")
 
 
 func _on_era_changed(new_era: int, era_info: Dictionary) -> void:
+	_refresh_minimap_header()
+	_selection_dirty = true
 	if _lbl_era_badge:
 		_lbl_era_badge.text = String(era_info.get("badge", "纪元 %d" % new_era))
 		if new_era < 4:
 			var nxt := GameData.get_era(new_era + 1)
-			_lbl_era_badge.tooltip_text = "下纪元【%s】要求：人口>=%d、建筑>=%d、灵石>=%d" % [
-				nxt.get("name", ""), int(nxt.get("req_pop", 0)), int(nxt.get("req_buildings", 0)), int(nxt.get("req_spirit_stones", 0))
+			var next_side := GameState.meadow.MEADOW_SIDES[new_era + 1]
+			_lbl_era_badge.tooltip_text = "下纪元【%s】要求：人口>=%d、建筑>=%d、灵石>=%d\n晋升后，可建草地扩至 %d×%d 格。" % [
+				nxt.get("name", ""), int(nxt.get("req_pop", 0)), int(nxt.get("req_buildings", 0)), int(nxt.get("req_spirit_stones", 0)), next_side, next_side
 			]
 		else:
 			_lbl_era_badge.tooltip_text = "已达万古道统终极纪元！"
@@ -1559,6 +1593,9 @@ func _on_speed_changed(speed: int) -> void:
 
 func _on_cataclysm_countdown(progress: float, next_id: String, seconds_left: float) -> void:
 	if seconds_left < 0.0 or next_id == "peaceful" or GameState.current_era < 3:
+		if _cataclysm_style == "peaceful":
+			return
+		_cataclysm_style = "peaceful"
 		if _peace_icon:
 			_peace_icon.visible = true
 		if _cataclysm_bar:
@@ -1573,13 +1610,17 @@ func _on_cataclysm_countdown(progress: float, next_id: String, seconds_left: flo
 		_peace_icon.visible = false
 	var cdata := GameData.get_cataclysm(next_id)
 	var cname: String = cdata.get("name", next_id)
+	var style := "cinnabar" if progress >= 0.75 else "gold"
 	if _cataclysm_bar:
 		_cataclysm_bar.visible = true
 		_cataclysm_bar.value = progress * 100.0
-		XianxiaTheme.apply_bar_variant(_cataclysm_bar, "cinnabar" if progress >= 0.75 else "gold")
 	if _lbl_cataclysm_warn:
 		_lbl_cataclysm_warn.text = "%s %.0fs" % [cname, seconds_left]
-		_lbl_cataclysm_warn.add_theme_color_override("font_color", XianxiaTheme.CINNABAR if progress >= 0.75 else XianxiaTheme.GOLD)
+	if style != _cataclysm_style:
+		_cataclysm_style = style
+		XianxiaTheme.apply_bar_variant(_cataclysm_bar, style)
+		if _lbl_cataclysm_warn:
+			_lbl_cataclysm_warn.add_theme_color_override("font_color", XianxiaTheme.CINNABAR if progress >= 0.75 else XianxiaTheme.GOLD)
 
 
 func _on_blueprint_selected(bid: String) -> void:
@@ -1820,16 +1861,51 @@ func _format_cost_short(cost: Dictionary) -> String:
 	return " ".join(parts) if not parts.is_empty() else "免费"
 
 
+func _era_progress_text() -> String:
+	if GameState.current_era >= 4:
+		return ""
+	var rep := GameState.get_era_progress_report()
+	var ms_yrs := int(rep.get("milestone_years", 0))
+	var ms_note := ("（已破壁-%d年）" % ms_yrs) if ms_yrs > 0 else ""
+	return "纪元历练：第%d/%d年%s | 核心设施 %d/%d (%d%%)" % [
+		int(rep.get("year", GameState.year)),
+		int(rep.get("eff_min_year", 0)),
+		ms_note,
+		int(rep.get("tech_done", 0)),
+		int(rep.get("tech_total", 0)),
+		int(round(float(rep.get("tech_ratio", 0.0)) * 100.0)),
+	]
+
+
 func _refresh_objectives() -> void:
 	if _objectives_list == null:
 		return
+	# 只比较显示内容和按钮目标，避免引用原地变化的局势、洞府字典。
+	var objs := GameState.get_current_objectives()
+	var report := _era_progress_text()
+	var situations: Array[Dictionary] = []
+	for sit in GameState.active_situations:
+		var title := String(sit.get("title", "未知局势"))
+		var stage := String(sit.get("stage", ""))
+		var ready := bool(sit.get("ready_prompt", false))
+		var desc := "%s · %s" % [title, stage]
+		if not ready:
+			desc += "（%d月）" % int(sit.get("months_left", 0))
+		situations.append({"id": String(sit.get("id", "")), "text": desc, "ready": ready})
+	var caves: Array[Dictionary] = []
+	for id in GameState.cave_outposts:
+		var op: Variant = GameState.cave_outposts[id]
+		if op is Dictionary:
+			var desc := "%s · 灵气 %.0f" % [String(op.get("name", "洞府")), float(op.get("aura_current", op.get("aura_base", 30.0)))]
+			caves.append({"id": int(id), "text": desc})
+	var content := [objs, report, situations, caves, _obj_show_all]
+	if content == _last_objectives:
+		return
+	_last_objectives = content
 	for c in _objectives_list.get_children():
 		_objectives_list.remove_child(c)
 		c.queue_free()
 
-	if not GameState.has_method("get_current_objectives"):
-		return
-	var objs: Array = GameState.call("get_current_objectives")
 	var done_count := 0
 	var obj_rows: Array[Control] = []
 	for item in objs:
@@ -1866,43 +1942,28 @@ func _refresh_objectives() -> void:
 	_objectives_list.add_child(extra)
 	if _btn_mini_obj:
 		_btn_mini_obj.text = "目标(%d/%d)" % [done_count, objs.size()]
-	if GameState.current_era < 4 and GameState.has_method("get_era_progress_report"):
-		var rep: Dictionary = GameState.call("get_era_progress_report")
-		var ms_yrs := int(rep.get("milestone_years", 0))
-		var ms_note := ("（已破壁-%d年）" % ms_yrs) if ms_yrs > 0 else ""
+	if not report.is_empty():
 		var rep_lbl := Label.new()
 		rep_lbl.name = "LblEraProgressReport"
-		rep_lbl.text = "纪元历练：第%d/%d年%s | 核心设施 %d/%d (%d%%)" % [
-			int(rep.get("year", GameState.year)),
-			int(rep.get("eff_min_year", 0)),
-			ms_note,
-			int(rep.get("tech_done", 0)),
-			int(rep.get("tech_total", 0)),
-			int(round(float(rep.get("tech_ratio", 0.0)) * 100.0)),
-		]
+		rep_lbl.text = report
 		rep_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rep_lbl.add_theme_color_override("font_color", XianxiaTheme.AZURE)
 		rep_lbl.add_theme_font_size_override("font_size", 11)
 		extra.add_child(rep_lbl)
 
-	if not GameState.active_situations.is_empty():
+	if not situations.is_empty():
 		var sit_hdr := Label.new()
 		sit_hdr.text = "「大世局势」"
 		sit_hdr.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
 		sit_hdr.add_theme_font_size_override("font_size", 11)
 		extra.add_child(sit_hdr)
-		for raw_sit in GameState.active_situations:
-			var sit: Dictionary = raw_sit
-			var sid: String = String(sit.get("id", ""))
-			var stitle: String = String(sit.get("title", "未知局势"))
-			var sstage: String = String(sit.get("stage", ""))
-			var m_left: int = int(sit.get("months_left", 0))
-			var ready: bool = bool(sit.get("ready_prompt", false))
+		for sit in situations:
+			var ready: bool = sit.ready
 			var srow := HBoxContainer.new()
 			srow.add_theme_constant_override("separation", 4)
 			var slbl := Label.new()
 			slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			slbl.text = "%s · %s" % [stitle, sstage] if ready else "%s · %s（%d月）" % [stitle, sstage, m_left]
+			slbl.text = sit.text
 			slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			slbl.add_theme_color_override("font_color", XianxiaTheme.JADE if ready else XianxiaTheme.TEXT_MUTED)
 			slbl.add_theme_font_size_override("font_size", 11)
@@ -1913,7 +1974,7 @@ func _refresh_objectives() -> void:
 				sbtn.custom_minimum_size = Vector2(58, 20)
 				sbtn.add_theme_font_size_override("font_size", 10)
 				XianxiaTheme.apply_compact_button_variant(sbtn, "gold")
-				var sid_copy: String = sid
+				var sid_copy: String = sit.id
 				sbtn.pressed.connect(func() -> void:
 					AudioManager.play_sfx("ui_click")
 					GameState.open_situation(sid_copy)
@@ -1921,23 +1982,18 @@ func _refresh_objectives() -> void:
 				srow.add_child(sbtn)
 			extra.add_child(srow)
 
-	if not GameState.cave_outposts.is_empty():
+	if not caves.is_empty():
 		var cave_hdr := Label.new()
 		cave_hdr.text = "「洞府世界」"
 		cave_hdr.add_theme_color_override("font_color", XianxiaTheme.JADE)
 		cave_hdr.add_theme_font_size_override("font_size", 11)
 		extra.add_child(cave_hdr)
-		for raw_cuid in GameState.cave_outposts.keys():
-			var cuid: int = int(raw_cuid)
-			var op_v: Variant = GameState.cave_outposts[raw_cuid]
-			if not (op_v is Dictionary):
-				continue
-			var op: Dictionary = op_v
+		for cave in caves:
 			var crow := HBoxContainer.new()
 			crow.add_theme_constant_override("separation", 4)
 			var clbl := Label.new()
 			clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			clbl.text = "%s · 灵气 %.0f" % [String(op.get("name", "洞府")), float(op.get("aura_current", op.get("aura_base", 30.0)))]
+			clbl.text = cave.text
 			clbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			clbl.add_theme_color_override("font_color", XianxiaTheme.AZURE)
 			clbl.add_theme_font_size_override("font_size", 11)
@@ -1947,7 +2003,7 @@ func _refresh_objectives() -> void:
 			cbtn.custom_minimum_size = Vector2(54, 20)
 			cbtn.add_theme_font_size_override("font_size", 10)
 			XianxiaTheme.apply_compact_button_variant(cbtn, "jade")
-			var cuid_copy: int = cuid
+			var cuid_copy: int = cave.id
 			cbtn.pressed.connect(func() -> void:
 				AudioManager.play_sfx("ui_click")
 				GameState.enter_cave_world(cuid_copy, [])
@@ -2014,9 +2070,13 @@ func _refresh_idle_worker_button() -> void:
 
 
 func _refresh_activity_list() -> void:
+	_activity_dirty = false
 	if _activity_vbox == null or not GameState.has_method("get_residents_activity_summary"):
 		return
 	var summ: Dictionary = GameState.call("get_residents_activity_summary")
+	if _last_activity == summ:
+		return
+	_last_activity = summ
 	if _lbl_activity_summary:
 		_lbl_activity_summary.text = "门人去向 · 空闲 %d · 忙碌 %d" % [
 			int(summ.get("idle_count", 0)), int(summ.get("working_count", 0))
@@ -2047,6 +2107,8 @@ func _send_unit_order(order_type: String) -> void:
 
 
 func _on_selection_changed(units_info: Array) -> void:
+	if units_info == _selected_units_cache:
+		return
 	_selected_units_cache = units_info.duplicate()
 	if units_info.is_empty():
 		_selected_resident_uid = -1
@@ -2072,6 +2134,7 @@ func _on_selection_changed(units_info: Array) -> void:
 
 
 func _render_selection_panel() -> void:
+	_selection_dirty = false
 	if _selection_panel == null or _selected_units_cache.is_empty():
 		return
 
@@ -2217,6 +2280,7 @@ func _tone_color(tone: String) -> Color:
 
 
 func _show_building_detail(b: Dictionary) -> void:
+	_detail_dirty = false
 	if b.is_empty():
 		_inspected_uid = -1
 		_detail_card.visible = false
@@ -2427,7 +2491,7 @@ func bind_world(world_map: Node, combat_ctrl: Node) -> void:
 			if not world_map.is_connected("npc_settlement_clicked", npc_cb):
 				world_map.connect("npc_settlement_clicked", npc_cb)
 		if world_map.has_signal("minimap_updated") and _minimap_canvas:
-			var map_cb := Callable(_minimap_canvas, "refresh_now")
+			var map_cb := Callable(_minimap_canvas, "request_refresh")
 			if not world_map.is_connected("minimap_updated", map_cb):
 				world_map.connect("minimap_updated", map_cb)
 		if world_map.has_method("get_selected_units_info"):

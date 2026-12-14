@@ -39,6 +39,9 @@ const FX_STATUS_REST_PATH := "res://assets/props/fx_status_rest.png"
 const FX_STATUS_LOVE_PATH := "res://assets/props/fx_status_love.png"
 const FX_STATUS_BOND_PATH := "res://assets/props/fx_status_bond.png"
 const GATHER_DURATION := 2.6
+# Global resource priorities share one post. Positive IDs are buildings,
+# while -1 denotes a direct player order, which always uses real movement.
+const AUTO_GATHER_POST := 0
 const UnitAnimator := preload("res://scripts/world/unit_animator.gd")
 const UnitAura := preload("res://scripts/world/unit_aura.gd")
 const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
@@ -54,6 +57,7 @@ var ai_settlement_uid: int = -1
 var ai_home_grid: Vector2i = Vector2i(-1, -1)
 var ai_label_prefix: String = ""
 var ai_trade_active: bool = false
+var village_patrol := false
 var _ai_heading_to_player: bool = true
 var caravan_neighbor_uid: int = -1
 var caravan_neighbor_name: String = ""
@@ -65,6 +69,12 @@ var merchant_home_grid: Vector2i = Vector2i(-1, -1)
 var merchant_exit_grid: Vector2i = Vector2i(-1, -1)
 var _merchant_bought: bool = false
 var _manual_hold: bool = false
+const CULTIVATION_STATES := {
+	"meditate": State.MEDITATING, "seclude": State.SECLUDED,
+	"study": State.STUDYING_MANUAL, "brew": State.BREWING_ALCHEMY,
+	"craft": State.CRAFTING, "sword_patrol": State.SWORD_PATROL,
+	"heal_patients": State.HEALING_PATIENT,
+}
 var unit_role: String = "mortal"
 var unit_name: String = "石娃"
 var realm_id: String = "mortal"
@@ -140,6 +150,15 @@ var _hunt_cooldown: float = 0.0
 var _fx_tick: float = 0.0
 var _beast_scan_timer: float = 0.0
 var _arrived_at_order_spot: bool = false
+# A worker at a post stays on the resource tile while the round trip is timed.
+# Direct gathering orders and a small number of primary haulers walk it.
+var work_post_uid := -1
+var mobile_hauler := false
+var _delivery_remaining := 0.0
+var _path_pending := false
+var _alternate_approaches: Array[Vector2i] = []
+var _sim_elapsed := 0.0
+var _sim_tier := 0
 var _waypoints: Array[Vector2] = []
 var _wp_idx: int = 0
 var _final_move_goal: Vector2i = Vector2i(-1, -1)
@@ -536,6 +555,7 @@ func sync_from_resident(
 	if away_months > 0:
 		_was_away = true
 		visible = false
+		_sim_elapsed = 0.0
 		if is_selected and _world_map:
 			set_selected(false)
 		return
@@ -547,6 +567,18 @@ func sync_from_resident(
 			_world_map.call("_spawn_unit_popup", position + Vector2(0, -48), "【%s】学成归宗！" % unit_name, Color("#f0cc7a"))
 	else:
 		visible = true
+
+	var assigned_b := int(r.get("assigned_building_uid", -1))
+	var active_post := target_building_uid if state == State.WORKING_BUILDING else work_post_uid
+	if active_post > 0 and active_post != assigned_b:
+		# A roster edit or demolition invalidates even an en-route order.
+		if state == State.CARRYING_TO_DEPOT:
+			_deposit_cargo()
+		target_building_uid = -1
+		preferred_depot_uid = -1
+		target_node_uid = -1
+		_auto_assign_cooldown = 2.0
+		_change_state(State.IDLE)
 
 	# Health / Auto-Rest / Elderly behavior state transitions
 	if health_state == "sick":
@@ -571,11 +603,11 @@ func sync_from_resident(
 
 	if not _manual_hold:
 		if _is_cultivator and health_state == "healthy" and cultivator_order != "idle" and state in [State.IDLE, State.PATROL, State.MEDITATING, State.SECLUDED, State.STUDYING_MANUAL, State.BREWING_ALCHEMY, State.CRAFTING, State.SWORD_PATROL]:
-			command_cultivator_order(cultivator_order, false)
+			if state != int(CULTIVATION_STATES.get(cultivator_order, -1)):
+				command_cultivator_order(cultivator_order, false)
 		elif health_state == "healthy" and not (state in [State.RESTING, State.SICK_REST, State.MOVING_TO_BEAST, State.HUNTING_BEAST, State.EXPLORING_CAVE, State.GATHERING, State.MOVING_TO_NODE, State.CARRYING_TO_DEPOT, State.MOVING_TO_POS, State.BUILDING, State.ROAD_BUILDING]):
-			var assigned_b := int(r.get("assigned_building_uid", -1))
 			if assigned_b >= 0:
-				if target_building_uid != assigned_b and preferred_depot_uid != assigned_b:
+				if state == State.IDLE or (target_building_uid != assigned_b and preferred_depot_uid != assigned_b):
 					var ab := GameState.get_building_by_uid(assigned_b)
 					if not ab.is_empty():
 						if bool(ab.get("under_construction", false)):
@@ -633,7 +665,7 @@ func get_info_dict() -> Dictionary:
 
 func _get_state_text() -> String:
 	if visitor_uid >= 0:
-		return "游方行脚"
+		return "驻留待访"
 	match state:
 		State.IDLE:
 			return "待命"
@@ -651,7 +683,7 @@ func _get_state_text() -> String:
 				"grain": return "耕作中"
 				_: return "劳作中"
 		State.CARRYING_TO_DEPOT:
-			return "搬运归仓"
+			return "驻岗交货" if _delivery_remaining > 0.0 else "搬运归仓"
 		State.MOVING_TO_POS:
 			return "行进中"
 		State.PATROL:
@@ -661,7 +693,7 @@ func _get_state_text() -> String:
 				return "驻寨巡卫"
 			elif health_state == "elderly_frail":
 				return "漫步颐养"
-			return "护山巡游"
+			return "护山巡游" if _patrol_required() else "驻守待命"
 		State.MOVING_TO_BEAST:
 			return "趋前猎妖"
 		State.HUNTING_BEAST:
@@ -770,7 +802,7 @@ func _refresh_gather_profile() -> void:
 		preferred_depot_uid = int(prof.get("depot_uid", -1))
 
 
-func command_gather_node(node_uid: int, depot_uid: int = -1) -> void:
+func command_gather_node(node_uid: int, depot_uid: int = -1, post_uid: int = -1) -> void:
 	if _world_map == null:
 		return
 	_manual_hold = false
@@ -779,6 +811,8 @@ func command_gather_node(node_uid: int, depot_uid: int = -1) -> void:
 		return
 	if depot_uid < 0 and resident_uid >= 0:
 		GameState.unassign_worker(resident_uid)
+	work_post_uid = post_uid
+	mobile_hauler = post_uid >= 0 and _world_map.can_haul(self)
 	target_node_uid = node_uid
 	target_building_uid = -1
 	target_beast_uid = -1
@@ -802,38 +836,42 @@ func command_work_building(b_uid: int, sync_assign: bool = true) -> void:
 		command_build_site(b_uid, sync_assign)
 		return
 	if sync_assign and resident_uid >= 0 and GameState.get_building_worker_capacity(b) > 0:
-		GameState.assign_worker_to_building(resident_uid, b_uid)
+		if not GameState.assign_worker_to_building(resident_uid, b_uid):
+			_auto_assign_cooldown = 2.0
+			return
 	var bid := String(b.get("id", ""))
 	if bid in ["lumber", "lumber_mill", "spirit_timber_yard"]:
 		var n: Dictionary = _world_map.call("find_nearest_resource", "wood", b.grid_pos)
 		if not n.is_empty():
-			command_gather_node(int(n.uid), b_uid)
+			command_gather_node(int(n.uid), b_uid, b_uid)
 			return
 	elif bid in ["coal_pit", "deep_coal_mine"]:
 		var nc: Dictionary = _world_map.call("find_nearest_resource", "coal", b.grid_pos)
 		if not nc.is_empty():
-			command_gather_node(int(nc.uid), b_uid)
+			command_gather_node(int(nc.uid), b_uid, b_uid)
 			return
 	elif bid in ["mine", "iron_foundry_mine"]:
 		var n2: Dictionary = _world_map.call("find_nearest_resource", "iron", b.grid_pos)
 		if n2.is_empty():
 			n2 = _world_map.call("find_nearest_resource", "stone", b.grid_pos)
 		if not n2.is_empty():
-			command_gather_node(int(n2.uid), b_uid)
+			command_gather_node(int(n2.uid), b_uid, b_uid)
 			return
 	elif bid == "spirit_vein_mine":
 		var nj: Dictionary = _world_map.call("find_nearest_resource", "spirit_jade", b.grid_pos)
 		if nj.is_empty():
 			nj = _world_map.call("find_nearest_resource", "spirit_stone", b.grid_pos)
 		if not nj.is_empty():
-			command_gather_node(int(nj.uid), b_uid)
+			command_gather_node(int(nj.uid), b_uid, b_uid)
 			return
 	elif bid in ["herb_garden", "immortal_herb_terrace"]:
 		var n3: Dictionary = _world_map.call("find_nearest_resource", "herb", b.grid_pos)
 		if not n3.is_empty():
-			command_gather_node(int(n3.uid), b_uid)
+			command_gather_node(int(n3.uid), b_uid, b_uid)
 			return
 	elif bid in ["farm", "waterwheel_farm", "city_granary"]:
+		work_post_uid = b_uid
+		mobile_hauler = false
 		target_building_uid = b_uid
 		preferred_depot_uid = b_uid
 		target_node_uid = -1
@@ -844,6 +882,8 @@ func command_work_building(b_uid: int, sync_assign: bool = true) -> void:
 		var approach_g: Vector2i = _world_map.call("find_adjacent_walkable", b.grid_pos, current_grid)
 		if _set_path_to(approach_g):
 			_change_state(State.MOVING_TO_NODE)
+		else:
+			_change_state(State.IDLE)
 		return
 
 	if GameState.get_building_worker_capacity(b) > 0:
@@ -857,12 +897,12 @@ func command_work_building(b_uid: int, sync_assign: bool = true) -> void:
 		var approach_w: Vector2i = _world_map.call("find_adjacent_walkable", b.grid_pos, current_grid)
 		if approach_w == current_grid:
 			_arrived_at_order_spot = true
-			_waypoints.clear()
+			_clear_route()
 		elif _set_path_to(approach_w):
 			_arrived_at_order_spot = false
 		else:
 			_arrived_at_order_spot = true
-			_waypoints.clear()
+			_clear_route()
 		_change_state(State.WORKING_BUILDING)
 		return
 
@@ -873,23 +913,10 @@ func command_work_building(b_uid: int, sync_assign: bool = true) -> void:
 func _find_reachable_adjacent_and_path(target_g: Vector2i, allow_center: bool = false) -> bool:
 	if _world_map == null:
 		return false
-	if allow_center:
-		if target_g == current_grid:
-			_arrived_at_order_spot = true
-			_waypoints.clear()
-			return true
-		if not _world_map.call("is_point_blocked", target_g) and _set_path_to(target_g):
-			_arrived_at_order_spot = false
-			return true
-	var approach_g: Vector2i = _world_map.call("find_adjacent_walkable", target_g, current_grid)
-	if approach_g == current_grid and current_grid.distance_to(Vector2(target_g)) <= 2.5:
+	if current_grid.distance_to(target_g) <= 1.5 and (current_grid != target_g or allow_center):
 		_arrived_at_order_spot = true
-		_waypoints.clear()
+		_clear_route()
 		return true
-	if approach_g != target_g or not _world_map.call("is_point_blocked", approach_g):
-		if _set_path_to(approach_g):
-			_arrived_at_order_spot = false
-			return true
 	var candidates: Array[Vector2i] = []
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
@@ -901,12 +928,25 @@ func _find_reachable_adjacent_and_path(target_g: Vector2i, allow_center: bool = 
 	candidates.sort_custom(func(a: Vector2i, b_pt: Vector2i) -> bool:
 		return a.distance_squared_to(current_grid) < b_pt.distance_squared_to(current_grid)
 	)
-	for c in candidates:
+	if candidates.is_empty():
+		var approach: Vector2i = _world_map.find_adjacent_walkable(target_g, current_grid)
+		if approach.distance_to(target_g) <= 2.5 and not _world_map.is_point_blocked(approach):
+			candidates.append(approach)
+	if allow_center and not _world_map.is_point_blocked(target_g) and target_g not in candidates:
+		candidates.push_front(target_g)
+	return _try_site_approaches(candidates)
+
+
+func _try_site_approaches(candidates: Array[Vector2i]) -> bool:
+	while not candidates.is_empty():
+		var c: Vector2i = candidates.pop_front()
 		if c == current_grid:
 			_arrived_at_order_spot = true
-			_waypoints.clear()
+			_clear_route()
 			return true
 		if _set_path_to(c):
+			if _path_pending:
+				_alternate_approaches = candidates
 			_arrived_at_order_spot = false
 			return true
 	return false
@@ -918,6 +958,9 @@ func command_build_site(b_uid: int, sync_assign: bool = true) -> void:
 	var b := GameState.get_building_by_uid(b_uid)
 	if b.is_empty() or not bool(b.get("under_construction", false)):
 		return
+	if sync_assign and resident_uid >= 0 and not GameState.assign_worker_to_building(resident_uid, b_uid):
+		_auto_assign_cooldown = 2.0
+		return
 	_manual_hold = false
 	target_node_uid = -1
 	target_beast_uid = -1
@@ -928,14 +971,12 @@ func command_build_site(b_uid: int, sync_assign: bool = true) -> void:
 	target_building_uid = b_uid
 	_build_tick = 0.0
 	_build_speed_popup_shown = false
-	if sync_assign and resident_uid >= 0:
-		GameState.assign_worker_to_building(resident_uid, b_uid)
 	if not _find_reachable_adjacent_and_path(b.grid_pos, false):
 		target_building_uid = -1
 		if sync_assign and resident_uid >= 0:
 			GameState.unassign_worker(resident_uid)
 		_arrived_at_order_spot = false
-		_waypoints.clear()
+		_clear_route()
 		_change_state(State.IDLE)
 		return
 	_change_state(State.BUILDING)
@@ -960,7 +1001,7 @@ func command_build_road(road_grid: Vector2i) -> void:
 	if not _find_reachable_adjacent_and_path(road_grid, true):
 		target_road_grid = Vector2i(-1, -1)
 		_arrived_at_order_spot = false
-		_waypoints.clear()
+		_clear_route()
 		_change_state(State.IDLE)
 		return
 	_change_state(State.ROAD_BUILDING)
@@ -982,6 +1023,7 @@ func try_auto_assign() -> bool:
 		return false
 	if _is_cultivator and cultivator_order != "idle":
 		return false
+	_auto_assign_cooldown = 1.5 + 0.1 * (uid % 6)
 	var assign: Dictionary = GameState.get_next_auto_assignment(resident_uid)
 	var atype := String(assign.get("type", "idle"))
 	match atype:
@@ -998,14 +1040,13 @@ func try_auto_assign() -> bool:
 			var rtype := String(assign.get("res_type", "wood"))
 			var nr: Dictionary = _world_map.call("find_nearest_resource", rtype, current_grid)
 			if not nr.is_empty():
-				command_gather_node(int(nr.uid), -1)
+				command_gather_node(int(nr.uid), -1, AUTO_GATHER_POST)
 				return true
 	_auto_assign_cooldown = 2.0
 	return false
 
 
 func command_move_to(grid_pos: Vector2i) -> void:
-	_manual_hold = true
 	_move_leg_count = 0
 	_stall_recoveries = 0
 	if resident_uid >= 0:
@@ -1014,6 +1055,7 @@ func command_move_to(grid_pos: Vector2i) -> void:
 		cultivator_order = "idle"
 		if resident_uid >= 0 and GameState.has_method("set_resident_cultivator_order"):
 			GameState.set_resident_cultivator_order(resident_uid, "idle")
+	_manual_hold = true
 	target_node_uid = -1
 	target_building_uid = -1
 	target_beast_uid = -1
@@ -1065,7 +1107,7 @@ func stop_orders() -> void:
 	cultivator_order = "idle"
 	_arrived_at_order_spot = false
 	_auto_assign_cooldown = 6.0
-	_waypoints.clear()
+	_clear_route()
 	_change_state(State.IDLE)
 
 
@@ -1080,32 +1122,26 @@ func command_cultivator_order(order_type: String, sync_gamestate: bool = true) -
 	preferred_depot_uid = -1
 	target_res_type = ""
 	cultivator_order = order_type
-	if sync_gamestate and resident_uid >= 0 and GameState.has_method("set_resident_cultivator_order"):
-		GameState.set_resident_cultivator_order(resident_uid, order_type)
-
-	var next_st := State.IDLE
-	match order_type:
-		"meditate": next_st = State.MEDITATING
-		"seclude": next_st = State.SECLUDED
-		"study": next_st = State.STUDYING_MANUAL
-		"brew": next_st = State.BREWING_ALCHEMY
-		"craft": next_st = State.CRAFTING
-		"sword_patrol": next_st = State.SWORD_PATROL
-		"heal_patients": next_st = State.HEALING_PATIENT
-		_:
-			stop_orders()
+	if sync_gamestate and resident_uid >= 0:
+		# The map handles resident_order_changed synchronously.
+		if GameState.set_resident_cultivator_order(resident_uid, order_type):
 			return
+
+	var next_st := int(CULTIVATION_STATES.get(order_type, State.IDLE))
+	if next_st == State.IDLE:
+		stop_orders()
+		return
 
 	if next_st == State.HEALING_PATIENT:
 		_arrived_at_order_spot = false
 		_heal_target_uid = -1
-		_waypoints.clear()
+		_clear_route()
 		_change_state(State.HEALING_PATIENT)
 		return
 
 	if next_st == State.SWORD_PATROL:
 		_arrived_at_order_spot = true
-		_waypoints.clear()
+		_clear_route()
 		_change_state(State.SWORD_PATROL)
 		return
 
@@ -1114,7 +1150,7 @@ func command_cultivator_order(order_type: String, sync_gamestate: bool = true) -
 		_arrived_at_order_spot = false
 	else:
 		_arrived_at_order_spot = true
-		_waypoints.clear()
+		_clear_route()
 	_change_state(next_st)
 
 
@@ -1171,6 +1207,7 @@ func _snapshot_active_order() -> void:
 			_saved_order = {
 				"kind": "gather",
 				"node_uid": target_node_uid,
+				"post_uid": work_post_uid,
 				"building_uid": target_building_uid,
 				"depot_uid": preferred_depot_uid,
 				"res_type": target_res_type,
@@ -1210,6 +1247,9 @@ func _resume_saved_order() -> bool:
 	var ord_d := _saved_order.duplicate(true)
 	_saved_order.clear()
 	var kind := String(ord_d.get("kind", ""))
+	var post := int(ord_d.get("building_uid", -1)) if kind == "work_bldg" else int(ord_d.get("post_uid", -1))
+	if post > 0 and post != int(_get_resident_dict().get("assigned_building_uid", -1)):
+		return false
 	match kind:
 		"build":
 			var buid := int(ord_d.get("building_uid", -1))
@@ -1237,7 +1277,7 @@ func _resume_saved_order() -> bool:
 			if nuid > 0:
 				var rn: Dictionary = _world_map.call("get_resource_node_by_uid", nuid)
 				if not rn.is_empty() and not bool(rn.get("depleted", false)):
-					command_gather_node(nuid, duid)
+					command_gather_node(nuid, duid, int(ord_d.get("post_uid", -1)))
 					return true
 			if buid_g > 0:
 				var gb := GameState.get_building_by_uid(buid_g)
@@ -1247,7 +1287,7 @@ func _resume_saved_order() -> bool:
 			if not rtype.is_empty():
 				var nr: Dictionary = _world_map.call("find_nearest_resource", rtype, current_grid)
 				if not nr.is_empty():
-					command_gather_node(int(nr.uid), duid)
+					command_gather_node(int(nr.uid), duid, int(ord_d.get("post_uid", -1)))
 					return true
 		"cultivator":
 			var co := String(ord_d.get("order", "idle"))
@@ -1273,7 +1313,7 @@ func command_rest() -> void:
 		_arrived_at_order_spot = false
 	else:
 		_arrived_at_order_spot = true
-		_waypoints.clear()
+		_clear_route()
 	_change_state(State.RESTING)
 
 
@@ -1293,7 +1333,7 @@ func command_sick_rest() -> void:
 		_arrived_at_order_spot = false
 	else:
 		_arrived_at_order_spot = true
-		_waypoints.clear()
+		_clear_route()
 	_change_state(State.SICK_REST)
 
 
@@ -1330,30 +1370,100 @@ func get_micro_scatter() -> Vector2:
 	return Vector2(cos(ang), sin(ang)) * 15.0
 
 
+func _clear_route() -> void:
+	_waypoints.clear()
+	_wp_idx = 0
+	_alternate_approaches = []
+	if _path_pending:
+		_world_map.cancel_unit_path(self)
+	_path_pending = false
+
+
 func _set_path_to(dest_grid: Vector2i) -> bool:
 	if _world_map == null:
 		return false
+	_clear_route()
 	_final_move_goal = dest_grid
-	var scatter := get_micro_scatter() if (resident_uid >= 0 or ai_settlement_uid >= 0) else Vector2.ZERO
-	if dest_grid == current_grid:
-		_waypoints = [_world_map.call("grid_to_world_elevated", dest_grid) + scatter]
-		_wp_idx = 0
+	if dest_grid != current_grid and not _world_map.reserve_unit_path(self):
+		_path_pending = true
 		return true
-	var path: Array = _world_map.call("find_world_path", current_grid, dest_grid)
-	if path.is_empty():
+	return _solve_path()
+
+
+func _solve_path() -> bool:
+	_path_pending = false
+	if current_grid == _final_move_goal:
+		_waypoints.append(_world_map.grid_to_world_elevated(current_grid))
+	else:
+		_waypoints = _world_map.solve_unit_path(current_grid, _final_move_goal, _stall_recoveries > 0)
+	if _waypoints.is_empty():
 		return false
-	_waypoints.clear()
-	for p in path:
-		_waypoints.append(p)
-	if not _waypoints.is_empty() and scatter != Vector2.ZERO:
-		_waypoints[_waypoints.size() - 1] = _waypoints[_waypoints.size() - 1] + scatter
+	if _stall_recoveries > 0:
+		# A direct segment from a tile edge may graze an adjacent obstacle.
+		# Retry from the tile center, following the exact grid path.
+		_waypoints.push_front(_world_map.grid_to_world_elevated(current_grid))
+	elif resident_uid >= 0 or ai_settlement_uid >= 0:
+		_waypoints[-1] += get_micro_scatter()
 	_wp_idx = 0
 	_last_dist_to_wp = 999999.0
 	return true
 
 
+func resolve_pending_path() -> void:
+	if not _path_pending:
+		return
+	var alternatives := _alternate_approaches
+	_alternate_approaches = []
+	if not _solve_path() and not _try_site_approaches(alternatives):
+		_on_route_failed()
+
+
+func _retry_destination() -> void:
+	if not _set_path_to(_final_move_goal):
+		_on_route_failed()
+
+
+func _on_route_failed() -> void:
+	_clear_route()
+	# Do not treat an empty path as arrival at a distant resource / worksite.
+	match state:
+		State.EXPLORING_CAVE:
+			_waypoints.append(_world_map.grid_to_world_elevated(_final_move_goal))
+		State.PATROL, State.SWORD_PATROL:
+			_state_timer = 0.0
+		State.HEALING_PATIENT:
+			_heal_cd = 1.0
+		State.BUILDING, State.ROAD_BUILDING:
+			if state == State.BUILDING and int(_get_resident_dict().get("assigned_building_uid", -1)) == target_building_uid:
+				GameState.unassign_worker(resident_uid)
+			target_building_uid = -1
+			target_road_grid = Vector2i(-1, -1)
+			_auto_assign_cooldown = 2.0
+			if not _resume_saved_order():
+				_change_state(State.IDLE)
+		State.WARMING_UP:
+			if not _resume_saved_order():
+				_change_state(State.IDLE)
+		State.CARRYING_TO_DEPOT:
+			_deliver_to_depot()
+		State.RESTING, State.SICK_REST, State.MEDITATING, State.SECLUDED, State.STUDYING_MANUAL, State.BREWING_ALCHEMY, State.CRAFTING:
+			_arrived_at_order_spot = true
+		_:
+			_auto_assign_cooldown = 2.0
+			_change_state(State.IDLE)
+
+
 func _change_state(next_state: int) -> void:
+	# A new order must not inherit time banked offscreen for the old task.
+	_sim_elapsed = 0.0
 	state = next_state
+	if state not in [State.MOVING_TO_NODE, State.GATHERING, State.CARRYING_TO_DEPOT]:
+		mobile_hauler = false
+		work_post_uid = -1
+	if state != State.CARRYING_TO_DEPOT:
+		_delivery_remaining = 0.0
+	if state in [State.IDLE, State.PATROL, State.GATHERING]:
+		_clear_route()
 	_state_timer = 0.0
 	_gather_progress = 0.0
 	_gather_sfx_tick = 0.0
@@ -1420,10 +1530,44 @@ func _draw() -> void:
 		draw_rect(Rect2(mp_pos + Vector2(0.5, 0.5), Vector2((bw - 1.0) * mp_r, 2.0)), Color("#38bdf8"))
 
 
+func _patrol_required() -> bool:
+	if unit_role == "suzerain_guard" or unit_role == "caravan":
+		return true
+	if unit_role == "merchant" and merchant_target_buid >= 0:
+		return true
+	if ai_settlement_uid >= 0:
+		return (unit_role == "ai_trader" and ai_trade_active) or (village_patrol and _sim_tier <= 1)
+	return unit_role == "militia" and _sim_tier <= 1
+
+
 func _process(delta: float) -> void:
-	if not GameState.game_started or GameState.sim_speed <= 0:
+	if not GameState.game_started or GameState.sim_speed <= 0 or away_months > 0 or _path_pending:
 		return
-	var dt := delta * float(GameState.sim_speed)
+	var speed := float(GameState.sim_speed)
+	var tier: int = _world_map.unit_simulation_tier(position, current_grid)
+	if tier != _sim_tier:
+		_sim_tier = tier
+		if _aura:
+			_aura.process_mode = Node.PROCESS_MODE_INHERIT if tier == 0 else Node.PROCESS_MODE_DISABLED
+		if tier == 0:
+			_last_pos = position
+			queue_redraw()
+	_sim_elapsed += delta * speed
+	if tier > 0 and not is_selected and state not in [State.HUNTING_BEAST, State.MOVING_TO_BEAST, State.SWORD_PATROL, State.HEALING_PATIENT]:
+		# Real-time cadence near the camera, coarse simulation further away.
+		# Wake up at production deadlines so panning away doesn't lose harvests.
+		var interval := 0.1 if tier == 1 else (0.5 if tier == 2 else 1.0)
+		var due := interval * speed
+		if state == State.GATHERING:
+			due = minf(due, _current_gather_duration - _gather_progress)
+		elif _delivery_remaining > 0.0:
+			due = minf(due, _delivery_remaining)
+		elif _wp_idx < _waypoints.size() or state in [State.BUILDING, State.ROAD_BUILDING]:
+			due = minf(due, 0.5)
+		if _sim_elapsed < due:
+			return
+	var dt := _sim_elapsed
+	_sim_elapsed = 0.0
 	_state_timer += dt
 	_walk_phase += dt * 4.5
 	_fx_tick += dt
@@ -1450,7 +1594,7 @@ func _process(delta: float) -> void:
 			_ephemeral_bubble_timer = 0.0
 			_update_fx_visibility()
 
-	if is_prodigy or _is_cultivator or state == State.GATHERING:
+	if _sim_tier == 0 and (is_prodigy or _is_cultivator or state == State.GATHERING):
 		queue_redraw()
 
 	if _is_cultivator:
@@ -1467,6 +1611,7 @@ func _process(delta: float) -> void:
 		if is_cold and health_state == "healthy" and not (state in [State.WARMING_UP, State.SICK_REST, State.RESTING]) and _world_map != null:
 			var warm_spot: Vector2i = _world_map.call("find_nearest_warm_spot", current_grid)
 			if warm_spot.x >= 0 and _set_path_to(warm_spot):
+				_snapshot_active_order()
 				_arrived_at_order_spot = false
 				_change_state(State.WARMING_UP)
 
@@ -1494,18 +1639,14 @@ func _process(delta: float) -> void:
 							_set_path_to(sick_u.current_grid)
 						_step_move(dt, 1.3)
 					else:
-						_waypoints.clear()
+						_clear_route()
 						VfxLibraryScript.spawn(_world_map.ysort_root, "tpl_lotus_bloom", sick_u.position, {"tint": Color("#4ade80"), "scale": 0.9})
 						if GameState.has_method("cultivator_cure_resident"):
 							GameState.cultivator_cure_resident(resident_uid, sick_u.resident_uid)
 						_world_map.call("_spawn_unit_popup", sick_u.position + Vector2(0, -40), "妙手回春！", Color("#4ade80"))
 						_heal_cd = 2.0
-				else:
-					# No sick unit right now: patrol gently while staying on healer duty
-					_step_move(dt, 0.8)
-					if _waypoints.is_empty() and _rng.randf() < 0.02:
-						var pat_g: Vector2i = _world_map.call("request_patrol_destination", current_grid, _world_map.valley_center)
-						_set_path_to(pat_g)
+				elif not _waypoints.is_empty():
+					_clear_route()
 		State.IDLE:
 			if _sprite and _sprite.visible:
 				_sprite.position.y = sin(_walk_phase * 0.5) * 0.6
@@ -1520,7 +1661,7 @@ func _process(delta: float) -> void:
 					var bg_chk: Vector2i = b_chk.get("grid_pos", _final_move_goal) if not b_chk.is_empty() else _final_move_goal
 					if bg_chk.x >= 0 and current_grid.distance_to(Vector2(bg_chk)) <= 2.5:
 						_arrived_at_order_spot = true
-						_waypoints.clear()
+						_clear_route()
 						_update_label()
 					elif bg_chk.x >= 0 and _find_reachable_adjacent_and_path(bg_chk, false):
 						pass
@@ -1567,7 +1708,7 @@ func _process(delta: float) -> void:
 				if _step_move(dt, 1.25 if _is_cultivator else 1.0):
 					if target_road_grid.x >= 0 and current_grid.distance_to(Vector2(target_road_grid)) <= 2.5:
 						_arrived_at_order_spot = true
-						_waypoints.clear()
+						_clear_route()
 						_update_label()
 					elif target_road_grid.x >= 0 and _find_reachable_adjacent_and_path(target_road_grid, true):
 						pass
@@ -1611,10 +1752,10 @@ func _process(delta: float) -> void:
 			if not _arrived_at_order_spot:
 				if _step_move(dt):
 					if _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 3.0:
-						_set_path_to(_final_move_goal)
+						_retry_destination()
 					else:
 						_arrived_at_order_spot = true
-						_waypoints.clear()
+						_clear_route()
 						_update_label()
 			else:
 				var wb := GameState.get_building_by_uid(target_building_uid)
@@ -1633,15 +1774,19 @@ func _process(delta: float) -> void:
 		State.MOVING_TO_NODE:
 			if _step_move(dt):
 				if _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 3.0:
-					_set_path_to(_final_move_goal)
+					_retry_destination()
 				else:
 					_change_state(State.GATHERING)
 		State.GATHERING:
 			_step_gathering(dt)
 		State.CARRYING_TO_DEPOT:
-			if _step_move(dt):
+			if _delivery_remaining > 0.0:
+				_delivery_remaining -= dt
+				if _delivery_remaining <= 0.0:
+					_deliver_to_depot()
+			elif _step_move(dt):
 				if _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 3.0:
-					_set_path_to(_final_move_goal)
+					_retry_destination()
 				else:
 					_deliver_to_depot()
 		State.MOVING_TO_POS:
@@ -1663,10 +1808,10 @@ func _process(delta: float) -> void:
 			if not _arrived_at_order_spot:
 				if _step_move(dt, 1.25 if _is_cultivator else 1.0):
 					if _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 3.0:
-						_set_path_to(_final_move_goal)
+						_retry_destination()
 					else:
 						_arrived_at_order_spot = true
-						_waypoints.clear()
+						_clear_route()
 						if _sprite:
 							_sprite.offset = Vector2(0.0, -15.0 if state == State.MEDITATING else -18.0)
 						_update_fx_visibility()
@@ -1684,10 +1829,10 @@ func _process(delta: float) -> void:
 			if not _arrived_at_order_spot:
 				if _step_move(dt, 0.85 if state == State.SICK_REST else 1.0):
 					if _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 3.0:
-						_set_path_to(_final_move_goal)
+						_retry_destination()
 					else:
 						_arrived_at_order_spot = true
-						_waypoints.clear()
+						_clear_route()
 						_update_fx_visibility()
 						_update_label()
 			else:
@@ -1707,7 +1852,7 @@ func _process(delta: float) -> void:
 					_state_timer = 0.0
 			else:
 				if _step_move(dt, 1.85):
-					_waypoints.clear()
+					_clear_route()
 					_state_timer = 0.0
 			_beast_scan_timer += dt
 			if _beast_scan_timer >= 0.45 and _world_map:
@@ -1729,7 +1874,7 @@ func _process(delta: float) -> void:
 					_world_map.call("_emit_selection_changed")
 			if _step_move(dt, cave_spd):
 				if _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 3.5:
-					_set_path_to(_final_move_goal)
+					_retry_destination()
 				elif _returning_to_sect:
 					_returning_to_sect = false
 					GameState.log_message.emit("【归宗】%s 已%s返回宗门。" % [unit_name, "御剑" if _is_cultivator else "徒步"], "jade")
@@ -1751,6 +1896,12 @@ func _process(delta: float) -> void:
 						else:
 							_change_state(State.IDLE)
 		State.PATROL:
+			if not _patrol_required():
+				# Visitors wait for recruitment. Idle residents and local guards
+				# without a patrol route stay where they were posted.
+				if _sim_tier == 0:
+					_update_anim(dt)
+				return
 			if _waypoints.is_empty() or _wp_idx >= _waypoints.size():
 				if _state_timer >= _rng.randf_range(1.4, 3.0):
 					if unit_role == "merchant" and _world_map:
@@ -1838,7 +1989,7 @@ func _process(delta: float) -> void:
 						_state_timer = 0.0
 			else:
 				if _step_move(dt):
-					_waypoints.clear()
+					_clear_route()
 					_state_timer = 0.0
 			if unit_role == "suzerain_guard":
 				_beast_scan_timer += dt
@@ -1849,7 +2000,8 @@ func _process(delta: float) -> void:
 						threat = _world_map.call("find_nearest_beast_in_range", current_grid, 12.0)
 					if not threat.is_empty():
 						command_hunt_beast(int(threat.uid))
-	_update_anim(dt)
+	if _sim_tier == 0:
+		_update_anim(dt)
 
 
 func _step_hunting_beast(dt: float) -> void:
@@ -1910,7 +2062,7 @@ func _step_gathering(dt: float) -> void:
 	if _sprite and _sprite.visible:
 		_sprite.rotation = sin(_walk_phase * 2.8) * 0.14
 		_sprite.position.y = absf(sin(_walk_phase * 2.8)) * -2.0
-	if _gather_sfx_tick >= 0.85:
+	if _sim_tier == 0 and _gather_sfx_tick >= 0.85:
 		_gather_sfx_tick = 0.0
 		if target_res_type == "wood":
 			AudioManager.play_sfx("chop_wood", -10.0)
@@ -1922,6 +2074,9 @@ func _step_gathering(dt: float) -> void:
 	if _gather_progress < _current_gather_duration:
 		return
 
+	if work_post_uid > 0 and not GameState.is_building_operational(GameState.get_building_by_uid(work_post_uid)):
+		_change_state(State.IDLE)
+		return
 	# Complete gathering cycle and pick up cargo
 	if target_building_uid > 0 and target_res_type == "grain":
 		carry_type = "grain"
@@ -1932,7 +2087,7 @@ func _step_gathering(dt: float) -> void:
 			# Try chaining to nearest similar resource node
 			var nxt: Dictionary = _world_map.call("find_nearest_resource", target_res_type, current_grid)
 			if not nxt.is_empty():
-				command_gather_node(int(nxt.uid), preferred_depot_uid)
+				command_gather_node(int(nxt.uid), preferred_depot_uid, work_post_uid)
 			else:
 				stop_orders()
 			return
@@ -1948,6 +2103,14 @@ func _step_gathering(dt: float) -> void:
 	if prof_depot_uid >= 0:
 		preferred_depot_uid = prof_depot_uid
 		var dpos: Vector2i = prof.get("depot_pos", current_grid)
+		if work_post_uid >= 0 and not mobile_hauler:
+			# The same stock is extracted exactly once. Model the transport delay
+			# instead of asking every worker to walk to storage and back.
+			var dist := position.distance_to(_world_map.grid_to_world_elevated(dpos))
+			var travel := maxf(0.0, dist - 54.0) / (move_speed * GameState.get_road_speed_mult(current_grid))
+			_delivery_remaining = maxf(0.1, travel * 2.0)
+			_change_state(State.CARRYING_TO_DEPOT)
+			return
 		var dest_g: Vector2i = _world_map.call("find_adjacent_walkable", dpos, current_grid)
 		if _set_path_to(dest_g):
 			_change_state(State.CARRYING_TO_DEPOT)
@@ -1963,7 +2126,7 @@ func _step_gathering(dt: float) -> void:
 	_deliver_to_depot()
 
 
-func _deliver_to_depot() -> void:
+func _deposit_cargo() -> void:
 	if carry_amount > 0.0 and not carry_type.is_empty():
 		var deliver_pos := current_grid
 		var depot := GameState.get_building_by_uid(preferred_depot_uid)
@@ -1971,22 +2134,31 @@ func _deliver_to_depot() -> void:
 			deliver_pos = depot.grid_pos
 		var res := GameState.deliver_harvest(carry_type, carry_amount, preferred_depot_uid, unit_name, deliver_pos)
 		var actual := float(res.get("amount", 0.0))
-		if actual > 0.0 and _world_map and _world_map.has_method("spawn_harvest_popup"):
+		if actual > 0.0 and _sim_tier == 0 and _world_map and _world_map.has_method("spawn_harvest_popup"):
 			_world_map.call("spawn_harvest_popup", deliver_pos, carry_type, actual)
 	carry_amount = 0.0
 	carry_type = ""
 
-	# Loop back to continue working automatically
+
+func _deliver_to_depot() -> void:
+	_deposit_cargo()
+	if work_post_uid > 0 and not GameState.is_building_operational(GameState.get_building_by_uid(work_post_uid)):
+		_change_state(State.IDLE)
+		return
 	if target_building_uid > 0:
-		command_work_building(target_building_uid)
+		_change_state(State.GATHERING)
 	elif target_node_uid > 0 and _world_map:
 		var rnode: Dictionary = _world_map.call("get_resource_node_by_uid", target_node_uid)
 		if not rnode.is_empty() and not bool(rnode.get("depleted", false)):
-			command_gather_node(target_node_uid, preferred_depot_uid)
+			if work_post_uid >= 0 and not mobile_hauler:
+				mobile_hauler = _world_map.can_haul(self)
+				_change_state(State.GATHERING)
+			else:
+				command_gather_node(target_node_uid, preferred_depot_uid, work_post_uid)
 			return
 		var nxt: Dictionary = _world_map.call("find_nearest_resource", target_res_type, current_grid)
 		if not nxt.is_empty():
-			command_gather_node(int(nxt.uid), preferred_depot_uid)
+			command_gather_node(int(nxt.uid), preferred_depot_uid, work_post_uid)
 		else:
 			stop_orders()
 	else:
@@ -1994,9 +2166,15 @@ func _deliver_to_depot() -> void:
 
 
 func _step_move(dt: float, speed_scale: float = 1.0) -> bool:
+	if _path_pending:
+		return false
 	if _wp_idx >= _waypoints.size():
 		return true
 
+	# Far from the camera advance by elapsed distance along the planned route.
+	# No per-pixel collision checks, animation updates or trail effects.
+	if _sim_tier >= 2 and not is_selected and state not in [State.MOVING_TO_BEAST, State.SWORD_PATROL]:
+		return _step_remote_route(dt, speed_scale)
 	var road_mult: float = GameState.get_road_speed_mult(current_grid)
 	var eff_speed := move_speed * speed_scale * road_mult
 	var wp: Vector2 = _waypoints[_wp_idx]
@@ -2016,12 +2194,15 @@ func _step_move(dt: float, speed_scale: float = 1.0) -> bool:
 
 	var dir := to_wp / dist
 	var next_pos := position + dir * eff_speed * dt
+	var blocked := false
 	if _world_map and _world_map.has_method("world_to_grid") and _world_map.has_method("is_point_blocked"):
 		var next_g: Vector2i = _world_map.call("world_to_grid", next_pos)
 		if next_g != current_grid and next_g != _final_move_goal and bool(_world_map.call("is_point_blocked", next_g)):
-			_repath_stall_timer += dt * 3.0
+			blocked = true
 		else:
 			position = next_pos
+			if next_g != current_grid:
+				_stall_recoveries = 0
 			current_grid = next_g
 	else:
 		position = next_pos
@@ -2029,25 +2210,45 @@ func _step_move(dt: float, speed_scale: float = 1.0) -> bool:
 		_sprite.flip_h = dir.x < -0.05
 		_sprite.position.y = absf(sin(_walk_phase * 2.5)) * -2.2
 
-	if dist < _last_dist_to_wp - 0.4:
+	if not blocked and dist < _last_dist_to_wp - 0.4:
 		_last_dist_to_wp = dist
 		_repath_stall_timer = 0.0
-		_stall_recoveries = 0
 	else:
-		_repath_stall_timer += dt
+		_repath_stall_timer += dt * (4.0 if blocked else 1.0)
 		if _repath_stall_timer >= 0.65:
 			_repath_stall_timer = 0.0
 			_stall_recoveries += 1
 			if _stall_recoveries >= 4:
 				_stall_recoveries = 0
-				return true
-			var perp := Vector2(-dir.y, dir.x) if (_stall_recoveries % 2 == 1) else Vector2(dir.y, -dir.x)
-			var nudge_pos := position + perp * 14.0
-			if _world_map and _world_map.has_method("world_to_grid") and _world_map.has_method("is_point_blocked"):
-				var ng: Vector2i = _world_map.call("world_to_grid", nudge_pos)
-				if not bool(_world_map.call("is_point_blocked", ng)):
-					position = nudge_pos
-					current_grid = ng
+				_on_route_failed()
+				return false
 			if _final_move_goal.x >= 0:
-				_set_path_to(_final_move_goal)
+				_retry_destination()
 	return false
+
+func _step_remote_route(dt: float, speed_scale: float) -> bool:
+	while dt > 0.0 and _wp_idx < _waypoints.size():
+		var wp := _waypoints[_wp_idx]
+		var speed := move_speed * speed_scale * GameState.get_road_speed_mult(current_grid)
+		# Sample at less than half a tile so newly built obstacles are checked
+		# even on roads or during a long offscreen simulation step.
+		var travel_time := position.distance_to(wp) / speed
+		var step := minf(dt, 20.0 / speed)
+		var next := position.move_toward(wp, speed * step)
+		var grid: Vector2i = _world_map.world_to_grid(next)
+		if grid != current_grid and grid != _final_move_goal and _world_map.is_point_blocked(grid):
+			_stall_recoveries += 1
+			if _stall_recoveries >= 4:
+				_stall_recoveries = 0
+				_on_route_failed()
+			else:
+				_retry_destination()
+			return false
+		position = next
+		if current_grid != grid:
+			_stall_recoveries = 0
+		current_grid = grid
+		dt -= minf(step, travel_time)
+		if travel_time <= step:
+			_wp_idx += 1
+	return _wp_idx >= _waypoints.size()

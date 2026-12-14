@@ -106,38 +106,23 @@ custom_minimum_size = Vector2(124, 38)
 layout_mode = 2
 text = "随机天命"
 
-[node name="MapSizeRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+[node name="MeadowRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="LblMapSize" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
+[node name="LblMeadow" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/MeadowRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
-text = "山河尺度"
+text = "竹林开荒"
 
-[node name="BtnSize512" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 34)
+[node name="LblMeadowHint" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/MeadowRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "512×512"
-
-[node name="BtnSize1024" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "1024×1024"
-
-[node name="BtnSize2048" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "2048×2048"
-
-[node name="BtnSize4096" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-size_flags_horizontal = 3
-text = "4096×4096"
+theme_override_colors/font_color = Color(0.20, 0.44, 0.32, 1)
+theme_override_font_sizes/font_size = 15
+text = "20×20 草地起家 · 采尽草木山石后可建造 · 随纪元扩至 80×80"
+horizontal_alignment = 1
 
 [node name="NeighborRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
 layout_mode = 2

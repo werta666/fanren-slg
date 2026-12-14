@@ -2517,6 +2517,42 @@
                        "technical":  {
                                          "dimensions":  "32x24",
                                          "alpha":  true,
+                                         "color_count":  6,
+                                         "anchor":  "bottom-center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "authored-procedural-pixel-script",
+                                      "url_or_tool":  "python-pillow deterministic v2 pixel pipeline",
+                                      "creator":  "pixel-artist",
+                                      "created_at":  "2026-11-27T17:23:25Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "pixel-artist"
+                                        }
+                   },
+                   {
+                       "id":  "decal_flowers_2",
+                       "category":  "props",
+                       "role":  "ecological ground decal",
+                       "path":  "assets/props/decal_flowers_2.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "32x24",
+                                         "alpha":  true,
                                          "color_count":  7,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
@@ -2535,43 +2571,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
-                                  },
-                       "verification":  {
-                                            "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
-                                            "technical_checks_passed":  true,
-                                            "approved_by":  "pixel-artist"
-                                        }
-                   },
-                   {
-                       "id":  "decal_flowers_2",
-                       "category":  "props",
-                       "role":  "ecological ground decal",
-                       "path":  "assets/props/decal_flowers_2.png",
-                       "status":  "approved",
-                       "technical":  {
-                                         "dimensions":  "32x24",
-                                         "alpha":  true,
-                                         "color_count":  8,
-                                         "anchor":  "bottom-center",
-                                         "frames":  1,
-                                         "filtering":  "nearest"
-                                     },
-                       "visual_locks":  [
-                                            "palette",
-                                            "silhouette",
-                                            "proportions",
-                                            "light-direction"
-                                        ],
-                       "source":  {
-                                      "kind":  "authored-procedural-pixel-script",
-                                      "url_or_tool":  "python-pillow deterministic v2 pixel pipeline",
-                                      "creator":  "pixel-artist",
-                                      "created_at":  "2026-11-27T17:23:25Z",
-                                      "license":  "Project Original (CC0-compatible internal asset)",
-                                      "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -2607,7 +2607,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3165,7 +3165,7 @@
                        "technical":  {
                                          "dimensions":  "80x96",
                                          "alpha":  true,
-                                         "color_count":  44,
+                                         "color_count":  21,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3183,7 +3183,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3201,7 +3201,7 @@
                        "technical":  {
                                          "dimensions":  "72x56",
                                          "alpha":  true,
-                                         "color_count":  42,
+                                         "color_count":  6,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3219,7 +3219,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3273,7 +3273,7 @@
                        "technical":  {
                                          "dimensions":  "64x48",
                                          "alpha":  true,
-                                         "color_count":  40,
+                                         "color_count":  23,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3291,7 +3291,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3309,7 +3309,7 @@
                        "technical":  {
                                          "dimensions":  "72x56",
                                          "alpha":  true,
-                                         "color_count":  41,
+                                         "color_count":  14,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3327,7 +3327,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3345,7 +3345,7 @@
                        "technical":  {
                                          "dimensions":  "72x64",
                                          "alpha":  true,
-                                         "color_count":  42,
+                                         "color_count":  29,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3363,7 +3363,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3381,7 +3381,7 @@
                        "technical":  {
                                          "dimensions":  "80x96",
                                          "alpha":  true,
-                                         "color_count":  45,
+                                         "color_count":  29,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3399,7 +3399,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3417,7 +3417,7 @@
                        "technical":  {
                                          "dimensions":  "80x96",
                                          "alpha":  true,
-                                         "color_count":  44,
+                                         "color_count":  26,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3435,7 +3435,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3489,7 +3489,7 @@
                        "technical":  {
                                          "dimensions":  "72x64",
                                          "alpha":  true,
-                                         "color_count":  41,
+                                         "color_count":  18,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3507,7 +3507,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3525,7 +3525,7 @@
                        "technical":  {
                                          "dimensions":  "72x56",
                                          "alpha":  true,
-                                         "color_count":  42,
+                                         "color_count":  14,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3543,7 +3543,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -3561,7 +3561,7 @@
                        "technical":  {
                                          "dimensions":  "72x56",
                                          "alpha":  true,
-                                         "color_count":  41,
+                                         "color_count":  17,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -3579,7 +3579,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -7773,78 +7773,6 @@
                        "technical":  {
                                          "dimensions":  "96x48",
                                          "alpha":  true,
-                                         "color_count":  5,
-                                         "anchor":  "center",
-                                         "frames":  1,
-                                         "filtering":  "nearest"
-                                     },
-                       "visual_locks":  [
-                                            "palette",
-                                            "silhouette",
-                                            "proportions",
-                                            "light-direction"
-                                        ],
-                       "source":  {
-                                      "kind":  "authored-procedural-pixel-script",
-                                      "url_or_tool":  "python-pillow deterministic v2 pixel pipeline",
-                                      "creator":  "pixel-artist",
-                                      "created_at":  "2026-11-27T17:23:25Z",
-                                      "license":  "Project Original (CC0-compatible internal asset)",
-                                      "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
-                                  },
-                       "verification":  {
-                                            "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
-                                            "technical_checks_passed":  true,
-                                            "approved_by":  "pixel-artist"
-                                        }
-                   },
-                   {
-                       "id":  "tile_grass_1",
-                       "category":  "tiles",
-                       "role":  "seamless blue-green landscape isometric terrain tile (96x48)",
-                       "path":  "assets/tiles/tile_grass_1.png",
-                       "status":  "approved",
-                       "technical":  {
-                                         "dimensions":  "96x48",
-                                         "alpha":  true,
-                                         "color_count":  5,
-                                         "anchor":  "center",
-                                         "frames":  1,
-                                         "filtering":  "nearest"
-                                     },
-                       "visual_locks":  [
-                                            "palette",
-                                            "silhouette",
-                                            "proportions",
-                                            "light-direction"
-                                        ],
-                       "source":  {
-                                      "kind":  "authored-procedural-pixel-script",
-                                      "url_or_tool":  "python-pillow deterministic v2 pixel pipeline",
-                                      "creator":  "pixel-artist",
-                                      "created_at":  "2026-11-27T17:23:25Z",
-                                      "license":  "Project Original (CC0-compatible internal asset)",
-                                      "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
-                                  },
-                       "verification":  {
-                                            "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
-                                            "technical_checks_passed":  true,
-                                            "approved_by":  "pixel-artist"
-                                        }
-                   },
-                   {
-                       "id":  "tile_grass_2",
-                       "category":  "tiles",
-                       "role":  "seamless blue-green landscape isometric terrain tile (96x48)",
-                       "path":  "assets/tiles/tile_grass_2.png",
-                       "status":  "approved",
-                       "technical":  {
-                                         "dimensions":  "96x48",
-                                         "alpha":  true,
                                          "color_count":  6,
                                          "anchor":  "center",
                                          "frames":  1,
@@ -7863,7 +7791,7 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
@@ -7873,15 +7801,15 @@
                                         }
                    },
                    {
-                       "id":  "tile_grass_3",
+                       "id":  "tile_grass_1",
                        "category":  "tiles",
                        "role":  "seamless blue-green landscape isometric terrain tile (96x48)",
-                       "path":  "assets/tiles/tile_grass_3.png",
+                       "path":  "assets/tiles/tile_grass_1.png",
                        "status":  "approved",
                        "technical":  {
                                          "dimensions":  "96x48",
                                          "alpha":  true,
-                                         "color_count":  7,
+                                         "color_count":  9,
                                          "anchor":  "center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -7899,7 +7827,79 @@
                                       "created_at":  "2026-11-27T17:23:25Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2)"
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "pixel-artist"
+                                        }
+                   },
+                   {
+                       "id":  "tile_grass_2",
+                       "category":  "tiles",
+                       "role":  "seamless blue-green landscape isometric terrain tile (96x48)",
+                       "path":  "assets/tiles/tile_grass_2.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "96x48",
+                                         "alpha":  true,
+                                         "color_count":  8,
+                                         "anchor":  "center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "authored-procedural-pixel-script",
+                                      "url_or_tool":  "python-pillow deterministic v2 pixel pipeline",
+                                      "creator":  "pixel-artist",
+                                      "created_at":  "2026-11-27T17:23:25Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  false,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  "pixel-artist"
+                                        }
+                   },
+                   {
+                       "id":  "tile_grass_3",
+                       "category":  "tiles",
+                       "role":  "seamless blue-green landscape isometric terrain tile (96x48)",
+                       "path":  "assets/tiles/tile_grass_3.png",
+                       "status":  "approved",
+                       "technical":  {
+                                         "dimensions":  "96x48",
+                                         "alpha":  true,
+                                         "color_count":  9,
+                                         "anchor":  "center",
+                                         "frames":  1,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "authored-procedural-pixel-script",
+                                      "url_or_tool":  "python-pillow deterministic v2 pixel pipeline",
+                                      "creator":  "pixel-artist",
+                                      "created_at":  "2026-11-27T17:23:25Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "gen_pixel_assets.py (v2) + Perfect Pixel grid refinement and palette adjustment"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,

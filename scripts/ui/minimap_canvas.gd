@@ -27,6 +27,7 @@ var _terrain_dirty: bool = true
 var _dragging: bool = false
 var _last_data: Dictionary = {}
 var _refresh_accum: float = 0.0
+var _refresh_pending := false
 
 
 func set_world_map(world_map: Node) -> void:
@@ -40,9 +41,16 @@ func mark_dirty() -> void:
 	refresh_now()
 
 
+func request_refresh() -> void:
+	# 多个单位或建筑可能同帧变更，绘制前只采集一次小地图数据。
+	_refresh_pending = true
+
+
 func refresh_now() -> void:
 	if _world_map == null or not _world_map.has_method("get_minimap_data"):
 		return
+	_refresh_pending = false
+	_refresh_accum = 0.0
 	_last_data = _world_map.call("get_minimap_data")
 	var map_size := int(_last_data.get("size", 96))
 	var tiles_ver := int(_last_data.get("tiles_version", -1))
@@ -55,8 +63,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_refresh_accum += delta
-	if _refresh_accum >= 0.5:
-		_refresh_accum = 0.0
+	if _refresh_pending or _refresh_accum >= 0.5:
 		refresh_now()
 
 
