@@ -21,6 +21,12 @@ void fragment() {
 	vec4 src = texture(screen_tex, uv);
 	vec3 col = src.rgb;
 
+	// Keep the village in warm sunlight, with mineral blue-green in the forest shadows.
+	float foliage = smoothstep(0.02, 0.22, col.g - max(col.r, col.b));
+	float sunlight = smoothstep(0.35, 0.85, col.g);
+	vec3 jade = mix(vec3(-0.045, -0.005, 0.09), vec3(0.07, 0.025, 0.025), sunlight);
+	col += jade * foliage;
+
 	// 1. Dearth (末法灵潮枯竭): Rec.709 desaturation + cold ash-ink shift
 	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
 	vec3 ash_col = mix(vec3(luma), vec3(luma * 0.84, luma * 0.88, luma * 0.95), 0.45);

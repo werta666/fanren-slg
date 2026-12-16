@@ -857,9 +857,11 @@ func _refresh_selected_inspector() -> void:
 		_lbl_tag_whereabouts.text = "[去向: 赴上宗进修中 · 余%d月 (%s)]" % [away_m, a_sect]
 		_lbl_tag_whereabouts.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
 	else:
-		var ord_str := String(sel.get("cultivator_order", "idle"))
-		var ord_cn := "悬壶行医" if ord_str == "heal_patients" else ord_str
-		_lbl_tag_whereabouts.text = "[去向: 在山(%s)]" % (ord_cn if realm_id != "mortal" else String(sel.get("job", "劳作")))
+		const JOBS := {"farmer": "农夫", "lumber": "樵夫", "miner": "矿工", "militia": "民兵", "idle": "待命"}
+		var duty := String(JOBS.get(sel.get("job"), "劳作"))
+		if realm_id != "mortal":
+			duty = GameState.CULTIVATOR_ORDER_LABELS.get(sel.get("cultivator_order"), "待命")
+		_lbl_tag_whereabouts.text = "[去向: 在山 · %s]" % duty
 		_lbl_tag_whereabouts.add_theme_color_override("font_color", XianxiaTheme.AZURE)
 	if _btn_cure_illness and realm_id != "mortal" and _btn_cure_illness.get_parent():
 		var hbox := _btn_cure_illness.get_parent()
