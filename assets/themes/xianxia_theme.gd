@@ -1,37 +1,36 @@
 class_name XianxiaTheme
 extends RefCounted
 
-## 古风像素羊皮纸主题工厂与色板定义：暖旧黄褐纸面、边缘做旧、卷轴轴头、浅米卡片细双线边框。
-## 所有 9-slice 素材均为 2px 像素网格、阶梯圆角，依赖项目最近邻纹理过滤。
+## 宣纸承载正文，青玉用于导航与主要操作，鎏金标示当前选择。
 
-const BG_DEEP := Color("#2E1F12")
-const BG_PANEL := Color("#DBC59A")
-const BG_CARD := Color("#E9D8B2")
-const BG_INPUT := Color("#C9B183")
-const BG_HOVER := Color("#D2B982")
-const BG_PRESSED := Color("#B99F72")
+const BG_DEEP := Color("#112d2c")
+const BG_PANEL := Color("#f4eedc")
+const BG_CARD := Color("#fff9ea")
+const BG_INPUT := Color("#fffdf5")
+const BG_HOVER := Color("#e1eee3")
+const BG_PRESSED := Color("#bcd5c7")
 
-const BRASS := Color("#B98E45")
-const GOLD := Color("#6B4E30")
-const GOLD_DIM := Color("#4E3320")
-const GOLD_BRIGHT := Color("#7E5E26")
+const BRASS := Color("#b89355")
+const GOLD := Color("#77501e")
+const GOLD_DIM := Color("#806438")
+const GOLD_BRIGHT := Color("#885513")
 
-const JADE := Color("#2F5A40")
-const CINNABAR := Color("#8E2F1F")
+const JADE := Color("#176154")
+const CINNABAR := Color("#a03d2b")
 const AZURE := Color("#2F5E8C")
 const YAO_GREEN := Color("#3D6B33")
 const DEMON_ORANGE := Color("#8A4A22")
 const SOUL_PURPLE := Color("#5A467F")
 
-const TEXT_PRIMARY := Color("#2E1F12")
-const TEXT_SECONDARY := Color("#4A3320")
-const TEXT_MUTED := Color("#6B4E30")
+const TEXT_PRIMARY := Color("#172f2e")
+const TEXT_SECONDARY := Color("#314b46")
+const TEXT_MUTED := Color("#566258")
 const TEXT_SHADOW := Color(0, 0, 0, 0)
 const TEXT_OUTLINE := Color(0, 0, 0, 0)
 
 ## 小地图深色画布专用亮色
-const MAP_BG := Color("#1B2420")
-const MAP_BORDER := Color("#8C6E48")
+const MAP_BG := Color("#142e2b")
+const MAP_BORDER := Color("#c7a663")
 const MAP_GOLD := Color("#E6C873")
 const MAP_JADE := Color("#6FD08C")
 const MAP_AZURE := Color("#6FB4E6")
@@ -55,62 +54,18 @@ const ELEMENT_COLORS := {
 	"none": TEXT_MUTED,
 }
 
-const PANEL_SPECS := {
-	"scroll": {"path": "res://assets/ui/ui_gq_scroll.png", "w": 128, "h": 128,
-		"ml": 28, "mt": 26, "mr": 28, "mb": 26, "pad": Vector4(26, 28, 26, 26)},
-	"banner": {"path": "res://assets/ui/ui_gq_banner.png", "w": 112, "h": 96,
-		"ml": 26, "mt": 24, "mr": 26, "mb": 24, "pad": Vector4(30, 26, 30, 26)},
-	"panel": {"path": "res://assets/ui/ui_gq_panel.png", "w": 64, "h": 64, "m": 16, "pad": Vector4(16, 16, 16, 16)},
-	"lacquer": {"path": "res://assets/ui/ui_gq_panel.png", "w": 64, "h": 64, "m": 16, "pad": Vector4(16, 16, 16, 16)},
-	"card": {"path": "res://assets/ui/ui_gq_card.png", "w": 64, "h": 64, "m": 14, "pad": Vector4(14, 12, 14, 12)},
-	"minimap": {"path": "res://assets/ui/ui_gq_minimap.png", "w": 64, "h": 64, "m": 12, "pad": Vector4(10, 8, 10, 8)},
-	"topbar": {"path": "res://assets/ui/ui_gq_topbar.png", "w": 64, "h": 48,
-		"ml": 18, "mt": 8, "mr": 18, "mb": 8, "pad": Vector4(12, 6, 12, 6)},
-	"dock": {"path": "res://assets/ui/ui_gq_dock.png", "w": 64, "h": 48,
-		"ml": 18, "mt": 8, "mr": 18, "mb": 8, "pad": Vector4(12, 6, 12, 6)},
-	"chip": {"path": "res://assets/ui/ui_gq_chip.png", "w": 48, "h": 32, "m": 10, "pad": Vector4(8, 2, 8, 2)},
-	"tooltip": {"path": "res://assets/ui/ui_gq_tooltip.png", "w": 48, "h": 48, "m": 12, "pad": Vector4(10, 7, 10, 7)},
-}
-
-const BUTTON_SPECS := {
-	"slate": {
-		"normal": "res://assets/ui/ui_gq_btn_slate_normal.png",
-		"hover": "res://assets/ui/ui_gq_btn_slate_hover.png",
-		"pressed": "res://assets/ui/ui_gq_btn_slate_pressed.png",
-		"disabled": "res://assets/ui/ui_gq_btn_slate_disabled.png",
-		"font": TEXT_PRIMARY,
-		"hover_font": TEXT_PRIMARY,
-	},
-	"gold": {
-		"normal": "res://assets/ui/ui_gq_btn_gold_normal.png",
-		"hover": "res://assets/ui/ui_gq_btn_gold_hover.png",
-		"pressed": "res://assets/ui/ui_gq_btn_gold_pressed.png",
-		"disabled": "res://assets/ui/ui_gq_btn_gold_disabled.png",
-		"font": TEXT_PRIMARY,
-		"hover_font": TEXT_PRIMARY,
-	},
-	"jade": {
-		"normal": "res://assets/ui/ui_gq_btn_jade_normal.png",
-		"hover": "res://assets/ui/ui_gq_btn_jade_hover.png",
-		"pressed": "res://assets/ui/ui_gq_btn_jade_pressed.png",
-		"disabled": "res://assets/ui/ui_gq_btn_jade_disabled.png",
-		"font": BG_CARD,
-		"hover_font": BG_CARD,
-	},
-	"cinnabar": {
-		"normal": "res://assets/ui/ui_gq_btn_cinnabar_normal.png",
-		"hover": "res://assets/ui/ui_gq_btn_cinnabar_hover.png",
-		"pressed": "res://assets/ui/ui_gq_btn_cinnabar_pressed.png",
-		"disabled": "res://assets/ui/ui_gq_btn_cinnabar_disabled.png",
-		"font": BG_CARD,
-		"hover_font": BG_CARD,
-	},
+# 底色、悬停、按下、边线、文字
+const BUTTON_COLORS := {
+	"slate": [Color("#f9f5e7"), BG_HOVER, BG_PRESSED, Color("#b8ae91"), TEXT_PRIMARY],
+	"gold": [Color("#ebc987"), Color("#f8dba1"), Color("#d5aa61"), BRASS, Color("#462e13")],
+	"jade": [JADE, Color("#247665"), Color("#10483f"), Color("#124d43"), BG_CARD],
+	"cinnabar": [CINNABAR, Color("#b54732"), Color("#803025"), Color("#853724"), BG_CARD],
+	"ink": [Color("#234845"), Color("#35615b"), BG_DEEP, Color("#547269"), BG_CARD],
 }
 
 static var _tex_cache: Dictionary = {}
 static var _panel_box_cache: Dictionary = {}
 static var _btn_boxes_cache: Dictionary = {}
-static var _compact_btn_boxes_cache: Dictionary = {}
 
 
 static func get_system_font() -> SystemFont:
@@ -152,35 +107,6 @@ static func set_btn_icon(btn: Button, icon_name: String) -> void:
 		btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-static func make_9slice(
-	path: String,
-	w: int,
-	h: int,
-	margin_l: int,
-	margin_t: int,
-	margin_r: int,
-	margin_b: int,
-	pad_l: float = 8.0,
-	pad_t: float = 6.0,
-	pad_r: float = 8.0,
-	pad_b: float = 6.0
-) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = load_tex(path)
-	sb.region_rect = Rect2(0, 0, w, h)
-	sb.texture_margin_left = margin_l
-	sb.texture_margin_top = margin_t
-	sb.texture_margin_right = margin_r
-	sb.texture_margin_bottom = margin_b
-	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-	sb.content_margin_left = pad_l
-	sb.content_margin_top = pad_t
-	sb.content_margin_right = pad_r
-	sb.content_margin_bottom = pad_b
-	return sb
-
-
 static func make_box(
 	bg: Color,
 	border: Color = GOLD_DIM,
@@ -198,85 +124,83 @@ static func make_box(
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
 	sb.content_margin_bottom = pad_v
-	sb.anti_aliasing = false
+	sb.anti_aliasing = corner_radius > 0
 	return sb
 
 
 static func get_panel_stylebox(variant: String) -> StyleBox:
 	if _panel_box_cache.has(variant):
 		return _panel_box_cache[variant]
-	var spec: Dictionary = PANEL_SPECS.get(variant, PANEL_SPECS["card"])
-	var tex := load_tex(spec.path)
-	if tex == null:
-		return make_box(BG_PANEL, GOLD_DIM, 2, 4, 10, 8)
-	var m := int(spec.get("m", 0))
-	var pad: Vector4 = spec.pad
-	var sb := make_9slice(spec.path, int(spec.w), int(spec.h),
-		int(spec.get("ml", m)), int(spec.get("mt", m)), int(spec.get("mr", m)), int(spec.get("mb", m)),
-		pad.x, pad.y, pad.z, pad.w)
+	var sb: StyleBox
+	match variant:
+		"scroll":
+			var frame := StyleBoxTexture.new()
+			frame.texture = preload("res://assets/ui/jade_frame.svg")
+			frame.set_texture_margin_all(25)
+			frame.set_content_margin_all(24)
+			sb = frame
+		"banner", "panel", "lacquer", "minimap":
+			var pad := 12 if variant == "banner" else 16
+			var panel := make_box(BG_PANEL, Color("#375c52"), 2, 5, pad, pad)
+			if variant == "minimap":
+				panel.set_content_margin_all(8)
+			panel.shadow_color = Color(0.04, 0.13, 0.10, 0.32)
+			panel.shadow_size = 5
+			panel.shadow_offset = Vector2(0, 3)
+			sb = panel
+		"topbar", "dock":
+			sb = make_box(BG_PANEL, BRASS, 1, 3, 12, 6)
+		"chip":
+			sb = make_box(BG_CARD, BRASS, 1, 3, 8, 2)
+		"tooltip":
+			sb = make_box(BG_DEEP, BRASS, 1, 4, 10, 7)
+		_:
+			sb = make_box(BG_CARD, Color("#c8b995"), 1, 4, 14, 12)
 	_panel_box_cache[variant] = sb
 	return sb
 
 
-static func _get_button_boxes(variant: String) -> Dictionary:
-	if _btn_boxes_cache.has(variant):
-		return _btn_boxes_cache[variant]
-	var spec: Dictionary = BUTTON_SPECS.get(variant, BUTTON_SPECS["slate"])
+static func _get_button_boxes(variant: String, compact: bool = false) -> Dictionary:
+	var key := variant + ("_compact" if compact else "")
+	if _btn_boxes_cache.has(key):
+		return _btn_boxes_cache[key]
+	var colors: Array = BUTTON_COLORS.get(variant, BUTTON_COLORS.slate)
+	var h := 6 if compact else 10
+	var v := 2 if compact else 6
 	var boxes := {
-		"normal": make_9slice(spec.normal, 48, 36, 12, 12, 12, 12, 10.0, 5.0, 10.0, 7.0),
-		"hover": make_9slice(spec.hover, 48, 36, 12, 12, 12, 12, 10.0, 5.0, 10.0, 7.0),
-		"pressed": make_9slice(spec.pressed, 48, 36, 12, 12, 12, 12, 10.0, 7.0, 10.0, 5.0),
-		"disabled": make_9slice(spec.disabled, 48, 36, 12, 12, 12, 12, 10.0, 6.0, 10.0, 6.0),
-		"font": spec.font,
-		"hover_font": spec.hover_font,
+		"normal": make_box(colors[0], colors[3], 1, 3, h, v),
+		"hover": make_box(colors[1], BRASS if variant != "slate" else JADE, 1, 3, h, v),
+		"pressed": make_box(colors[2], colors[3], 1, 3, h, v),
+		"disabled": make_box(Color("#dfdece"), Color("#c8c3ac"), 1, 3, h, v),
+		"font": colors[4],
 	}
-	_btn_boxes_cache[variant] = boxes
+	_btn_boxes_cache[key] = boxes
 	return boxes
 
 
 static func apply_panel_variant(panel: Control, variant: String) -> void:
-	if panel == null:
-		return
-	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	panel.add_theme_stylebox_override("panel", get_panel_stylebox(variant))
+	if panel:
+		panel.add_theme_stylebox_override("panel", get_panel_stylebox(variant))
 
 
 static func apply_button_variant(btn: Button, variant: String) -> void:
 	_apply_button_boxes(btn, _get_button_boxes(variant))
 
 
-static func _get_compact_button_boxes(variant: String) -> Dictionary:
-	if _compact_btn_boxes_cache.has(variant):
-		return _compact_btn_boxes_cache[variant]
-	var spec: Dictionary = BUTTON_SPECS.get(variant, BUTTON_SPECS["slate"])
-	var boxes := {
-		"normal": make_9slice(spec.normal, 48, 36, 12, 12, 12, 12, 6.0, 2.0, 6.0, 2.0),
-		"hover": make_9slice(spec.hover, 48, 36, 12, 12, 12, 12, 6.0, 2.0, 6.0, 2.0),
-		"pressed": make_9slice(spec.pressed, 48, 36, 12, 12, 12, 12, 6.0, 3.0, 6.0, 1.0),
-		"disabled": make_9slice(spec.disabled, 48, 36, 12, 12, 12, 12, 6.0, 2.0, 6.0, 2.0),
-		"font": spec.font,
-		"hover_font": spec.hover_font,
-	}
-	_compact_btn_boxes_cache[variant] = boxes
-	return boxes
-
-
 static func apply_compact_button_variant(btn: Button, variant: String) -> void:
-	_apply_button_boxes(btn, _get_compact_button_boxes(variant))
+	_apply_button_boxes(btn, _get_button_boxes(variant, true))
 
 
 static func _apply_button_boxes(btn: Button, boxes: Dictionary) -> void:
 	if btn == null:
 		return
-	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	btn.add_theme_stylebox_override("normal", boxes.normal)
 	btn.add_theme_stylebox_override("hover", boxes.hover)
 	btn.add_theme_stylebox_override("pressed", boxes.pressed)
 	btn.add_theme_stylebox_override("disabled", boxes.disabled)
-	btn.add_theme_stylebox_override("focus", boxes.hover)
 	btn.add_theme_color_override("font_color", boxes.font)
-	btn.add_theme_color_override("font_hover_color", boxes.hover_font)
-	btn.add_theme_color_override("font_pressed_color", boxes.hover_font)
+	btn.add_theme_color_override("font_hover_color", boxes.font)
+	btn.add_theme_color_override("font_pressed_color", boxes.font)
 	btn.add_theme_color_override("font_disabled_color", TEXT_MUTED)
 	btn.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
 	btn.add_theme_constant_override("outline_size", 0)
@@ -285,14 +209,13 @@ static func _apply_button_boxes(btn: Button, boxes: Dictionary) -> void:
 static func apply_bar_variant(bar: ProgressBar, variant: String = "jade") -> void:
 	if bar == null:
 		return
-	bar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	bar.add_theme_stylebox_override("background", make_9slice("res://assets/ui/ui_gq_bar_bg.png", 32, 16, 6, 6, 6, 6, 0, 0, 0, 0))
+	var fill := JADE
 	if variant == "gold":
-		bar.add_theme_stylebox_override("fill", make_9slice("res://assets/ui/ui_gq_bar_fill_gold.png", 32, 16, 6, 6, 6, 6, 0, 0, 0, 0))
+		fill = BRASS
 	elif variant == "cinnabar":
-		bar.add_theme_stylebox_override("fill", make_9slice("res://assets/ui/ui_gq_bar_fill_cinnabar.png", 32, 16, 6, 6, 6, 6, 0, 0, 0, 0))
-	else:
-		bar.add_theme_stylebox_override("fill", make_9slice("res://assets/ui/ui_gq_bar_fill_jade.png", 32, 16, 6, 6, 6, 6, 0, 0, 0, 0))
+		fill = CINNABAR
+	bar.add_theme_stylebox_override("background", make_box(Color("#dcd7bf"), Color.TRANSPARENT, 0, 3, 0, 0))
+	bar.add_theme_stylebox_override("fill", make_box(fill, Color.TRANSPARENT, 0, 3, 0, 0))
 
 
 static func create_theme() -> Theme:
@@ -301,22 +224,23 @@ static func create_theme() -> Theme:
 	theme.default_font = font
 	theme.default_font_size = 14
 
-	# Panel / PanelContainer -> 羊皮纸面板
+	# Panel / PanelContainer -> 宣纸面板
 	var panel_sb := get_panel_stylebox("panel")
 	theme.set_stylebox("panel", "Panel", panel_sb)
 	theme.set_stylebox("panel", "PanelContainer", panel_sb)
 
-	# Button / OptionButton / MenuButton -> 墨灰四态
+	# Button / OptionButton / MenuButton -> 四态与独立焦点框
 	var slate := _get_button_boxes("slate")
+	var focus := make_box(Color.TRANSPARENT, BRASS, 2, 3, 0, 0)
 	for cls in ["Button", "OptionButton", "MenuButton"]:
 		theme.set_stylebox("normal", cls, slate.normal)
 		theme.set_stylebox("hover", cls, slate.hover)
 		theme.set_stylebox("pressed", cls, slate.pressed)
 		theme.set_stylebox("disabled", cls, slate.disabled)
-		theme.set_stylebox("focus", cls, slate.hover)
+		theme.set_stylebox("focus", cls, focus)
 		theme.set_color("font_color", cls, slate.font)
-		theme.set_color("font_hover_color", cls, slate.hover_font)
-		theme.set_color("font_pressed_color", cls, slate.hover_font)
+		theme.set_color("font_hover_color", cls, slate.font)
+		theme.set_color("font_pressed_color", cls, slate.font)
 		theme.set_color("font_disabled_color", cls, TEXT_MUTED)
 		theme.set_color("font_outline_color", cls, TEXT_OUTLINE)
 		theme.set_constant("outline_size", cls, 0)
@@ -339,14 +263,15 @@ static func create_theme() -> Theme:
 	theme.set_font_size("normal_font_size", "RichTextLabel", 14)
 
 	# LineEdit -> 内凹输入框
-	var le_normal := make_9slice("res://assets/ui/ui_gq_input_normal.png", 48, 32, 10, 10, 10, 10, 10.0, 6.0, 10.0, 6.0)
-	var le_focus := make_9slice("res://assets/ui/ui_gq_input_focus.png", 48, 32, 10, 10, 10, 10, 10.0, 6.0, 10.0, 6.0)
+	var le_normal := make_box(BG_INPUT, Color("#aca082"), 1, 3, 10, 6)
+	var le_focus := make_box(BG_INPUT, JADE, 2, 3, 10, 6)
 	theme.set_stylebox("normal", "LineEdit", le_normal)
 	theme.set_stylebox("focus", "LineEdit", le_focus)
 	theme.set_color("font_color", "LineEdit", TEXT_PRIMARY)
 	theme.set_color("font_placeholder_color", "LineEdit", TEXT_MUTED)
 	theme.set_color("caret_color", "LineEdit", TEXT_PRIMARY)
-	theme.set_color("selection_color", "LineEdit", Color(BRASS, 0.35))
+	theme.set_color("selection_color", "LineEdit", JADE)
+	theme.set_color("font_selected_color", "LineEdit", BG_CARD)
 	theme.set_font("font", "LineEdit", font)
 	theme.set_font_size("font_size", "LineEdit", 14)
 
@@ -362,8 +287,8 @@ static func create_theme() -> Theme:
 	theme.set_font_size("font_size", "PopupMenu", 13)
 
 	# ProgressBar -> 墨槽 + 青玉填充
-	var pb_bg := make_9slice("res://assets/ui/ui_gq_bar_bg.png", 32, 16, 6, 6, 6, 6, 0, 0, 0, 0)
-	var pb_fill := make_9slice("res://assets/ui/ui_gq_bar_fill_jade.png", 32, 16, 6, 6, 6, 6, 0, 0, 0, 0)
+	var pb_bg := make_box(Color("#dcd7bf"), Color.TRANSPARENT, 0, 3, 0, 0)
+	var pb_fill := make_box(JADE, Color.TRANSPARENT, 0, 3, 0, 0)
 	theme.set_stylebox("background", "ProgressBar", pb_bg)
 	theme.set_stylebox("fill", "ProgressBar", pb_fill)
 	theme.set_color("font_color", "ProgressBar", TEXT_PRIMARY)

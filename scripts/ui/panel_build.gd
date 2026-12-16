@@ -42,9 +42,12 @@ const ELEM_KEYS := {
 @onready var _road_tabs: GridContainer = $Margin/VBox/RoadBox/RoadTabs
 
 @onready var _btn_close: Button = $Margin/VBox/Header/BtnCloseBuild
+@onready var _title: Label = $Margin/VBox/Header/Title
 @onready var _list_vbox: VBoxContainer = $Margin/VBox/Scroll/BuildingsVBox
 @onready var _lbl_hint: Label = $Margin/VBox/LblBuildHint
 
+var _row_style := XianxiaTheme.make_box(XianxiaTheme.BG_CARD, Color("#c8bea1"), 1, 2, 8, 6)
+var _selected_style := XianxiaTheme.make_box(Color("#e1efdf"), XianxiaTheme.JADE, 2, 2, 8, 6)
 var _current_tier: String = "all"
 var _current_category: String = "all"
 var _active_road_id: String = ""
@@ -56,7 +59,8 @@ var _last_sig: String = ""
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
 	XianxiaTheme.apply_panel_variant(self, "lacquer")
-	XianxiaTheme.apply_compact_button_variant(_btn_close, "cinnabar")
+	_title.add_theme_color_override("font_color", XianxiaTheme.JADE)
+	XianxiaTheme.apply_compact_button_variant(_btn_close, "slate")
 	XianxiaTheme.apply_compact_button_variant(_btn_cancel_road, "cinnabar")
 	if _road_icon:
 		_road_icon.texture = XianxiaTheme.load_ui_icon("ui_icon_road")
@@ -80,7 +84,8 @@ func _ready() -> void:
 	if _btn_cancel_road:
 		_btn_cancel_road.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
-			_cancel_road_mode()
+			if _world_map:
+				_world_map.call("cancel_road_mode")
 		)
 
 	_btn_close.pressed.connect(func() -> void:
@@ -103,9 +108,7 @@ func _ready() -> void:
 			if visible:
 				refresh()
 		)
-	GameState.build_blueprint_selected.connect(func(bid: String) -> void:
-		if not bid.is_empty():
-			_active_road_id = ""
+	GameState.build_blueprint_selected.connect(func(_bid: String) -> void:
 		_dirty = true
 		if visible:
 			refresh()
@@ -115,23 +118,15 @@ func _ready() -> void:
 
 func set_world_map(world_map: Node) -> void:
 	_world_map = world_map
+	if _world_map and not _world_map.is_connected("road_mode_changed", _on_road_mode_changed):
+		_world_map.connect("road_mode_changed", _on_road_mode_changed)
 
 
-func _start_road_mode(road_id: String) -> void:
-	AudioManager.play_sfx("ui_click")
-	if not GameState.selected_build_id.is_empty():
-		GameState.select_build_blueprint("")
+func _on_road_mode_changed(road_id: String) -> void:
 	_active_road_id = road_id
-	if _world_map and _world_map.has_method("start_road_mode"):
-		_world_map.call("start_road_mode", road_id)
-	refresh()
-
-
-func _cancel_road_mode() -> void:
-	_active_road_id = ""
-	if _world_map and _world_map.has_method("cancel_road_mode"):
-		_world_map.call("cancel_road_mode")
-	refresh()
+	_dirty = true
+	if visible:
+		refresh()
 
 
 func _set_tier(tier: String) -> void:
@@ -166,6 +161,8 @@ func refresh() -> void:
 		if GameState.village_route == "mortal_town":
 			_append_mortal_tech_section()
 		var list: Array[Dictionary] = GameData.get_buildings_by_tier_and_category(_current_tier, _current_category)
+		_title.text = "营造图录  ·  %d 种" % list.size()
+		$Margin/VBox/Scroll.scroll_vertical = 0
 		for cfg in list:
 			_list_vbox.add_child(_create_building_row(cfg))
 	else:
@@ -175,38 +172,34 @@ func refresh() -> void:
 	if _lbl_hint:
 		if not _active_road_id.is_empty():
 			var rcfg: Dictionary = GameData.get_road_type(_active_road_id)
-			_lbl_hint.text = "铺路中：【%s】移速%.2fx — 左键点/拖铺设，右键取消。" % [
-				String(rcfg.get("name", _active_road_id)), float(rcfg.get("speed_mult", 1.15))
-			]
+			_lbl_hint.text = "%s  ·  左键拖动铺设，右键取消" % rcfg.get("name", _active_road_id)
 		elif not GameState.selected_build_id.is_empty():
 			var sel := GameData.get_building(GameState.selected_build_id)
-			_lbl_hint.text = "已选【%s】— 左键绿格落成，右键取消。" % sel.get("name", "")
+			_lbl_hint.text = "%s  ·  左键放置，右键取消" % sel.get("name", "")
+		elif _list_vbox.get_child_count() == 0:
+			_lbl_hint.text = "没有匹配的图纸，请更换筛选条件。"
 		else:
-			_lbl_hint.text = "筛选 %d 栋 · 点选【选定建造】后在地图绿格左键落成；红格不可建，右键取消。" % _list_vbox.get_child_count()
+			_lbl_hint.text = "选定图纸后，左键在绿格放置，右键取消。"
 
-func _refresh_building_row_state(card: Node) -> void:
+
+func _refresh_building_row_state(card: PanelContainer) -> void:
 	var bid := String(card.get_meta("bid", ""))
 	if bid.is_empty():
 		return
 	var cfg := GameData.get_building(bid)
-	var unlock_era := int(cfg.get("unlock_era", 0))
-	var tech_req := String(cfg.get("tech_req", ""))
-	var route_req := String(cfg.get("route_req", ""))
-	var era_ok := GameState.current_era >= unlock_era
-	var tech_ok := tech_req.is_empty() or bool(GameState.unlocked_techs.get(tech_req, false))
-	var route_ok := route_req.is_empty() or GameState.village_route == route_req
 	var affordable := GameState.can_afford(cfg.get("cost", {}))
 	var is_selected := GameState.selected_build_id == bid
-	if card is Control:
-		(card as Control).modulate = Color(1.0, 0.93, 0.78) if is_selected else Color.WHITE
+	var style := _selected_style if is_selected else _row_style
+	if card.get_theme_stylebox("panel") != style:
+		card.add_theme_stylebox_override("panel", style)
 	var cost_lbl := card.get_meta("cost_label", null) as Label
 	if cost_lbl:
-		_apply_cost_label(cost_lbl, cfg.get("cost", {}))
-	var btn := card.get_meta("action_btn", null) as Button
-	if btn and era_ok and tech_ok and route_ok:
-		btn.text = "已选中" if is_selected else "选定建造"
+		_apply_cost_label(cost_lbl, cfg.get("cost", {}), affordable)
+	if card.has_meta("action_btn"):
+		var btn := card.get_meta("action_btn") as Button
+		btn.text = "已选中" if is_selected else ("建造" if affordable else "缺材料")
 		btn.disabled = not affordable
-		XianxiaTheme.apply_compact_button_variant(btn, "jade" if is_selected else ("gold" if affordable else "slate"))
+		XianxiaTheme.apply_compact_button_variant(btn, "gold" if is_selected else ("jade" if affordable else "slate"))
 
 
 func _refresh_road_buttons() -> void:
@@ -214,10 +207,6 @@ func _refresh_road_buttons() -> void:
 		_btn_cancel_road.visible = not _active_road_id.is_empty()
 	if _road_tabs == null:
 		return
-	for c in _road_tabs.get_children():
-		_road_tabs.remove_child(c)
-		c.queue_free()
-
 	for rid in GameData.ORDERED_ROAD_IDS:
 		var rcfg: Dictionary = GameData.get_road_type(rid)
 		if rcfg.is_empty():
@@ -227,32 +216,27 @@ func _refresh_road_buttons() -> void:
 		var cost: Dictionary = rcfg.get("cost", {})
 		var affordable := GameState.can_afford(cost)
 		var spd := float(rcfg.get("speed_mult", 1.15))
-		var short_name := String(rcfg.get("name", rid)).replace("路", "").replace("大道", "").replace("仙", "")
+		var road_name := String(rcfg.get("name", rid))
 
-		var btn := Button.new()
-		btn.name = "BtnRoad_" + rid
-		btn.custom_minimum_size = Vector2(0, 22)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 10)
+		var btn := _road_tabs.get_node_or_null("BtnRoad_" + rid) as Button
+		if not btn:
+			btn = Button.new()
+			btn.name = "BtnRoad_" + rid
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.add_theme_font_size_override("font_size", 12)
+			btn.pressed.connect(func() -> void:
+				if _world_map:
+					_world_map.call("start_road_mode", rid)
+			)
+			_road_tabs.add_child(btn)
 		var cost_txt := "免费" if cost.is_empty() else _format_cost(cost)
 		btn.tooltip_text = "%s (移速 %.2fx | 工期 %.0f | 造价 %s | %s)\n%s" % [
 			String(rcfg.get("name", rid)), spd, float(rcfg.get("work", 4.0)), cost_txt,
 			"已解锁" if unlocked else ("需纪元%d" % req_era), String(rcfg.get("desc", ""))
 		]
-		if not unlocked:
-			btn.text = "%s(纪元%d)" % [short_name, req_era]
-			btn.disabled = true
-			XianxiaTheme.apply_compact_button_variant(btn, "slate")
-		else:
-			btn.text = "%s %.2fx" % [short_name, spd]
-			btn.disabled = not affordable
-			var is_act := _active_road_id == rid
-			XianxiaTheme.apply_compact_button_variant(btn, "gold" if is_act else ("jade" if affordable else "slate"))
-			var r_copy := rid
-			btn.pressed.connect(func() -> void:
-				_start_road_mode(r_copy)
-			)
-		_road_tabs.add_child(btn)
+		btn.text = road_name + "\n" + ("×%.2f" % spd if unlocked else "纪元 %d" % req_era)
+		btn.disabled = not unlocked or not affordable
+		XianxiaTheme.apply_compact_button_variant(btn, "gold" if _active_road_id == rid else "slate")
 
 
 func _update_tab_styles() -> void:
@@ -294,17 +278,12 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	var tech_ok := tech_req.is_empty() or bool(GameState.unlocked_techs.get(tech_req, false))
 	var route_ok := route_req.is_empty() or GameState.village_route == route_req
 	var unlocked := era_ok and tech_ok and route_ok
-	var affordable := GameState.can_afford(cfg.get("cost", {}))
-	var is_selected := GameState.selected_build_id == bid
 	var prod_txt := _format_produces(cfg.get("produces", {}))
 
 	var card := PanelContainer.new()
-	XianxiaTheme.apply_panel_variant(card, "card")
-	if is_selected:
-		card.modulate = Color(1.0, 0.93, 0.78)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 7)
+	row.add_theme_constant_override("separation", 9)
 	row.add_child(_make_building_preview(cfg, unlocked))
 
 	var info := VBoxContainer.new()
@@ -317,10 +296,10 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	var name_lbl := Label.new()
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.text = String(cfg.get("name", bid))
-	name_lbl.clip_text = true
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	name_lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if unlocked else XianxiaTheme.TEXT_MUTED)
-	name_lbl.add_theme_font_size_override("font_size", 13)
+	name_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY if unlocked else XianxiaTheme.TEXT_MUTED)
+	name_lbl.add_theme_font_size_override("font_size", 15)
 	top.add_child(name_lbl)
 
 	var elem := String(cfg.get("elem", "无"))
@@ -335,12 +314,12 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	tier_lbl.text = String(cfg.get("tier_label", ""))
 	tier_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tier_lbl.add_theme_color_override("font_color", XianxiaTheme.JADE)
-	tier_lbl.add_theme_font_size_override("font_size", 10)
+	tier_lbl.add_theme_font_size_override("font_size", 11)
 	top.add_child(tier_lbl)
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(76, 24)
-	btn.add_theme_font_size_override("font_size", 11)
+	btn.custom_minimum_size = Vector2(64, 25)
+	btn.add_theme_font_size_override("font_size", 12)
 	if not route_ok:
 		btn.text = "凡俗专属"
 		btn.disabled = true
@@ -356,25 +335,26 @@ func _create_building_row(cfg: Dictionary) -> Control:
 		btn.tooltip_text = "需先解锁技艺【%s】" % GameData.get_tech_cn(tech_req)
 		XianxiaTheme.apply_compact_button_variant(btn, "slate")
 	else:
-		btn.text = "已选中" if is_selected else "选定建造"
-		btn.disabled = not affordable
-		XianxiaTheme.apply_compact_button_variant(btn, "jade" if is_selected else ("gold" if affordable else "slate"))
+		card.set_meta("action_btn", btn)
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
-			if _world_map and _world_map.has_method("cancel_road_mode"):
-				_world_map.call("cancel_road_mode")
-			_active_road_id = ""
 			GameState.select_build_blueprint(bid)
 		)
 	top.add_child(btn)
 	info.add_child(top)
 
+	var cost_lbl := Label.new()
+	cost_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_lbl.add_theme_font_size_override("font_size", 13)
+	info.add_child(cost_lbl)
+
 	var prod_lbl := Label.new()
 	prod_lbl.text = "产出  " + (prod_txt if not prod_txt.is_empty() else "无直接产出")
-	prod_lbl.clip_text = true
+	prod_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	prod_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prod_lbl.add_theme_color_override("font_color", XianxiaTheme.JADE if unlocked else XianxiaTheme.TEXT_MUTED)
-	prod_lbl.add_theme_font_size_override("font_size", 11)
+	prod_lbl.add_theme_font_size_override("font_size", 12)
 	info.add_child(prod_lbl)
 
 	var meta_parts: Array[String] = []
@@ -405,15 +385,8 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meta_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY if tech_ok else XianxiaTheme.DEMON_ORANGE)
-	meta_lbl.add_theme_font_size_override("font_size", 10)
+	meta_lbl.add_theme_font_size_override("font_size", 12)
 	info.add_child(meta_lbl)
-
-	var cost_lbl := Label.new()
-	cost_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost_lbl.add_theme_font_size_override("font_size", 11)
-	_apply_cost_label(cost_lbl, cfg.get("cost", {}))
-	info.add_child(cost_lbl)
 
 	row.add_child(info)
 	card.add_child(row)
@@ -430,21 +403,21 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	card.tooltip_text = "\n".join(tip)
 
 	card.set_meta("bid", bid)
-	card.set_meta("action_btn", btn)
 	card.set_meta("cost_label", cost_lbl)
+	_refresh_building_row_state(card)
 	return card
 
 
 func _make_building_preview(cfg: Dictionary, unlocked: bool) -> Control:
 	var holder := PanelContainer.new()
-	holder.custom_minimum_size = Vector2(74, 74)
+	holder.custom_minimum_size = Vector2(68, 68)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg := Color(0.16, 0.11, 0.07, 0.72) if unlocked else Color(0.16, 0.11, 0.07, 0.45)
-	var border := XianxiaTheme.GOLD_DIM if unlocked else Color(0.42, 0.34, 0.24, 1.0)
-	holder.add_theme_stylebox_override("panel", XianxiaTheme.make_box(bg, border, 1, 4, 2, 2))
+	var bg := Color("#d2e1d5") if unlocked else Color("#dcd8ca")
+	holder.add_theme_stylebox_override("panel", XianxiaTheme.make_box(bg, XianxiaTheme.BRASS, 1, 2, 2, 2))
 
 	var tr := TextureRect.new()
-	tr.custom_minimum_size = Vector2(70, 70)
+	tr.custom_minimum_size = Vector2(64, 64)
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -462,15 +435,12 @@ func _make_building_preview(cfg: Dictionary, unlocked: bool) -> Control:
 	return holder
 
 
-func _apply_cost_label(lbl: Label, cost: Dictionary) -> void:
-	if lbl == null:
-		return
-	var affordable := GameState.can_afford(cost)
+func _apply_cost_label(lbl: Label, cost: Dictionary, affordable: bool) -> void:
 	var txt := "造价  " + _format_cost(cost)
 	if not affordable:
 		var missing := _format_missing(cost)
 		if not missing.is_empty():
-			txt += "　缺 " + missing
+			txt += "　尚缺  " + missing
 	lbl.text = txt
 	lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY if affordable else XianxiaTheme.CINNABAR)
 
@@ -487,7 +457,7 @@ static func _format_missing(cost: Dictionary) -> String:
 		var lack := int(cost[k]) - int(GameState.resources.get(k, 0))
 		if lack > 0:
 			parts.append("%s%d" % [NAMES.get(k, k), lack])
-	return " ".join(parts)
+	return "  ".join(parts)
 
 
 static func _format_produces(produces: Dictionary) -> String:
@@ -517,7 +487,7 @@ static func _format_cost(cost: Dictionary) -> String:
 	var parts: Array[String] = []
 	for k in cost.keys():
 		parts.append("%s%d" % [NAMES.get(k, k), int(cost[k])])
-	return " ".join(parts)
+	return "  ".join(parts)
 
 
 func _append_mortal_tech_section() -> void:

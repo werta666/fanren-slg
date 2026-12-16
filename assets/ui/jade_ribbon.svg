@@ -1,0 +1,13 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="720" height="128" viewBox="0 0 360 64">
+  <defs>
+    <linearGradient id="ink" x2="0" y2="1"><stop stop-color="#27665c"/><stop offset="1" stop-color="#103935"/></linearGradient>
+    <g id="cloud" fill="none" stroke="#dfc48d" stroke-width="1.1">
+      <path d="M14 32H49Q56 32 56 26C56 18 45 19 45 25C45 29 51 29 51 26M36 32A7 7 0 1 1 45 25M38 32H67Q72 32 72 28Q72 24 68 24Q65 24 65 27"/>
+      <path d="M84 32H62Q55 33 55 39C55 46 65 46 65 40Q65 36 61 38M46 32Q38 32 38 39Q38 43 42 43Q46 43 45 39"/>
+      <path d="M82 32L88 28L94 32L88 36Z" fill="#efd79b"/>
+    </g>
+  </defs>
+  <path fill="url(#ink)" d="M0 32L13 19V11L24 11L30 5H330L336 11H347V19L360 32L347 45V53H336L330 59H30L24 53H13V45Z"/>
+  <path fill="none" stroke="#e4c687" d="M5 32L16 21V14H25L31 8H329L335 14H344V21L355 32L344 43V50H335L329 56H31L25 50H16V43Z"/>
+  <use xlink:href="#cloud"/><use xlink:href="#cloud" transform="translate(360 0) scale(-1 1)"/>
+</svg>

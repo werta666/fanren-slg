@@ -49,48 +49,52 @@ texture_filter = 1
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 52.0
+offset_bottom = 68.0
 grow_horizontal = 2
 
 [node name="Margin" type="MarginContainer" parent="TopBar"]
 layout_mode = 2
-theme_override_constants/margin_left = 2
+theme_override_constants/margin_left = 0
 theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 2
+theme_override_constants/margin_right = 0
 theme_override_constants/margin_bottom = 0
 
 [node name="VBox" type="VBoxContainer" parent="TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 4
 
 [node name="Row1" type="HBoxContainer" parent="TopBar/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
+
+[node name="Inset" type="Control" parent="TopBar/Margin/VBox/Row1"]
+custom_minimum_size = Vector2(8, 0)
+layout_mode = 2
 
 [node name="LblEraBadge" type="Label" parent="TopBar/Margin/VBox/Row1"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.97, 0.84, 0.56, 1)
+theme_override_font_sizes/font_size = 14
 text = "纪元 0 · 凡俗微末"
 
 [node name="LblSectBadge" type="Label" parent="TopBar/Margin/VBox/Row1"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.97, 0.84, 0.56, 1)
+theme_override_font_sizes/font_size = 13
 text = "[附属 0/2]"
 
 [node name="LblDaoTitle" type="Label" parent="TopBar/Margin/VBox/Row1"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.79, 0.89, 0.82, 1)
+theme_override_font_sizes/font_size = 14
 text = "尚未入仙道的凡俗小镇"
 clip_text = true
 
 [node name="LblYear" type="Label" parent="TopBar/Margin/VBox/Row1"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 14
 text = "第1年·1月1日·春"
 
 [node name="PeaceIcon" type="TextureRect" parent="TopBar/Margin/VBox/Row1"]
@@ -104,8 +108,8 @@ stretch_mode = 5
 
 [node name="LblCataclysmWarn" type="Label" parent="TopBar/Margin/VBox/Row1"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.79, 0.89, 0.82, 1)
+theme_override_font_sizes/font_size = 13
 text = "凡俗安宁"
 
 [node name="CataclysmBar" type="ProgressBar" parent="TopBar/Margin/VBox/Row1"]
@@ -116,90 +120,83 @@ size_flags_vertical = 4
 show_percentage = false
 
 [node name="BtnPause" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(44, 22)
+custom_minimum_size = Vector2(60, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 text = "暂停"
 
 [node name="BtnSpeed1" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(36, 22)
+custom_minimum_size = Vector2(40, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 button_pressed = true
-text = "1x"
+text = "1×"
 
 [node name="BtnSpeed2" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(36, 22)
+custom_minimum_size = Vector2(40, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
-text = "2x"
+text = "2×"
 
 [node name="BtnSpeed4" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(36, 22)
+custom_minimum_size = Vector2(40, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
-text = "4x"
+text = "4×"
 
 [node name="BtnSpeed8" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(36, 22)
+custom_minimum_size = Vector2(40, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
-text = "8x"
+text = "8×"
 
 [node name="BtnFastForward" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(56, 22)
+custom_minimum_size = Vector2(62, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 13
 text = "快进"
 
 [node name="BtnSettings" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(56, 22)
+custom_minimum_size = Vector2(62, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "托管"
-
-[node name="BtnFengshui" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(64, 22)
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-toggle_mode = true
-text = "堪舆[F]"
-
-[node name="BtnHudMinimal" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(64, 22)
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-toggle_mode = true
-text = "极简[H]"
-
-[node name="BtnHudScale" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(42, 22)
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "100%"
-
-[node name="BtnGM" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(36, 22)
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "GM"
+theme_override_font_sizes/font_size = 13
+text = "设置"
 
 [node name="BtnSaveLoad" type="Button" parent="TopBar/Margin/VBox/Row1"]
-custom_minimum_size = Vector2(44, 22)
+custom_minimum_size = Vector2(52, 26)
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 13
 text = "存档"
 
-[node name="Row2" type="HBoxContainer" parent="TopBar/Margin/VBox"]
+[node name="RightInset" type="Control" parent="TopBar/Margin/VBox/Row1"]
+custom_minimum_size = Vector2(8, 0)
 layout_mode = 2
-theme_override_constants/separation = 8
 
-[node name="IconStorage" type="TextureRect" parent="TopBar/Margin/VBox/Row2"]
+[node name="Ledger" type="PanelContainer" parent="TopBar/Margin/VBox"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+
+[node name="Tools" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Scroll" type="ScrollContainer" parent="TopBar/Margin/VBox/Ledger/Tools"]
+layout_mode = 2
+size_flags_horizontal = 3
+vertical_scroll_mode = 0
+follow_focus = true
+
+[node name="Row2" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll"]
+size_flags_vertical = 4
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="IconStorage" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 texture_filter = 1
 custom_minimum_size = Vector2(14, 14)
 layout_mode = 2
@@ -209,276 +206,310 @@ texture = ExtResource("27_storage")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ChipPop" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipPop" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="ValPop" type="Label" parent="TopBar/Margin/VBox/Row2/ChipPop"]
+[node name="ValPop" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipPop"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.23, 0.17, 0.10, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "人 5/8(80)"
 
-[node name="ChipGrain" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipGrain" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipGrain"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipGrain"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("2_grain")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValGrain" type="Label" parent="TopBar/Margin/VBox/Row2/ChipGrain"]
+[node name="ValGrain" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipGrain"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "粮 45"
 
-[node name="ChipWood" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipWood" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipWood"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipWood"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("3_wood")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValWood" type="Label" parent="TopBar/Margin/VBox/Row2/ChipWood"]
+[node name="ValWood" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipWood"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "木 30"
 
-[node name="ChipStone" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipStone" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipStone"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipStone"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("4_stone")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValStone" type="Label" parent="TopBar/Margin/VBox/Row2/ChipStone"]
+[node name="ValStone" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipStone"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "石 15"
 
-[node name="ChipCoal" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipCoal" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipCoal"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipCoal"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("25_coal")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValCoal" type="Label" parent="TopBar/Margin/VBox/Row2/ChipCoal"]
+[node name="ValCoal" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipCoal"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "煤 10"
 
-[node name="ChipSilver" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipSilver" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipSilver"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSilver"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("5_silver")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValSilver" type="Label" parent="TopBar/Margin/VBox/Row2/ChipSilver"]
+[node name="ValSilver" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSilver"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "银 25"
 
-[node name="ChipIron" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipIron" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipIron"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipIron"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("6_iron")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValIron" type="Label" parent="TopBar/Margin/VBox/Row2/ChipIron"]
+[node name="ValIron" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipIron"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "铁 0"
 
-[node name="ChipHerb" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipHerb" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipHerb"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipHerb"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("7_herb")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValHerb" type="Label" parent="TopBar/Margin/VBox/Row2/ChipHerb"]
+[node name="ValHerb" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipHerb"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "药 0"
 
-[node name="ChipSpirit" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipSpirit" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipSpirit"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSpirit"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("8_spirit")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValSpiritStone" type="Label" parent="TopBar/Margin/VBox/Row2/ChipSpirit"]
+[node name="ValSpiritStone" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSpirit"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.24, 0.42, 0.54, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "灵 0"
 
-[node name="ChipJade" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipJade" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipJade"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipJade"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("26_jade")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValSpiritJade" type="Label" parent="TopBar/Margin/VBox/Row2/ChipJade"]
+[node name="ValSpiritJade" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipJade"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.20, 0.44, 0.32, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "玉 0"
 
-[node name="ChipPill" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipPill" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipPill"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipPill"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("9_pill")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValPill" type="Label" parent="TopBar/Margin/VBox/Row2/ChipPill"]
+[node name="ValPill" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipPill"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "丹 0"
 
-[node name="ChipTalisman" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipTalisman" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipTalisman"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipTalisman"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("10_talisman")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValTalisman" type="Label" parent="TopBar/Margin/VBox/Row2/ChipTalisman"]
+[node name="ValTalisman" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipTalisman"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "符 0/0"
 
-[node name="ChipDemonCore" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipDemonCore" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipDemonCore"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipDemonCore"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("21_dcore")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValDemonCore" type="Label" parent="TopBar/Margin/VBox/Row2/ChipDemonCore"]
+[node name="ValDemonCore" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipDemonCore"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "妖丹 0"
 
-[node name="ChipBeastBlood" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipBeastBlood" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Row2/ChipBeastBlood"]
+[node name="Icon" type="TextureRect" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipBeastBlood"]
 texture_filter = 1
-custom_minimum_size = Vector2(13, 13)
+custom_minimum_size = Vector2(17, 17)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("22_bblood")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValBeastBlood" type="Label" parent="TopBar/Margin/VBox/Row2/ChipBeastBlood"]
+[node name="ValBeastBlood" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipBeastBlood"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.62, 0.33, 0.15, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "妖血 0"
 
-[node name="ChipAura" type="HBoxContainer" parent="TopBar/Margin/VBox/Row2"]
+[node name="ChipAura" type="HBoxContainer" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="ValAura" type="Label" parent="TopBar/Margin/VBox/Row2/ChipAura"]
+[node name="ValAura" type="Label" parent="TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipAura"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.25, 0.42, 0.31, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "灵气 10"
+
+[node name="BtnMiniObjectives" type="Button" parent="TopBar/Margin/VBox/Ledger/Tools"]
+visible = false
+custom_minimum_size = Vector2(104, 22)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_font_sizes/font_size = 11
+text = "阶段目标"
+
+[node name="BtnFengshui" type="Button" parent="TopBar/Margin/VBox/Ledger/Tools"]
+custom_minimum_size = Vector2(64, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+toggle_mode = true
+text = "堪舆 F"
+
+[node name="BtnHudMinimal" type="Button" parent="TopBar/Margin/VBox/Ledger/Tools"]
+custom_minimum_size = Vector2(64, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+toggle_mode = true
+text = "极简 H"
+
+[node name="BtnHudScale" type="Button" parent="TopBar/Margin/VBox/Ledger/Tools"]
+custom_minimum_size = Vector2(42, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "100%"
+
+[node name="BtnGM" type="Button" parent="TopBar/Margin/VBox/Ledger/Tools"]
+custom_minimum_size = Vector2(36, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "GM"
 
 [node name="TopLeftColumn" type="VBoxContainer" parent="."]
 layout_mode = 0
 offset_left = 10.0
-offset_top = 56.0
+offset_top = 76.0
 offset_right = 390.0
 mouse_filter = 2
 theme_override_constants/separation = 4
@@ -506,7 +537,7 @@ theme_override_constants/separation = 2
 [node name="LblLog1" type="Label" parent="TopLeftColumn/LogBanner/LogMargin/LogVBox"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "选中村民，右键采尽石块或草木，腾出空地建造。"
 autowrap_mode = 3
 
@@ -514,16 +545,8 @@ autowrap_mode = 3
 visible = false
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
-
-[node name="BtnMiniObjectives" type="Button" parent="TopLeftColumn"]
-visible = false
-custom_minimum_size = Vector2(104, 22)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_override_font_sizes/font_size = 11
-text = "阶段目标"
 
 [node name="ObjectiveCard" type="PanelContainer" parent="TopLeftColumn"]
 custom_minimum_size = Vector2(320, 0)
@@ -613,10 +636,10 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -260.0
-offset_top = 54.0
-offset_right = 260.0
-offset_bottom = 100.0
+offset_left = -240.0
+offset_top = 76.0
+offset_right = 240.0
+offset_bottom = 122.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -651,7 +674,7 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -318.0
-offset_top = 56.0
+offset_top = 76.0
 offset_right = -10.0
 offset_bottom = 456.0
 grow_horizontal = 0
@@ -810,7 +833,7 @@ anchor_bottom = 1.0
 offset_left = 10.0
 offset_top = -138.0
 offset_right = 450.0
-offset_bottom = -48.0
+offset_bottom = -56.0
 grow_vertical = 0
 
 [node name="SelMargin" type="MarginContainer" parent="SelectionPanel"]
@@ -976,7 +999,7 @@ anchor_bottom = 1.0
 offset_left = -184.0
 offset_top = -226.0
 offset_right = -10.0
-offset_bottom = -48.0
+offset_bottom = -56.0
 grow_horizontal = 0
 grow_vertical = 0
 
@@ -1096,10 +1119,10 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -340.0
+offset_left = -176.0
 offset_top = -76.0
-offset_right = 340.0
-offset_bottom = -48.0
+offset_right = 356.0
+offset_bottom = -56.0
 grow_horizontal = 2
 grow_vertical = 0
 
@@ -1111,120 +1134,120 @@ alignment = 1
 [node name="LblAutoDispatch" type="Label" parent="QuickDispatchBar/HBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
-theme_override_font_sizes/font_size = 10
-text = "快捷调动:"
+theme_override_font_sizes/font_size = 12
+text = "快捷调动"
 
 [node name="BtnAutoBalanced" type="Button" parent="QuickDispatchBar/HBox"]
 custom_minimum_size = Vector2(68, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "均衡自配"
 
 [node name="BtnAutoWood" type="Button" parent="QuickDispatchBar/HBox"]
 custom_minimum_size = Vector2(54, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "伐木"
 
 [node name="BtnAutoStone" type="Button" parent="QuickDispatchBar/HBox"]
 custom_minimum_size = Vector2(54, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "采石"
 
 [node name="BtnAutoGrain" type="Button" parent="QuickDispatchBar/HBox"]
 custom_minimum_size = Vector2(54, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "耕作"
 
 [node name="BtnAutoCoal" type="Button" parent="QuickDispatchBar/HBox"]
 custom_minimum_size = Vector2(54, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "采煤"
 
 [node name="BtnAutoIron" type="Button" parent="QuickDispatchBar/HBox"]
 custom_minimum_size = Vector2(54, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "采铁"
 
 [node name="BtnAutoHerb" type="Button" parent="QuickDispatchBar/HBox"]
 custom_minimum_size = Vector2(54, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 12
 text = "采药"
 
-[node name="BottomBar" type="PanelContainer" parent="."]
-texture_filter = 1
+[node name="Dock" type="CenterContainer" parent="."]
 layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
+anchors_preset = 12
 anchor_top = 1.0
-anchor_right = 0.5
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -396.0
-offset_top = -44.0
-offset_right = 396.0
-offset_bottom = -6.0
+offset_top = -52.0
+offset_bottom = -4.0
 grow_horizontal = 2
 grow_vertical = 0
+mouse_filter = 2
 
-[node name="HBox" type="HBoxContainer" parent="BottomBar"]
+[node name="BottomBar" type="PanelContainer" parent="Dock"]
+layout_mode = 2
+
+[node name="HBox" type="HBoxContainer" parent="Dock/BottomBar"]
 layout_mode = 2
 theme_override_constants/separation = 4
 alignment = 1
 
-[node name="BtnBuildTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnBuildTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "建造"
 
-[node name="BtnCardsTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnCardsTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "卡牌"
 
-[node name="BtnDisciplesTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnDisciplesTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "谱系"
 
-[node name="BtnAlchemyTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnAlchemyTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "丹火"
 
-[node name="BtnDiplomacyTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnDiplomacyTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "交涉"
 
-[node name="BtnEvoTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnEvoTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "道统"
 
-[node name="BtnCombatTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnCombatTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "斗法"
 
-[node name="BtnChronicleTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnChronicleTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(94, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "编年史"
 
-[node name="BtnDataTab" type="Button" parent="BottomBar/HBox"]
+[node name="BtnDataTab" type="Button" parent="Dock/BottomBar/HBox"]
 custom_minimum_size = Vector2(78, 28)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
@@ -1258,7 +1281,7 @@ grow_vertical = 2
 visible = false
 layout_mode = 0
 offset_left = 10.0
-offset_top = 132.0
+offset_top = 136.0
 offset_right = 390.0
 offset_bottom = 668.0
 
@@ -1359,7 +1382,7 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -356.0
-offset_top = 56.0
+offset_top = 76.0
 offset_right = -10.0
 offset_bottom = 266.0
 grow_horizontal = 0

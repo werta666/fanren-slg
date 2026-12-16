@@ -1,26 +1,29 @@
 extends Control
 
-## 标题页控制器：千里江山像素全景、墨漆雕花牌匾、太极八卦金印、世界种子输入、编年史、开场过渡跳转
+## 标题页与开局设置共用山门背景，返回主菜单时保留已选参数。
 
 const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 
 @onready var _main_card: PanelContainer = $CenterLayout/MainCard
-@onready var _seed_input: LineEdit = $CenterLayout/MainCard/CardMargin/CardVBox/SeedRow/SeedInput
-@onready var _btn_random_seed: Button = $CenterLayout/MainCard/CardMargin/CardVBox/SeedRow/BtnRandomSeed
-@onready var _btn_size_512: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize512
-@onready var _btn_size_1024: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize1024
-@onready var _btn_size_2048: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize2048
-@onready var _btn_size_4096: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize4096
-@onready var _btn_neighbors_0: Button = $CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow/BtnNeighbors0
-@onready var _btn_neighbors_2: Button = $CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow/BtnNeighbors2
-@onready var _btn_neighbors_3: Button = $CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow/BtnNeighbors3
-@onready var _btn_pace_standard: Button = $CenterLayout/MainCard/CardMargin/CardVBox/PaceRow/BtnPaceStandard
-@onready var _btn_pace_epic: Button = $CenterLayout/MainCard/CardMargin/CardVBox/PaceRow/BtnPaceEpic
-@onready var _btn_new_game: Button = $CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/BtnNewGame
-@onready var _btn_load_game: Button = $CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/BtnLoadGame
-@onready var _btn_chronicle: Button = $CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/BtnChronicle
-@onready var _btn_settings: Button = $CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/BtnSettings
-@onready var _btn_quit: Button = $CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/BtnQuit
+@onready var _card: VBoxContainer = $CenterLayout/MainCard/CardMargin/CardVBox
+@onready var _menu: VBoxContainer = _card.get_node("ButtonsBox")
+@onready var _setup: VBoxContainer = _card.get_node("Setup")
+@onready var _seed_input: LineEdit = _setup.get_node("SeedRow/SeedInput")
+@onready var _btn_random_seed: Button = _setup.get_node("SeedRow/BtnRandomSeed")
+@onready var _btn_size_512: Button = _setup.get_node("MapSizeRow/BtnSize512")
+@onready var _btn_size_1024: Button = _setup.get_node("MapSizeRow/BtnSize1024")
+@onready var _btn_size_2048: Button = _setup.get_node("MapSizeRow/BtnSize2048")
+@onready var _btn_size_4096: Button = _setup.get_node("MapSizeRow/BtnSize4096")
+@onready var _btn_neighbors_0: Button = _setup.get_node("NeighborRow/BtnNeighbors0")
+@onready var _btn_neighbors_2: Button = _setup.get_node("NeighborRow/BtnNeighbors2")
+@onready var _btn_neighbors_3: Button = _setup.get_node("NeighborRow/BtnNeighbors3")
+@onready var _btn_pace_standard: Button = _setup.get_node("PaceRow/BtnPaceStandard")
+@onready var _btn_pace_epic: Button = _setup.get_node("PaceRow/BtnPaceEpic")
+@onready var _btn_new_game: Button = _menu.get_node("BtnNewGame")
+@onready var _btn_load_game: Button = _menu.get_node("BtnLoadGame")
+@onready var _btn_chronicle: Button = _menu.get_node("Links/BtnChronicle")
+@onready var _btn_settings: Button = _menu.get_node("Links/BtnSettings")
+@onready var _btn_quit: Button = _menu.get_node("Links/BtnQuit")
 @onready var _cinematic_player: Node = $CinematicPlayer
 @onready var _modal_chronicle: Node = $ModalChronicle
 @onready var _modal_saveload: Node = $ModalSaveLoad
@@ -36,20 +39,21 @@ var _selected_era_pace: float = 1.0
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	XianxiaTheme.apply_panel_variant(_main_card, "scroll")
+	_main_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var seal := _card.get_node("Heading/Seal") as Label
+	seal.add_theme_stylebox_override("normal", XianxiaTheme.make_box(XianxiaTheme.CINNABAR, Color("#923621"), 1, 4, 4, 3))
+	_btn_new_game.add_theme_color_override("font_color", XianxiaTheme.BG_CARD)
+	_btn_new_game.add_theme_color_override("font_hover_color", Color("#ffda8b"))
+	_btn_new_game.add_theme_color_override("font_pressed_color", Color("#efbe6e"))
+	for link in [_btn_load_game, _btn_chronicle, _btn_settings, _btn_quit]:
+		link.add_theme_color_override("font_hover_color", XianxiaTheme.CINNABAR)
+		link.add_theme_stylebox_override("hover", XianxiaTheme.make_box(Color("#fff9e988"), Color.TRANSPARENT, 0, 4))
 	XianxiaTheme.apply_button_variant(_btn_random_seed, "jade")
-	XianxiaTheme.apply_button_variant(_btn_new_game, "gold")
-	if _btn_load_game:
-		XianxiaTheme.apply_button_variant(_btn_load_game, "jade")
-	XianxiaTheme.apply_button_variant(_btn_chronicle, "slate")
-	if _btn_settings:
-		XianxiaTheme.apply_button_variant(_btn_settings, "slate")
-		XianxiaTheme.set_btn_icon(_btn_settings, "ui_icon_settings")
-	XianxiaTheme.apply_button_variant(_btn_quit, "cinnabar")
-	XianxiaTheme.set_btn_icon(_btn_random_seed, "ui_tab_evo")
-	XianxiaTheme.set_btn_icon(_btn_new_game, "ui_icon_play")
-	XianxiaTheme.set_btn_icon(_btn_chronicle, "ui_tab_chronicle")
-	XianxiaTheme.set_btn_icon(_btn_quit, "ui_act_stop")
+	var start := _setup.get_node("Actions/BtnStart") as Button
+	XianxiaTheme.apply_button_variant(start, "jade")
+	start.pressed.connect(_on_new_game_pressed)
+	_setup.get_node("Actions/BtnBack").pressed.connect(_show_setup.bind(false))
+	_btn_new_game.pressed.connect(_show_setup.bind(true))
 
 	_btn_size_512.pressed.connect(func() -> void: _select_map_size(512))
 	_btn_size_1024.pressed.connect(func() -> void: _select_map_size(1024))
@@ -72,8 +76,6 @@ func _ready() -> void:
 
 	if _btn_random_seed:
 		_btn_random_seed.pressed.connect(_on_random_seed_pressed)
-	if _btn_new_game:
-		_btn_new_game.pressed.connect(_on_new_game_pressed)
 	if _btn_load_game:
 		_btn_load_game.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
@@ -92,6 +94,24 @@ func _ready() -> void:
 		_btn_quit.pressed.connect(_on_quit_pressed)
 	if _cinematic_player and _cinematic_player.has_signal("transition_finished"):
 		_cinematic_player.connect("transition_finished", _on_transition_finished)
+
+
+func _show_setup(open: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	_menu.visible = not open
+	_setup.visible = open
+	_card.get_node("LblSubtitle").visible = not open
+	if open:
+		_seed_input.grab_focus()
+		_seed_input.select_all()
+	else:
+		_btn_new_game.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _setup.visible and not _is_starting and event.is_action_pressed("ui_cancel"):
+		_show_setup(false)
+		get_viewport().set_input_as_handled()
 
 
 func _randomize_seed() -> void:

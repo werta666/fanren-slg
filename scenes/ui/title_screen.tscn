@@ -1,12 +1,18 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="1_title"]
-[ext_resource type="Script" path="res://scripts/ui/bagua_seal.gd" id="2_bagua"]
+[ext_resource type="Texture2D" path="res://assets/ui/jade_ribbon.svg" id="2_ribbon"]
 [ext_resource type="PackedScene" path="res://scenes/ui/cinematic_player.tscn" id="3_cine"]
 [ext_resource type="PackedScene" path="res://scenes/ui/modal_chronicle.tscn" id="4_chr"]
-[ext_resource type="Texture2D" path="res://assets/ui/ui_gq_title_bg.png" id="5_bg"]
+[ext_resource type="Texture2D" path="res://assets/ui/jade_valley.png" id="5_bg"]
 [ext_resource type="PackedScene" path="res://scenes/ui/modal_saveload.tscn" id="6_sl"]
 [ext_resource type="PackedScene" path="res://scenes/ui/modal_settings.tscn" id="7_mset"]
+
+[sub_resource type="SystemFont" id="Brush"]
+font_names = PackedStringArray("STXingkai", "华文行楷", "STKaiti", "KaiTi", "Kaiti SC", "Noto Serif CJK SC", "SimSun")
+
+[sub_resource type="StyleBoxTexture" id="Ribbon"]
+texture = ExtResource("2_ribbon")
 
 [node name="TitleScreen" type="Control"]
 layout_mode = 3
@@ -18,7 +24,7 @@ grow_vertical = 2
 script = ExtResource("1_title")
 
 [node name="Background" type="TextureRect" parent="."]
-texture_filter = 0
+texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -29,204 +35,221 @@ texture = ExtResource("5_bg")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="Vignette" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.03, 0.05, 0.07, 0.28)
-
 [node name="CenterLayout" type="CenterContainer" parent="."]
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
+anchor_right = 0.44
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="MainCard" type="PanelContainer" parent="CenterLayout"]
-texture_filter = 1
-custom_minimum_size = Vector2(620, 540)
+custom_minimum_size = Vector2(440, 0)
 layout_mode = 2
 
 [node name="CardMargin" type="MarginContainer" parent="CenterLayout/MainCard"]
 layout_mode = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 10
 
 [node name="CardVBox" type="VBoxContainer" parent="CenterLayout/MainCard/CardMargin"]
 layout_mode = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 20
+
+[node name="Heading" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+layout_mode = 2
 alignment = 1
+theme_override_constants/separation = 8
 
-[node name="BaguaWrap" type="CenterContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+[node name="LblMainTitle" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/Heading"]
 layout_mode = 2
+theme_override_fonts/font = SubResource("Brush")
+theme_override_font_sizes/font_size = 96
+text = "万古仙途"
 
-[node name="BaguaSeal" type="Control" parent="CenterLayout/MainCard/CardMargin/CardVBox/BaguaWrap"]
-custom_minimum_size = Vector2(118, 118)
+[node name="Seal" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/Heading"]
 layout_mode = 2
-script = ExtResource("2_bagua")
-
-[node name="LblMainTitle" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.47, 0.31, 0.12, 1)
-theme_override_font_sizes/font_size = 28
-text = "《万古仙途·道统演化》"
+theme_override_fonts/font = SubResource("Brush")
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 0.95, 0.82, 1)
+theme_override_constants/line_spacing = -1
+text = "道统\n演化"
 horizontal_alignment = 1
 
 [node name="LblSubtitle" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.20, 0.44, 0.32, 1)
-theme_override_font_sizes/font_size = 15
-text = "凡俗起微末 · 宗门模拟经营 · 天道卡牌羁绊 · 天骄修仙"
+theme_override_colors/font_color = Color(0.32, 0.31, 0.22, 1)
+theme_override_font_sizes/font_size = 16
+text = "凡 俗 起 微 末　 ·　 举 派 入 青 冥"
 horizontal_alignment = 1
 
-[node name="SeedRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+[node name="ButtonsBox" type="VBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Gap" type="Control" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+
+[node name="BtnNewGame" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
+texture_filter = 2
+custom_minimum_size = Vector2(360, 64)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_styles/normal = SubResource("Ribbon")
+theme_override_styles/hover = SubResource("Ribbon")
+theme_override_styles/pressed = SubResource("Ribbon")
+theme_override_font_sizes/font_size = 24
+text = "开启新仙途"
+
+[node name="BtnLoadGame" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
+custom_minimum_size = Vector2(260, 48)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 20
+text = "读 取 存 档"
+flat = true
+
+[node name="Links" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="BtnChronicle" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/Links"]
+layout_mode = 2
+custom_minimum_size = Vector2(94, 38)
+theme_override_font_sizes/font_size = 15
+text = "编年史"
+flat = true
+
+[node name="BtnSettings" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/Links"]
+layout_mode = 2
+custom_minimum_size = Vector2(94, 38)
+theme_override_font_sizes/font_size = 15
+text = "游戏设置"
+flat = true
+
+[node name="BtnQuit" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox/Links"]
+layout_mode = 2
+custom_minimum_size = Vector2(94, 38)
+theme_override_font_sizes/font_size = 15
+text = "退出游戏"
+flat = true
+
+[node name="Setup" type="VBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="SeedRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="LblSeed" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/SeedRow"]
+[node name="LblSeed" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/SeedRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "天命种子"
 
-[node name="SeedInput" type="LineEdit" parent="CenterLayout/MainCard/CardMargin/CardVBox/SeedRow"]
+[node name="SeedInput" type="LineEdit" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/SeedRow"]
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "输入数字或词句作为世界种子"
+placeholder_text = "数字或词句"
 alignment = 1
 
-[node name="BtnRandomSeed" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/SeedRow"]
-custom_minimum_size = Vector2(124, 38)
+[node name="BtnRandomSeed" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/SeedRow"]
+custom_minimum_size = Vector2(70, 38)
 layout_mode = 2
-text = "随机天命"
+text = "随机"
 
-[node name="MapSizeRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+[node name="MapSizeRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="LblMapSize" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
+[node name="LblMapSize" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/MapSizeRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "山河尺度"
 
-[node name="BtnSize512" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnSize512" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/MapSizeRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "512"
 
-[node name="BtnSize1024" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnSize1024" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/MapSizeRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "1024"
 
-[node name="BtnSize2048" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnSize2048" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/MapSizeRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "2048"
 
-[node name="BtnSize4096" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnSize4096" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/MapSizeRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "4096"
 
-[node name="NeighborRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+[node name="NeighborRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="LblNeighbors" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow"]
+[node name="LblNeighbors" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/NeighborRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
 text = "邻邦村落"
 
-[node name="BtnNeighbors0" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnNeighbors0" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/NeighborRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "0个 (独修)"
+text = "独修"
 
-[node name="BtnNeighbors2" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnNeighbors2" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/NeighborRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "2个 (默认)"
+text = "2 个"
 
-[node name="BtnNeighbors3" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnNeighbors3" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/NeighborRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "3个 (争雄)"
+text = "3 个"
 
-[node name="PaceRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+[node name="PaceRow" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="LblPace" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/PaceRow"]
+[node name="LblPace" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/PaceRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.30, 0.16, 1)
-text = "纪元节奏"
+text = "晋升年限"
 
-[node name="BtnPaceStandard" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/PaceRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnPaceStandard" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/PaceRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "标准 50年"
+text = "标准 · 1 倍"
 
-[node name="BtnPaceEpic" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/PaceRow"]
-custom_minimum_size = Vector2(0, 32)
+[node name="BtnPaceEpic" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/PaceRow"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "史诗 100年"
+text = "史诗 · 2 倍"
 
-[node name="ButtonsBox" type="VBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
+[node name="Actions" type="HBoxContainer" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 12
 
-[node name="BtnNewGame" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
-custom_minimum_size = Vector2(0, 38)
+[node name="BtnBack" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/Actions"]
+custom_minimum_size = Vector2(112, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "开启新仙途"
+text = "返回"
 
-[node name="BtnLoadGame" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
-custom_minimum_size = Vector2(0, 34)
+[node name="BtnStart" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/Setup/Actions"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "读取存档"
-
-[node name="BtnChronicle" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "万古编年史"
-
-[node name="BtnSettings" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "画面与游戏设置"
-
-[node name="BtnQuit" type="Button" parent="CenterLayout/MainCard/CardMargin/CardVBox/ButtonsBox"]
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "退出红尘"
-
-[node name="LblVersion" type="Label" parent="CenterLayout/MainCard/CardMargin/CardVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.45, 0.37, 0.26, 1)
-theme_override_font_sizes/font_size = 12
-text = "v3.0 千里江山像素重制版 · 1280x720"
-horizontal_alignment = 1
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "开辟山门"
 
 [node name="ModalChronicle" parent="." instance=ExtResource("4_chr")]
 visible = false

@@ -10,22 +10,10 @@ const MAX_LOG_HISTORY := 60
 
 const RES_GROUP_DEFS := [["all", "全部"], ["base", "基础"], ["spirit", "修仙"], ["war", "战备"]]
 const NAV_GROUP_DEFS := {
-	"build": {"name": "营造", "icon": "ui_tab_build", "members": ["build", "data"]},
-	"people": {"name": "人物", "icon": "ui_tab_family", "members": ["disciples", "cards"]},
-	"cultivate": {"name": "修行", "icon": "ui_tab_alchemy", "members": ["alchemy", "evo", "combat"]},
-	"sect": {"name": "宗门", "icon": "ui_icon_diplomacy", "members": ["diplomacy", "chronicle"]},
-}
-const CULTIVATOR_ORDER_LABELS := {
-	"idle": "待命",
-	"meditate": "打坐吐纳",
-	"seclude": "闭关冲关",
-	"study": "参悟功法",
-	"brew": "驻炉炼丹",
-	"craft": "画符温器",
-	"sword_patrol": "御剑巡山",
-	"build": "协助营建",
-	"explore_cave": "探洞寻宝",
-	"heal_patients": "悬壶行医",
+	"build": {"name": "营造", "members": ["build", "data"]},
+	"people": {"name": "人物", "members": ["disciples", "cards"]},
+	"cultivate": {"name": "修行", "members": ["alchemy", "evo", "combat"]},
+	"sect": {"name": "宗门", "members": ["diplomacy", "chronicle"]},
 }
 const CAP_LABELS := {
 	"grain": "灵谷", "wood": "灵木", "stone": "青石", "coal": "焦煤",
@@ -34,11 +22,11 @@ const CAP_LABELS := {
 }
 
 @onready var _top_bar: PanelContainer = $TopBar
-@onready var _bottom_bar: PanelContainer = $BottomBar
+@onready var _bottom_bar: PanelContainer = $Dock/BottomBar
 @onready var _top_left_col: VBoxContainer = $TopLeftColumn
 @onready var _log_banner: PanelContainer = $TopLeftColumn/LogBanner
-@onready var _resource_row: HBoxContainer = $TopBar/Margin/VBox/Row2
-@onready var _icon_storage: TextureRect = $TopBar/Margin/VBox/Row2/IconStorage
+@onready var _resource_row: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2
+@onready var _icon_storage: TextureRect = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/IconStorage
 
 @onready var _lbl_era_badge: Label = $TopBar/Margin/VBox/Row1/LblEraBadge
 @onready var _lbl_sect_badge: Label = $TopBar/Margin/VBox/Row1/LblSectBadge
@@ -54,48 +42,49 @@ const CAP_LABELS := {
 @onready var _btn_speed8: Button = $TopBar/Margin/VBox/Row1/BtnSpeed8
 @onready var _btn_fast_forward: Button = $TopBar/Margin/VBox/Row1/BtnFastForward
 @onready var _btn_settings: Button = $TopBar/Margin/VBox/Row1/BtnSettings
-@onready var _btn_fengshui: Button = $TopBar/Margin/VBox/Row1/BtnFengshui
-@onready var _btn_hud_minimal: Button = $TopBar/Margin/VBox/Row1/BtnHudMinimal
-@onready var _btn_hud_scale: Button = $TopBar/Margin/VBox/Row1/BtnHudScale
-@onready var _btn_gm: Button = $TopBar/Margin/VBox/Row1/BtnGM
+@onready var _btn_fengshui: Button = $TopBar/Margin/VBox/Ledger/Tools/BtnFengshui
+@onready var _btn_hud_minimal: Button = $TopBar/Margin/VBox/Ledger/Tools/BtnHudMinimal
+@onready var _btn_hud_scale: Button = $TopBar/Margin/VBox/Ledger/Tools/BtnHudScale
+@onready var _btn_gm: Button = $TopBar/Margin/VBox/Ledger/Tools/BtnGM
 @onready var _btn_save_load: Button = $TopBar/Margin/VBox/Row1/BtnSaveLoad
 
-@onready var _chip_pop: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipPop
-@onready var _chip_grain: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipGrain
-@onready var _chip_wood: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipWood
-@onready var _chip_stone: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipStone
-@onready var _chip_coal: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipCoal
-@onready var _chip_silver: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipSilver
-@onready var _chip_iron: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipIron
-@onready var _chip_herb: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipHerb
-@onready var _chip_spirit: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipSpirit
-@onready var _chip_jade: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipJade
-@onready var _chip_pill: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipPill
-@onready var _chip_talisman: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipTalisman
-@onready var _chip_demon_core: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipDemonCore
-@onready var _chip_beast_blood: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipBeastBlood
-@onready var _chip_aura: HBoxContainer = $TopBar/Margin/VBox/Row2/ChipAura
+@onready var _chip_pop: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipPop
+@onready var _chip_grain: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipGrain
+@onready var _chip_wood: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipWood
+@onready var _chip_stone: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipStone
+@onready var _chip_coal: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipCoal
+@onready var _chip_silver: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSilver
+@onready var _chip_iron: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipIron
+@onready var _chip_herb: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipHerb
+@onready var _chip_spirit: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSpirit
+@onready var _chip_jade: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipJade
+@onready var _chip_pill: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipPill
+@onready var _chip_talisman: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipTalisman
+@onready var _chip_demon_core: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipDemonCore
+@onready var _chip_beast_blood: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipBeastBlood
+@onready var _chip_aura: HBoxContainer = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipAura
 
-@onready var _val_pop: Label = $TopBar/Margin/VBox/Row2/ChipPop/ValPop
-@onready var _val_grain: Label = $TopBar/Margin/VBox/Row2/ChipGrain/ValGrain
-@onready var _val_wood: Label = $TopBar/Margin/VBox/Row2/ChipWood/ValWood
-@onready var _val_stone: Label = $TopBar/Margin/VBox/Row2/ChipStone/ValStone
-@onready var _val_coal: Label = $TopBar/Margin/VBox/Row2/ChipCoal/ValCoal
-@onready var _val_silver: Label = $TopBar/Margin/VBox/Row2/ChipSilver/ValSilver
-@onready var _val_iron: Label = $TopBar/Margin/VBox/Row2/ChipIron/ValIron
-@onready var _val_herb: Label = $TopBar/Margin/VBox/Row2/ChipHerb/ValHerb
-@onready var _val_spirit_stone: Label = $TopBar/Margin/VBox/Row2/ChipSpirit/ValSpiritStone
-@onready var _val_spirit_jade: Label = $TopBar/Margin/VBox/Row2/ChipJade/ValSpiritJade
-@onready var _val_pill: Label = $TopBar/Margin/VBox/Row2/ChipPill/ValPill
-@onready var _val_talisman: Label = $TopBar/Margin/VBox/Row2/ChipTalisman/ValTalisman
-@onready var _val_demon_core: Label = $TopBar/Margin/VBox/Row2/ChipDemonCore/ValDemonCore
-@onready var _val_beast_blood: Label = $TopBar/Margin/VBox/Row2/ChipBeastBlood/ValBeastBlood
-@onready var _val_aura: Label = $TopBar/Margin/VBox/Row2/ChipAura/ValAura
+@onready var _val_pop: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipPop/ValPop
+@onready var _val_grain: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipGrain/ValGrain
+@onready var _val_wood: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipWood/ValWood
+@onready var _val_stone: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipStone/ValStone
+@onready var _val_coal: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipCoal/ValCoal
+@onready var _val_silver: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSilver/ValSilver
+@onready var _val_iron: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipIron/ValIron
+@onready var _val_herb: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipHerb/ValHerb
+@onready var _val_spirit_stone: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipSpirit/ValSpiritStone
+@onready var _val_spirit_jade: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipJade/ValSpiritJade
+@onready var _val_pill: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipPill/ValPill
+@onready var _val_talisman: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipTalisman/ValTalisman
+@onready var _val_demon_core: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipDemonCore/ValDemonCore
+@onready var _val_beast_blood: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipBeastBlood/ValBeastBlood
+@onready var _val_aura: Label = $TopBar/Margin/VBox/Ledger/Tools/Scroll/Row2/ChipAura/ValAura
 
 @onready var _lbl_log1: Label = $TopLeftColumn/LogBanner/LogMargin/LogVBox/LblLog1
 @onready var _lbl_log2: Label = $TopLeftColumn/LogBanner/LogMargin/LogVBox/LblLog2
-@onready var _btn_mini_obj: Button = $TopLeftColumn/BtnMiniObjectives
+@onready var _btn_mini_obj: Button = $TopBar/Margin/VBox/Ledger/Tools/BtnMiniObjectives
 @onready var _objective_card: PanelContainer = $TopLeftColumn/ObjectiveCard
+@onready var _obj_title: Label = $TopLeftColumn/ObjectiveCard/ObjMargin/ObjVBox/ObjHeader/LblObjTitle
 @onready var _btn_idle_workers: Button = $TopLeftColumn/ObjectiveCard/ObjMargin/ObjVBox/ObjHeader/BtnIdleWorkers
 @onready var _btn_activity_toggle: Button = $TopLeftColumn/ObjectiveCard/ObjMargin/ObjVBox/ObjHeader/BtnActivityToggle
 @onready var _btn_toggle_objectives: Button = $TopLeftColumn/ObjectiveCard/ObjMargin/ObjVBox/ObjHeader/BtnToggleObjectives
@@ -179,15 +168,15 @@ var _cult_page: int = 0
 @onready var _chk_stop_major: CheckBox = $SkipPopupPanel/Margin/VBox/ChkStopOnMajor
 @onready var _btn_confirm_skip: Button = $SkipPopupPanel/Margin/VBox/BtnConfirmSkip
 
-@onready var _btn_build_tab: Button = $BottomBar/HBox/BtnBuildTab
-@onready var _btn_cards_tab: Button = $BottomBar/HBox/BtnCardsTab
-@onready var _btn_disciples_tab: Button = $BottomBar/HBox/BtnDisciplesTab
-@onready var _btn_alchemy_tab: Button = $BottomBar/HBox/BtnAlchemyTab
-@onready var _btn_diplomacy_tab: Button = $BottomBar/HBox/BtnDiplomacyTab
-@onready var _btn_evo_tab: Button = $BottomBar/HBox/BtnEvoTab
-@onready var _btn_combat_tab: Button = $BottomBar/HBox/BtnCombatTab
-@onready var _btn_chronicle_tab: Button = $BottomBar/HBox/BtnChronicleTab
-@onready var _btn_data_tab: Button = $BottomBar/HBox/BtnDataTab
+@onready var _btn_build_tab: Button = $Dock/BottomBar/HBox/BtnBuildTab
+@onready var _btn_cards_tab: Button = $Dock/BottomBar/HBox/BtnCardsTab
+@onready var _btn_disciples_tab: Button = $Dock/BottomBar/HBox/BtnDisciplesTab
+@onready var _btn_alchemy_tab: Button = $Dock/BottomBar/HBox/BtnAlchemyTab
+@onready var _btn_diplomacy_tab: Button = $Dock/BottomBar/HBox/BtnDiplomacyTab
+@onready var _btn_evo_tab: Button = $Dock/BottomBar/HBox/BtnEvoTab
+@onready var _btn_combat_tab: Button = $Dock/BottomBar/HBox/BtnCombatTab
+@onready var _btn_chronicle_tab: Button = $Dock/BottomBar/HBox/BtnChronicleTab
+@onready var _btn_data_tab: Button = $Dock/BottomBar/HBox/BtnDataTab
 
 @onready var _panel_build: PanelContainer = $Panels/PanelBuild
 @onready var _panel_cards: PanelContainer = $Panels/PanelCards
@@ -241,7 +230,6 @@ var _res_group_buttons: Dictionary = {}
 var _chip_groups: Dictionary = {}
 var _nav_group_buttons: Dictionary = {}
 var _nav_member_buttons: Dictionary = {}
-var _nav_member_bar: PanelContainer = null
 var _nav_member_hbox: HBoxContainer = null
 var _btn_obj_more: Button = null
 var _obj_show_all: bool = false
@@ -276,7 +264,7 @@ var _exp_report_body: RichTextLabel = null
 
 func _ready() -> void:
 	theme = XianxiaTheme.create_theme()
-	_apply_pixel_9slice_skins()
+	_apply_hud_styles()
 	_ensure_resource_groups()
 	_ensure_bottom_nav_groups()
 	_ensure_log_history_ui()
@@ -286,10 +274,15 @@ func _ready() -> void:
 	_sync_all_from_state()
 
 
-func _apply_pixel_9slice_skins() -> void:
-	XianxiaTheme.apply_panel_variant(_top_bar, "topbar")
-	XianxiaTheme.apply_panel_variant(_bottom_bar, "dock")
-	var log_sb := XianxiaTheme.make_box(Color(0.86, 0.78, 0.60, 0.94), Color(0.42, 0.30, 0.16, 0.9), 1, 2, 6, 3)
+func _apply_hud_styles() -> void:
+	var top := XianxiaTheme.make_box(XianxiaTheme.BG_DEEP, Color.TRANSPARENT, 0, 0, 0, 4)
+	top.content_margin_bottom = 1
+	_top_bar.add_theme_stylebox_override("panel", top)
+	var ledger := XianxiaTheme.make_box(XianxiaTheme.BG_PANEL, XianxiaTheme.BRASS, 0, 0, 12, 4)
+	ledger.border_width_top = 1
+	$TopBar/Margin/VBox/Ledger.add_theme_stylebox_override("panel", ledger)
+	_bottom_bar.add_theme_stylebox_override("panel", XianxiaTheme.make_box(XianxiaTheme.BG_DEEP, XianxiaTheme.BRASS, 1, 5, 8, 5))
+	var log_sb := XianxiaTheme.make_box(Color("#f5efdeef"), XianxiaTheme.BRASS, 1, 4, 6, 3)
 	_log_banner.add_theme_stylebox_override("panel", log_sb)
 	XianxiaTheme.apply_panel_variant(_objective_card, "banner")
 	XianxiaTheme.apply_panel_variant(_blueprint_banner, "card")
@@ -299,33 +292,18 @@ func _apply_pixel_9slice_skins() -> void:
 	XianxiaTheme.apply_panel_variant(_skip_popup, "lacquer")
 	XianxiaTheme.apply_bar_variant(_cataclysm_bar, "gold")
 
-	XianxiaTheme.apply_compact_button_variant(_btn_pause, "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed1, "gold")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed2, "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed4, "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed8, "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_fast_forward, "gold")
-	XianxiaTheme.apply_compact_button_variant(_btn_settings, "slate")
+	XianxiaTheme.apply_compact_button_variant(_btn_fast_forward, "ink")
+	XianxiaTheme.apply_compact_button_variant(_btn_settings, "ink")
 	XianxiaTheme.apply_compact_button_variant(_btn_fengshui, "slate")
 	XianxiaTheme.apply_compact_button_variant(_btn_hud_minimal, "slate")
 	XianxiaTheme.apply_compact_button_variant(_btn_hud_scale, "slate")
 	if _btn_gm:
-		XianxiaTheme.apply_compact_button_variant(_btn_gm, "gold")
+		XianxiaTheme.apply_compact_button_variant(_btn_gm, "slate")
 	if _btn_save_load:
 		XianxiaTheme.apply_compact_button_variant(_btn_save_load, "jade")
 
-	XianxiaTheme.set_btn_icon(_btn_pause, "ui_icon_pause")
-	XianxiaTheme.set_btn_icon(_btn_speed1, "ui_icon_play")
-	XianxiaTheme.set_btn_icon(_btn_speed2, "ui_icon_fast")
-	XianxiaTheme.set_btn_icon(_btn_speed4, "ui_icon_fast")
-	XianxiaTheme.set_btn_icon(_btn_speed8, "ui_icon_fast")
-	XianxiaTheme.set_btn_icon(_btn_fast_forward, "ui_icon_skip")
-	XianxiaTheme.set_btn_icon(_btn_settings, "ui_icon_settings")
-	XianxiaTheme.set_btn_icon(_btn_fengshui, "ui_icon_fengshui")
-	XianxiaTheme.set_btn_icon(_btn_hud_minimal, "ui_icon_hud_minimal")
-	for top_btn in [_btn_pause, _btn_speed1, _btn_speed2, _btn_speed4, _btn_speed8, _btn_fast_forward, _btn_settings, _btn_fengshui, _btn_hud_minimal]:
-		if top_btn:
-			top_btn.expand_icon = true
+	_btn_pause.tooltip_text = "暂停，按空格键可暂停或继续"
+	_btn_settings.tooltip_text = "画面与托管设置"
 
 	XianxiaTheme.apply_compact_button_variant(_btn_close_skip, "cinnabar")
 	for sp_btn in [_btn_skip7, _btn_skip15, _btn_skip30, _btn_skip90, _btn_skip180, _btn_skip360]:
@@ -421,11 +399,11 @@ func _apply_pixel_9slice_skins() -> void:
 	if _btn_fengshui and _btn_fengshui.get_parent():
 		_btn_heat_overlay = Button.new()
 		_btn_heat_overlay.name = "BtnHeatOverlay"
-		_btn_heat_overlay.text = "[T]温度"
+		_btn_heat_overlay.text = "温度 T"
 		_btn_heat_overlay.toggle_mode = true
 		_btn_heat_overlay.tooltip_text = "显示取暖热力图与防冻灵阵覆盖范围 (快捷键 T)"
 		_btn_heat_overlay.custom_minimum_size = Vector2(64, 24)
-		_btn_heat_overlay.add_theme_font_size_override("font_size", 11)
+		_btn_heat_overlay.add_theme_font_size_override("font_size", 12)
 		XianxiaTheme.apply_compact_button_variant(_btn_heat_overlay, "slate")
 		_btn_fengshui.get_parent().add_child(_btn_heat_overlay)
 
@@ -607,7 +585,7 @@ func _connect_controls() -> void:
 		_toggle_hud_scale()
 	)
 	if _quick_dispatch_bar:
-		XianxiaTheme.apply_panel_variant(_quick_dispatch_bar, "lacquer")
+		XianxiaTheme.apply_panel_variant(_quick_dispatch_bar, "card")
 	if _cult_sel_panel:
 		XianxiaTheme.apply_panel_variant(_cult_sel_panel, "lacquer")
 	var dispatch_pairs := [
@@ -791,16 +769,19 @@ func _connect_controls() -> void:
 	$Panels.add_child(_panel_world_atlas)
 	_panel_world_atlas.visibility_changed.connect(_refresh_panel_overlays)
 	_btn_world_atlas_tab = Button.new()
-	_btn_world_atlas_tab.custom_minimum_size = Vector2(96, 28)
-	_btn_world_atlas_tab.add_theme_font_size_override("font_size", 12)
-	$BottomBar/HBox.add_theme_constant_override("separation", 6)
-	$BottomBar/HBox.add_child(_btn_world_atlas_tab)
+	_btn_world_atlas_tab.custom_minimum_size = Vector2(136, 34)
+	_btn_world_atlas_tab.icon = preload("res://assets/icons/jade_atlas.svg")
+	_btn_world_atlas_tab.expand_icon = true
+	_btn_world_atlas_tab.add_theme_font_size_override("font_size", 14)
+	XianxiaTheme.apply_compact_button_variant(_btn_world_atlas_tab, "ink")
+	$Dock/BottomBar/HBox.add_theme_constant_override("separation", 6)
+	$Dock/BottomBar/HBox.add_child(_btn_world_atlas_tab)
+	$Dock/BottomBar/HBox.move_child(_nav_member_hbox, -1)
 	var sync_atlas_btn := func() -> void:
 		if not is_instance_valid(_btn_world_atlas_tab):
 			return
 		var era_ok: bool = WorldTravelSystem.is_world_unlocked(GameState)
 		_btn_world_atlas_tab.text = "九州舆图" if era_ok else "🔒 九州舆图"
-		XianxiaTheme.apply_compact_button_variant(_btn_world_atlas_tab, "gold" if era_ok else "slate")
 		_btn_world_atlas_tab.modulate = Color(1, 1, 1, 1) if era_ok else Color(0.68, 0.70, 0.75, 0.85)
 	sync_atlas_btn.call()
 	GameState.era_changed.connect(func(_e: int, _info: Dictionary) -> void:
@@ -1026,8 +1007,6 @@ func _set_hud_minimal(enabled: bool) -> void:
 	if _btn_hud_minimal:
 		_btn_hud_minimal.set_pressed_no_signal(enabled)
 		XianxiaTheme.apply_compact_button_variant(_btn_hud_minimal, "jade" if enabled else "slate")
-	if _minimap_panel:
-		_minimap_panel.visible = not enabled
 	if _log_banner:
 		_log_banner.visible = (not enabled) and (not _log_lines.is_empty())
 	if _log_history_panel and enabled:
@@ -1056,9 +1035,6 @@ func _toggle_hud_scale() -> void:
 	if _bottom_bar:
 		_bottom_bar.pivot_offset = Vector2(_bottom_bar.size.x * 0.5, _bottom_bar.size.y)
 		_bottom_bar.scale = s
-	if _nav_member_bar:
-		_nav_member_bar.pivot_offset = Vector2(_nav_member_bar.size.x * 0.5, _nav_member_bar.size.y)
-		_nav_member_bar.scale = s
 
 
 func open_resident_inspector(uid: int) -> void:
@@ -1162,6 +1138,9 @@ func _refresh_progression_locks() -> void:
 func _refresh_panel_overlays() -> void:
 	_refresh_tab_highlights()
 	var any_panel := _is_any_bottom_panel_visible()
+	var map_visible := not any_panel or _panel_build.visible
+	_top_left_col.visible = map_visible
+	_minimap_panel.visible = map_visible and not _hud_minimal
 	if _objective_card:
 		_objective_card.visible = (not _hud_minimal) and (not any_panel)
 	if _btn_mini_obj:
@@ -1233,29 +1212,12 @@ func _refresh_tab_highlights() -> void:
 func _ensure_bottom_nav_groups() -> void:
 	if not _nav_group_buttons.is_empty():
 		return
-	_nav_member_bar = PanelContainer.new()
-	_nav_member_bar.name = "NavMemberBar"
-	_nav_member_bar.visible = false
-	_nav_member_bar.anchor_left = 0.5
-	_nav_member_bar.anchor_top = 1.0
-	_nav_member_bar.anchor_right = 0.5
-	_nav_member_bar.anchor_bottom = 1.0
-	_nav_member_bar.offset_left = -170.0
-	_nav_member_bar.offset_top = -82.0
-	_nav_member_bar.offset_right = 170.0
-	_nav_member_bar.offset_bottom = -50.0
-	_nav_member_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_nav_member_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	XianxiaTheme.apply_panel_variant(_nav_member_bar, "dock")
-
 	_nav_member_hbox = HBoxContainer.new()
-	_nav_member_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_nav_member_hbox.name = "Subnav"
+	_nav_member_hbox.visible = false
 	_nav_member_hbox.add_theme_constant_override("separation", 4)
-	_nav_member_bar.add_child(_nav_member_hbox)
-	add_child(_nav_member_bar)
-	var modals := get_node_or_null("Modals")
-	if modals:
-		move_child(_nav_member_bar, modals.get_index())
+	_nav_member_hbox.add_child(VSeparator.new())
+	$Dock/BottomBar/HBox.add_child(_nav_member_hbox)
 
 	var member_map := {
 		"build": _btn_build_tab, "cards": _btn_cards_tab, "disciples": _btn_disciples_tab,
@@ -1267,12 +1229,12 @@ func _ensure_bottom_nav_groups() -> void:
 		if b == null:
 			continue
 		b.reparent(_nav_member_hbox, false)
-		b.custom_minimum_size = Vector2(86, 24)
-		b.add_theme_font_size_override("font_size", 11)
+		b.custom_minimum_size = Vector2(108, 30)
+		b.add_theme_font_size_override("font_size", 13)
 		b.visible = false
 		_nav_member_buttons[String(key)] = b
 
-	var hbox := $BottomBar/HBox as HBoxContainer
+	var hbox := $Dock/BottomBar/HBox as HBoxContainer
 	if hbox == null:
 		return
 	for gk in NAV_GROUP_DEFS.keys():
@@ -1280,12 +1242,16 @@ func _ensure_bottom_nav_groups() -> void:
 		var gb := Button.new()
 		gb.name = "BtnNavGroup_" + String(gk)
 		gb.text = String(info.name)
-		gb.custom_minimum_size = Vector2(116, 28)
-		gb.add_theme_font_size_override("font_size", 12)
-		gb.tooltip_text = "%s：%s" % [String(info.name), " / ".join(info.members)]
-		XianxiaTheme.apply_compact_button_variant(gb, "slate")
-		XianxiaTheme.set_btn_icon(gb, String(info.icon))
+		gb.custom_minimum_size = Vector2(110, 34)
+		gb.add_theme_font_size_override("font_size", 15)
+		var names := PackedStringArray()
+		for key in info.members:
+			names.append(member_map[key].text)
+		gb.tooltip_text = " / ".join(names)
+		XianxiaTheme.apply_compact_button_variant(gb, "ink")
+		gb.icon = XianxiaTheme.load_tex("res://assets/icons/jade_%s.svg" % gk)
 		gb.expand_icon = true
+		gb.add_theme_constant_override("h_separation", 7)
 		var group_key := String(gk)
 		gb.pressed.connect(func() -> void: _on_nav_group_pressed(group_key))
 		hbox.add_child(gb)
@@ -1351,20 +1317,18 @@ func _sync_nav_group_state() -> void:
 	if visible_key.is_empty() or _hud_minimal:
 		for key in _nav_member_buttons.keys():
 			_nav_member_buttons[key].visible = false
-		if _nav_member_bar:
-			_nav_member_bar.visible = false
+		_nav_member_hbox.visible = false
 		for gk in _nav_group_buttons.keys():
-			XianxiaTheme.apply_compact_button_variant(_nav_group_buttons[gk], "slate")
+			XianxiaTheme.apply_compact_button_variant(_nav_group_buttons[gk], "ink")
 		return
 	var group_key := _nav_group_of_member(visible_key)
 	var group_info: Dictionary = NAV_GROUP_DEFS.get(group_key, {})
 	var members: Array = group_info.get("members", [])
 	for key in _nav_member_buttons.keys():
 		_nav_member_buttons[key].visible = String(key) in members
-	if _nav_member_bar:
-		_nav_member_bar.visible = true
+	_nav_member_hbox.visible = true
 	for gk in _nav_group_buttons.keys():
-		XianxiaTheme.apply_compact_button_variant(_nav_group_buttons[gk], "gold" if String(gk) == group_key else "slate")
+		XianxiaTheme.apply_compact_button_variant(_nav_group_buttons[gk], "gold" if String(gk) == group_key else "ink")
 
 
 func _on_day_changed(yr: int, mon: int, d: int, season: String) -> void:
@@ -1378,7 +1342,7 @@ func _on_day_changed(yr: int, mon: int, d: int, season: String) -> void:
 		elif temp_v >= 29.0:
 			_lbl_year.add_theme_color_override("font_color", Color("#fb923c"))
 		else:
-			_lbl_year.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+			_lbl_year.add_theme_color_override("font_color", XianxiaTheme.BG_CARD)
 
 
 func _on_affiliation_changed(_sect: Dictionary) -> void:
@@ -1396,7 +1360,7 @@ func _refresh_sect_badge() -> void:
 	var max_s: int = GameState.MAX_AFFILIATED_SECTS
 	if sects.is_empty():
 		_lbl_sect_badge.text = "[附属 0/%d]" % max_s
-		_lbl_sect_badge.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
+		_lbl_sect_badge.add_theme_color_override("font_color", XianxiaTheme.BG_PANEL)
 		_lbl_sect_badge.tooltip_text = "未附属任何上宗（最多可附属 2 宗）"
 	else:
 		var lines: Array[String] = []
@@ -1409,7 +1373,7 @@ func _refresh_sect_badge() -> void:
 			])
 		var first_name := names[0] if sects.size() == 1 else ("%s等" % names[0])
 		_lbl_sect_badge.text = "[附属 %d/%d·%s]" % [sects.size(), max_s, first_name]
-		_lbl_sect_badge.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+		_lbl_sect_badge.add_theme_color_override("font_color", XianxiaTheme.MAP_GOLD)
 		_lbl_sect_badge.tooltip_text = "\n".join(lines)
 
 
@@ -1426,7 +1390,7 @@ func _refresh_resources() -> void:
 	_last_resource_era = GameState.current_era
 	_last_resources = r.duplicate()
 	_last_storage_caps = caps.duplicate()
-	_val_pop.text = "人 %d/%d(%.0f)" % [int(r.get("population", 0)), int(r.get("pop_cap", 0)), float(r.get("morale", 0.0))]
+	_val_pop.text = "人口 %d/%d · 民心 %.0f" % [int(r.get("population", 0)), int(r.get("pop_cap", 0)), float(r.get("morale", 0.0))]
 
 	_set_capped_res_label(_val_grain, "粮", "grain", r, caps)
 	_val_grain.text = "%s · 水%.0f" % [_val_grain.text, float(r.get("water", 40.0))]
@@ -1512,8 +1476,8 @@ func _ensure_resource_groups() -> void:
 		var b := Button.new()
 		b.name = "BtnResGroup_" + key
 		b.text = label
-		b.custom_minimum_size = Vector2(34, 18)
-		b.add_theme_font_size_override("font_size", 10)
+		b.custom_minimum_size = Vector2(44, 22)
+		b.add_theme_font_size_override("font_size", 12)
 		b.tooltip_text = "按类别筛选顶部资源显示"
 		b.pressed.connect(func() -> void: _set_res_group(key))
 		XianxiaTheme.apply_compact_button_variant(b, "slate")
@@ -1682,11 +1646,11 @@ func _on_speed_changed(speed: int) -> void:
 	_btn_speed2.set_pressed_no_signal(speed == 2)
 	_btn_speed4.set_pressed_no_signal(speed == 4)
 	_btn_speed8.set_pressed_no_signal(speed == 8)
-	XianxiaTheme.apply_compact_button_variant(_btn_pause, "cinnabar" if speed == 0 else "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed1, "gold" if speed == 1 else "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed2, "gold" if speed == 2 else "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed4, "jade" if speed == 4 else "slate")
-	XianxiaTheme.apply_compact_button_variant(_btn_speed8, "gold" if speed == 8 else "slate")
+	XianxiaTheme.apply_compact_button_variant(_btn_pause, "cinnabar" if speed == 0 else "ink")
+	XianxiaTheme.apply_compact_button_variant(_btn_speed1, "gold" if speed == 1 else "ink")
+	XianxiaTheme.apply_compact_button_variant(_btn_speed2, "gold" if speed == 2 else "ink")
+	XianxiaTheme.apply_compact_button_variant(_btn_speed4, "gold" if speed == 4 else "ink")
+	XianxiaTheme.apply_compact_button_variant(_btn_speed8, "gold" if speed == 8 else "ink")
 
 
 func _on_cataclysm_countdown(progress: float, next_id: String, seconds_left: float) -> void:
@@ -1701,7 +1665,7 @@ func _on_cataclysm_countdown(progress: float, next_id: String, seconds_left: flo
 			_cataclysm_bar.value = 0.0
 		if _lbl_cataclysm_warn:
 			_lbl_cataclysm_warn.text = "凡俗安宁"
-			_lbl_cataclysm_warn.add_theme_color_override("font_color", XianxiaTheme.JADE)
+			_lbl_cataclysm_warn.add_theme_color_override("font_color", Color("#a6e4c7"))
 		return
 
 	if _peace_icon:
@@ -1718,7 +1682,7 @@ func _on_cataclysm_countdown(progress: float, next_id: String, seconds_left: flo
 		_cataclysm_style = style
 		XianxiaTheme.apply_bar_variant(_cataclysm_bar, style)
 		if _lbl_cataclysm_warn:
-			_lbl_cataclysm_warn.add_theme_color_override("font_color", XianxiaTheme.CINNABAR if progress >= 0.75 else XianxiaTheme.GOLD)
+			_lbl_cataclysm_warn.add_theme_color_override("font_color", Color("#ffa68e") if progress >= 0.75 else XianxiaTheme.MAP_GOLD)
 
 
 func _on_blueprint_selected(bid: String) -> void:
@@ -1763,26 +1727,40 @@ func _on_log_message(text: String, tone: String) -> void:
 func _ensure_objectives_ui() -> void:
 	if _btn_obj_more != null:
 		return
-	var header := get_node_or_null("TopLeftColumn/ObjectiveCard/ObjMargin/ObjVBox/ObjHeader") as HBoxContainer
-	if header == null:
-		return
+	var header := _obj_title.get_parent()
+	_obj_title.add_theme_font_size_override("font_size", 14)
+	_obj_title.add_theme_color_override("font_color", XianxiaTheme.JADE)
+	_objectives_list.add_theme_constant_override("separation", 5)
+	# 局势和洞府数量不限，给下方的门人列表和指令栏留出空间。
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_obj_body.add_child(scroll)
+	_obj_body.move_child(scroll, 0)
+	_objectives_list.reparent(scroll, false)
+	_objectives_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_objectives_list.minimum_size_changed.connect(func() -> void:
+		scroll.custom_minimum_size.y = minf(_objectives_list.get_combined_minimum_size().y, 242.0)
+	)
 	_btn_obj_more = Button.new()
 	_btn_obj_more.name = "BtnObjMore"
 	_btn_obj_more.text = "更多"
 	_btn_obj_more.custom_minimum_size = Vector2(38, 22)
-	_btn_obj_more.add_theme_font_size_override("font_size", 10)
-	_btn_obj_more.tooltip_text = "展开额外目标、纪元历练、大世局势与洞府"
+	for btn in [_btn_idle_workers, _btn_activity_toggle, _btn_obj_more, _btn_toggle_objectives]:
+		btn.add_theme_font_size_override("font_size", 12)
+	_btn_obj_more.tooltip_text = "切换简略目标与全部目标、核心设施、局势和洞府"
 	_btn_obj_more.visible = false
 	XianxiaTheme.apply_compact_button_variant(_btn_obj_more, "slate")
+	_obj_body.visibility_changed.connect(func() -> void:
+		_btn_obj_more.disabled = not _obj_body.visible
+	)
 	_btn_obj_more.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		_obj_show_all = not _obj_show_all
 		_refresh_objectives()
 	)
 	header.add_child(_btn_obj_more)
-	var toggle := header.get_node_or_null("BtnToggleObjectives")
-	if toggle:
-		header.move_child(_btn_obj_more, toggle.get_index())
+	header.move_child(_btn_obj_more, _btn_toggle_objectives.get_index())
 
 
 func _refresh_logs() -> void:
@@ -1811,9 +1789,9 @@ func _ensure_log_history_ui() -> void:
 		header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		var title := Label.new()
-		title.text = "消息"
+		title.text = "山门纪事"
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		title.add_theme_font_size_override("font_size", 10)
+		title.add_theme_font_size_override("font_size", 12)
 		title.add_theme_color_override("font_color", XianxiaTheme.GOLD_DIM)
 		header.add_child(title)
 
@@ -1826,7 +1804,7 @@ func _ensure_log_history_ui() -> void:
 		_btn_log_history.name = "BtnLogHistory"
 		_btn_log_history.text = "记录"
 		_btn_log_history.custom_minimum_size = Vector2(54, 18)
-		_btn_log_history.add_theme_font_size_override("font_size", 10)
+		_btn_log_history.add_theme_font_size_override("font_size", 12)
 		_btn_log_history.tooltip_text = "展开最近的游戏消息记录"
 		XianxiaTheme.apply_compact_button_variant(_btn_log_history, "slate")
 		_btn_log_history.pressed.connect(func() -> void:
@@ -1963,16 +1941,18 @@ func _era_progress_text() -> String:
 	if GameState.current_era >= 4:
 		return ""
 	var rep := GameState.get_era_progress_report()
-	var ms_yrs := int(rep.get("milestone_years", 0))
-	var ms_note := ("（已破壁-%d年）" % ms_yrs) if ms_yrs > 0 else ""
-	return "纪元历练：第%d/%d年%s | 核心设施 %d/%d (%d%%)" % [
-		int(rep.get("year", GameState.year)),
-		int(rep.get("eff_min_year", 0)),
-		ms_note,
-		int(rep.get("tech_done", 0)),
-		int(rep.get("tech_total", 0)),
-		int(round(float(rep.get("tech_ratio", 0.0)) * 100.0)),
+	var progress := "晋升%s  ·  年份 %d/%d  ·  核心 %d/%d 类\n完工 %d/%d 栋  ·  人口 %d/%d" % [
+		GameData.get_era(rep.next_era).name, rep.year, rep.eff_min_year,
+		rep.tech_done, ceili(rep.tech_total * rep.req_tech_ratio),
+		rep.buildings, rep.req_buildings, rep.pop, rep.req_pop,
 	]
+	if rep.req_spirit_stones > 0:
+		progress += "  ·  灵石 %d/%d" % [rep.spirit_stone, rep.req_spirit_stones]
+	if _obj_show_all:
+		progress += "\n核心设施覆盖率 %d%%（%d/%d）" % [roundi(rep.tech_ratio * 100), rep.tech_done, rep.tech_total]
+		if rep.milestone_years > 0:
+			progress += "  ·  破壁缩短 %d 年" % rep.milestone_years
+	return progress
 
 
 func _refresh_objectives() -> void:
@@ -2005,27 +1985,31 @@ func _refresh_objectives() -> void:
 		c.queue_free()
 
 	var done_count := 0
-	var obj_rows: Array[Control] = []
+	var shown := 0
 	for item in objs:
 		var done := bool(item.get("done", false))
 		if done:
 			done_count += 1
+		if not _obj_show_all and (done or shown >= 3):
+			continue
+		shown += 1
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
 		var lbl := Label.new()
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.text = "%s %s" % ["[完成]" if done else "[目标]", String(item.get("text", ""))]
+		lbl.text = "%s  %s" % ["已完成" if done else "◇", String(item.get("text", ""))]
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_color_override("font_color", XianxiaTheme.JADE if done else XianxiaTheme.GOLD_BRIGHT)
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED if done else XianxiaTheme.TEXT_PRIMARY)
+		lbl.add_theme_font_size_override("font_size", 13)
 		row.add_child(lbl)
 		var act := String(item.get("action", ""))
 		if not done and not act.is_empty():
 			var act_btn := Button.new()
 			act_btn.text = String(item.get("action_label", "前往"))
-			act_btn.custom_minimum_size = Vector2(54, 20)
-			act_btn.add_theme_font_size_override("font_size", 10)
-			XianxiaTheme.apply_compact_button_variant(act_btn, "gold")
+			act_btn.custom_minimum_size = Vector2(56, 24)
+			act_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			act_btn.add_theme_font_size_override("font_size", 12)
+			XianxiaTheme.apply_compact_button_variant(act_btn, "jade")
 			var act_copy := act
 			act_btn.pressed.connect(func() -> void:
 				AudioManager.play_sfx("ui_click")
@@ -2033,27 +2017,43 @@ func _refresh_objectives() -> void:
 			)
 			row.add_child(act_btn)
 		_objectives_list.add_child(row)
-		obj_rows.append(row)
-	var extra := VBoxContainer.new()
-	extra.name = "ObjExtra"
-	extra.add_theme_constant_override("separation", 3)
-	_objectives_list.add_child(extra)
+	_obj_title.text = "目标 %d/%d" % [done_count, objs.size()]
 	if _btn_mini_obj:
-		_btn_mini_obj.text = "目标(%d/%d)" % [done_count, objs.size()]
+		_btn_mini_obj.text = _obj_title.text
 	if not report.is_empty():
 		var rep_lbl := Label.new()
 		rep_lbl.name = "LblEraProgressReport"
 		rep_lbl.text = report
 		rep_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		rep_lbl.add_theme_color_override("font_color", XianxiaTheme.AZURE)
-		rep_lbl.add_theme_font_size_override("font_size", 11)
-		extra.add_child(rep_lbl)
+		rep_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rep_lbl.add_theme_stylebox_override("normal", XianxiaTheme.make_box(XianxiaTheme.JADE, XianxiaTheme.BRASS, 1, 3, 5, 4))
+		rep_lbl.add_theme_color_override("font_color", XianxiaTheme.BG_CARD)
+		rep_lbl.add_theme_font_size_override("font_size", 12)
+		_objectives_list.add_child(rep_lbl)
 
+	var has_details := not report.is_empty() or not situations.is_empty() or not caves.is_empty()
+	_apply_objectives_fold(objs.size() > 3 or done_count > 0 or has_details)
+	if not _obj_show_all:
+		return
+	var extra := VBoxContainer.new()
+	extra.name = "ObjExtra"
+	extra.add_theme_constant_override("separation", 3)
+	_objectives_list.add_child(extra)
+	if not report.is_empty():
+		var names := PackedStringArray()
+		for bid in GameData.get_era(GameState.current_era).core_buildings:
+			names.append(GameData.get_building(bid).name)
+		var facilities := Label.new()
+		facilities.text = "核心设施  ·  " + "、".join(names)
+		facilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		facilities.add_theme_font_size_override("font_size", 12)
+		facilities.add_theme_color_override("font_color", XianxiaTheme.JADE)
+		extra.add_child(facilities)
 	if not situations.is_empty():
 		var sit_hdr := Label.new()
 		sit_hdr.text = "「大世局势」"
 		sit_hdr.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
-		sit_hdr.add_theme_font_size_override("font_size", 11)
+		sit_hdr.add_theme_font_size_override("font_size", 13)
 		extra.add_child(sit_hdr)
 		for sit in situations:
 			var ready: bool = sit.ready
@@ -2064,13 +2064,13 @@ func _refresh_objectives() -> void:
 			slbl.text = sit.text
 			slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			slbl.add_theme_color_override("font_color", XianxiaTheme.JADE if ready else XianxiaTheme.TEXT_MUTED)
-			slbl.add_theme_font_size_override("font_size", 11)
+			slbl.add_theme_font_size_override("font_size", 12)
 			srow.add_child(slbl)
 			if ready:
 				var sbtn := Button.new()
-				sbtn.text = "[待抉择]"
+				sbtn.text = "待抉择"
 				sbtn.custom_minimum_size = Vector2(58, 20)
-				sbtn.add_theme_font_size_override("font_size", 10)
+				sbtn.add_theme_font_size_override("font_size", 12)
 				XianxiaTheme.apply_compact_button_variant(sbtn, "gold")
 				var sid_copy: String = sit.id
 				sbtn.pressed.connect(func() -> void:
@@ -2084,7 +2084,7 @@ func _refresh_objectives() -> void:
 		var cave_hdr := Label.new()
 		cave_hdr.text = "「洞府世界」"
 		cave_hdr.add_theme_color_override("font_color", XianxiaTheme.JADE)
-		cave_hdr.add_theme_font_size_override("font_size", 11)
+		cave_hdr.add_theme_font_size_override("font_size", 13)
 		extra.add_child(cave_hdr)
 		for cave in caves:
 			var crow := HBoxContainer.new()
@@ -2094,12 +2094,12 @@ func _refresh_objectives() -> void:
 			clbl.text = cave.text
 			clbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			clbl.add_theme_color_override("font_color", XianxiaTheme.AZURE)
-			clbl.add_theme_font_size_override("font_size", 11)
+			clbl.add_theme_font_size_override("font_size", 12)
 			crow.add_child(clbl)
 			var cbtn := Button.new()
-			cbtn.text = "[进入]"
+			cbtn.text = "进入"
 			cbtn.custom_minimum_size = Vector2(54, 20)
-			cbtn.add_theme_font_size_override("font_size", 10)
+			cbtn.add_theme_font_size_override("font_size", 12)
 			XianxiaTheme.apply_compact_button_variant(cbtn, "jade")
 			var cuid_copy: int = cave.id
 			cbtn.pressed.connect(func() -> void:
@@ -2109,25 +2109,11 @@ func _refresh_objectives() -> void:
 			crow.add_child(cbtn)
 			extra.add_child(crow)
 
-	_apply_objectives_fold(obj_rows, extra)
 
-
-func _apply_objectives_fold(rows: Array[Control], extra: VBoxContainer) -> void:
-	var hidden := 0
-	for i in range(rows.size()):
-		var show_row := _obj_show_all or i < 3
-		rows[i].visible = show_row
-		if not show_row:
-			hidden += 1
-	var extra_has := extra != null and extra.get_child_count() > 0
-	if extra:
-		extra.visible = _obj_show_all and extra_has
-	if _btn_obj_more:
-		var has_more := hidden > 0 or extra_has
-		_btn_obj_more.visible = has_more
-		if has_more:
-			_btn_obj_more.text = "精简" if _obj_show_all else "更多"
-			XianxiaTheme.apply_compact_button_variant(_btn_obj_more, "gold" if _obj_show_all else "slate")
+func _apply_objectives_fold(has_more: bool) -> void:
+	_btn_obj_more.visible = has_more
+	_btn_obj_more.text = "精简" if _obj_show_all else "更多"
+	XianxiaTheme.apply_compact_button_variant(_btn_obj_more, "gold" if _obj_show_all else "slate")
 
 
 func _on_objective_action(action: String) -> void:
@@ -2289,7 +2275,7 @@ func _render_selection_panel() -> void:
 		var dao_heart := float(first.get("dao_heart", 80.0))
 		var mastery := float(first.get("manual_mastery", 0.0))
 		var cur_ord := String(first.get("cultivator_order", "idle"))
-		var ord_label := String(CULTIVATOR_ORDER_LABELS.get(cur_ord, String(first.get("state_text", "待命"))))
+		var ord_label := String(GameState.CULTIVATOR_ORDER_LABELS.get(cur_ord, String(first.get("state_text", "待命"))))
 		if cultivators.size() == 1:
 			_lbl_selection_summary.text = "%s·%s | 道心%.0f 熟%.0f%% | %s" % [rname, realm_label, dao_heart, mastery, ord_label]
 		else:

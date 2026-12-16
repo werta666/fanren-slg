@@ -120,6 +120,18 @@ signal climate_changed(weather_id: String, ambient_temp: float)
 
 const MAX_EQUIPPED_CARDS := 8
 const MAX_AFFILIATED_SECTS := 2
+const CULTIVATOR_ORDER_LABELS := {
+	"idle": "待命",
+	"meditate": "打坐吐纳",
+	"seclude": "闭关冲关",
+	"study": "参悟功法",
+	"brew": "驻炉炼丹",
+	"craft": "画符温器",
+	"sword_patrol": "御剑巡山",
+	"build": "协助营建",
+	"explore_cave": "探洞寻宝",
+	"heal_patients": "悬壶行医",
+}
 const VALID_CULTIVATOR_ORDERS := ["idle", "meditate", "seclude", "study", "brew", "craft", "sword_patrol", "explore_cave", "heal_patients"]
 const SECONDS_PER_DAY := 1.0
 const DAYS_PER_MONTH := 30
@@ -319,9 +331,9 @@ func _init_fps_overlay() -> void:
 	_fps_label.anchor_left = 1.0
 	_fps_label.anchor_right = 1.0
 	_fps_label.offset_left = -96.0
-	_fps_label.offset_top = 56.0
+	_fps_label.offset_top = 71.0
 	_fps_label.offset_right = -10.0
-	_fps_label.offset_bottom = 76.0
+	_fps_label.offset_bottom = 91.0
 	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_fps_label.add_theme_font_size_override("font_size", 12)
 	_fps_label.add_theme_color_override("font_color", Color(0.55, 0.92, 0.65, 0.95))
@@ -1231,7 +1243,7 @@ func get_residents_activity_summary() -> Dictionary:
 		elif realm_id != "mortal" and String(r.get("cultivator_order", "idle")) != "idle":
 			state_tag = "working"
 			working_count += 1
-			act_text = "仙修·%s" % String(r.get("cultivator_order", "meditate"))
+			act_text = "仙修·%s" % CULTIVATOR_ORDER_LABELS.get(r.get("cultivator_order"), "修行")
 		else:
 			idle_count += 1
 
@@ -6075,10 +6087,10 @@ func get_current_objectives() -> Array[Dictionary]:
 		0:
 			var w := float(stats_harvested.get("wood", 0.0))
 			var s := float(stats_harvested.get("stone", 0.0))
-			list.append({"text": "框选/点选凡人，右键砍树收集木材 (%.0f/30)" % minf(w, 30.0), "done": w >= 30.0})
-			list.append({"text": "指派凡人采石收集石料 (%.0f/20)" % minf(s, 20.0), "done": s >= 20.0})
-			list.append({"text": "建造青松伐木场或暖冬篝火堆（备战首冬御寒）", "done": _has_building("lumber") or _has_building("village_bonfire"), "action": "build", "action_label": "去建造"})
-			list.append({"text": "扩建至 4 栋建筑与 6 人口迈入纪元1 (%d/4栋 · %d/6人)" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 4 and int(resources.population) >= 6, "action": "build", "action_label": "去建造"})
+			list.append({"text": "选中村民，右键伐木 (%.0f/30)" % minf(w, 30.0), "done": w >= 30.0})
+			list.append({"text": "选中村民，右键采石 (%.0f/20)" % minf(s, 20.0), "done": s >= 20.0})
+			list.append({"text": "建林边伐木棚或暖冬篝火堆", "done": _has_building("lumber") or _has_building("village_bonfire"), "action": "build", "action_label": "去建造"})
+			list.append({"text": "扩建村落（%d/4 栋 · %d/6 人）" % [buildings.size(), int(resources.population)], "done": buildings.size() >= 4 and int(resources.population) >= 6, "action": "build", "action_label": "去建造"})
 		1:
 			var ir := maxf(float(resources.get("iron", 0.0)), float(stats_harvested.get("iron", 0.0)))
 			list.append({"text": "建造大户宅院/宗族祠堂/云来客栈等城镇建筑", "done": _has_building("gentry_manor") or _has_building("ancestral_hall") or _has_building("town_inn") or _has_building("market"), "action": "build", "action_label": "去建造"})
