@@ -22,6 +22,7 @@ const ENVOY_RADIUS := 11
 var map_size: int = 1024
 var explored_count: int = 0
 var version: int = 0
+var all_revealed: bool = false
 
 var _explored_chunks: Dictionary = {} # Vector2i -> PackedByteArray (256 bytes, 0/1)
 var _visible_cells: Dictionary = {} # Vector2i -> true
@@ -30,14 +31,23 @@ var _visible_cells: Dictionary = {} # Vector2i -> true
 func reset(p_map_size: int) -> void:
 	map_size = clampi(p_map_size, 64, 4096)
 	explored_count = 0
+	all_revealed = false
 	_explored_chunks.clear()
 	_visible_cells.clear()
+	version += 1
+
+
+func reveal_all() -> void:
+	all_revealed = true
+	explored_count = map_size * map_size
 	version += 1
 
 
 func is_explored(g: Vector2i) -> bool:
 	if g.x < 0 or g.y < 0 or g.x >= map_size or g.y >= map_size:
 		return false
+	if all_revealed:
+		return true
 	var cc := Vector2i(g.x >> 4, g.y >> 4)
 	var chunk: Variant = _explored_chunks.get(cc, null)
 	if chunk == null:
@@ -47,10 +57,14 @@ func is_explored(g: Vector2i) -> bool:
 
 
 func is_visible(g: Vector2i) -> bool:
+	if all_revealed and g.x >= 0 and g.y >= 0 and g.x < map_size and g.y < map_size:
+		return true
 	return _visible_cells.has(g)
 
 
 func get_state(g: Vector2i) -> int:
+	if all_revealed and g.x >= 0 and g.y >= 0 and g.x < map_size and g.y < map_size:
+		return STATE_VISIBLE
 	if _visible_cells.has(g):
 		return STATE_VISIBLE
 	if is_explored(g):
@@ -148,6 +162,18 @@ func fill_window_image(img: Image, origin: Vector2i, win_size: int) -> void:
 		return
 	var bytes := PackedByteArray()
 	bytes.resize(win_size * win_size)
+	if all_revealed:
+		for ly in range(win_size):
+			var gy := origin.y + ly
+			if gy < 0 or gy >= map_size:
+				continue
+			var row_off := ly * win_size
+			for lx in range(win_size):
+				var gx := origin.x + lx
+				if gx >= 0 and gx < map_size:
+					bytes[row_off + lx] = 255
+		img.set_data(win_size, win_size, false, Image.FORMAT_L8, bytes)
+		return
 	for ly in range(win_size):
 		var gy := origin.y + ly
 		var row_off := ly * win_size
@@ -179,14 +205,20 @@ func to_save_dict() -> Dictionary:
 	return {
 		"map_size": map_size,
 		"explored_count": explored_count,
+		"all_revealed": all_revealed,
 		"chunks": chunks_out,
 	}
 
 
 func from_save_dict(data: Dictionary, p_map_size: int) -> bool:
 	reset(clampi(int(data.get("map_size", p_map_size)), 64, 4096))
+	all_revealed = bool(data.get("all_revealed", false))
 	var chunks_in: Variant = data.get("chunks", null)
 	if not (chunks_in is Dictionary) or (chunks_in as Dictionary).is_empty():
+		if all_revealed:
+			explored_count = map_size * map_size
+			version += 1
+			return true
 		return false
 	var recalc_count := 0
 	for k in (chunks_in as Dictionary).keys():

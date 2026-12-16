@@ -133,7 +133,20 @@ func get_world_map() -> WorldMapScript:
 	return world_scene
 
 
+func _set_overworld_fx_active(enabled: bool) -> void:
+	if world_scene:
+		var fx: Node = world_scene.get_node_or_null("HD2DPostFX")
+		if fx and fx.has_method("set_active"):
+			fx.call("set_active", enabled)
+		var sol: CanvasLayer = world_scene.get_node_or_null("ScreenOverlayLayer") as CanvasLayer
+		if sol:
+			sol.visible = enabled
+	if atmosphere_rect:
+		atmosphere_rect.visible = enabled or GameState.blood_intensity > 0.05 or GameState.dearth_intensity > 0.05
+
+
 func _on_cave_world_entered(world: Dictionary) -> void:
+	_set_overworld_fx_active(false)
 	if world_scene:
 		world_scene.visible = false
 		# World units keep working while hidden and still need their path queue.
@@ -161,6 +174,7 @@ func _on_cave_world_exited(_world_id: String) -> void:
 		remove_child(_cave_world_node)
 		_cave_world_node.queue_free()
 		_cave_world_node = null
+	_set_overworld_fx_active(true)
 	if world_scene:
 		world_scene.visible = true
 		world_scene.set_process(true)
@@ -173,6 +187,7 @@ func _on_cave_world_exited(_world_id: String) -> void:
 
 
 func _on_region_world_entered(region_data: Dictionary) -> void:
+	_set_overworld_fx_active(false)
 	if world_scene:
 		world_scene.visible = false
 		# World units keep working while hidden and still need their path queue.
@@ -198,6 +213,7 @@ func _on_region_world_exited() -> void:
 		remove_child(_region_town_node)
 		_region_town_node.queue_free()
 		_region_town_node = null
+	_set_overworld_fx_active(true)
 	if world_scene:
 		world_scene.visible = true
 		world_scene.set_process(true)
@@ -210,6 +226,7 @@ func _on_region_world_exited() -> void:
 
 
 func _on_siege_world_entered(siege_ctx: Dictionary) -> void:
+	_set_overworld_fx_active(false)
 	if world_scene:
 		world_scene.visible = false
 		world_scene.set_process_input(false)
@@ -232,6 +249,7 @@ func _on_siege_world_exited() -> void:
 		remove_child(_siege_world_node)
 		_siege_world_node.queue_free()
 		_siege_world_node = null
+	_set_overworld_fx_active(true)
 	if world_scene:
 		world_scene.visible = true
 		world_scene.set_process(true)

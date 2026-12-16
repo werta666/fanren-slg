@@ -107,11 +107,11 @@ func _run() -> void:
 	_check((state.npc_settlements[4].get("buildings", []) as Array).size() >= 8, "Grand neighbor town should spawn >= 8 satellite buildings")
 
 	var city_dict: Dictionary = region_gen_script.generate_town({"id": "city_wangjiang", "name": "望江州城", "type": "city", "town_size": 22}, {})
-	_check(int(city_dict.get("map_size", 0)) == 52, "Grand city should be 52x52")
+	_check(Vector2(city_dict.get("world_size", Vector2.ZERO)).x >= 5000.0, "Grand city should be >= 5000px wide")
 	_check((city_dict.get("buildings", []) as Array).size() >= 24, "Grand city should have >= 24 buildings")
 	var sect_mkt: Dictionary = region_gen_script.generate_town({"id": "sect_qingyun_market", "name": "青云山麓剑市", "type": "sect_market", "town_size": 14}, {})
-	_check(int(sect_mkt.get("map_size", 0)) == 46, "Sect market should be 46x46")
-	_check(not (sect_mkt.get("props", []) as Array).is_empty(), "Sect market should include decorative landscape props")
+	_check(Vector2(sect_mkt.get("world_size", Vector2.ZERO)).x >= 5000.0, "Sect market should be >= 5000px wide")
+	_check(not (sect_mkt.get("trees", []) as Array).is_empty(), "Sect market should include landscape trees & bamboo")
 
 	var siege_ctx_nb: Dictionary = siege_gen_script.generate_siege(state, "neighbor_city", str(state.npc_settlements[0].uid), [uid0, uid_m])
 	_check(String(siege_ctx_nb.get("biome", "")) == "frontier_fort", "Neighbor siege biome should be frontier_fort")

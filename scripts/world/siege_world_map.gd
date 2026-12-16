@@ -6,6 +6,7 @@ signal exit_requested()
 
 const UnitAnimatorScript := preload("res://scripts/world/unit_animator.gd")
 const SiegeCampaignSystemScript := preload("res://scripts/systems/siege_campaign_system.gd")
+const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 
 const TILE_W: float = 96.0
 const TILE_H: float = 48.0
@@ -84,49 +85,56 @@ func _setup_nodes() -> void:
 	_ui_layer.layer = 25
 	add_child(_ui_layer)
 
-	if get_node_or_null("HD2DPostFX") == null and ResourceLoader.exists("res://scripts/world/hd2d_postfx.gd"):
-		var postfx_script: GDScript = load("res://scripts/world/hd2d_postfx.gd") as GDScript
-		if postfx_script:
-			var postfx: Node = postfx_script.new()
-			postfx.name = "HD2DPostFX"
-			add_child(postfx)
+	var siege_hud_root := Control.new()
+	siege_hud_root.name = "SiegeHUDRoot"
+	siege_hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	siege_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	siege_hud_root.theme = XianxiaTheme.create_theme()
+	_ui_layer.add_child(siege_hud_root)
 
-	# Top tactical header
-	var top_bar := PanelContainer.new()
-	top_bar.position = Vector2(16, 14)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.09, 0.12, 0.90)
-	style.border_color = Color(0.82, 0.62, 0.30, 0.95)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(10)
-	top_bar.add_theme_stylebox_override("panel", style)
-	_ui_layer.add_child(top_bar)
-
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 12)
-	top_bar.add_child(hbox)
+	# Top-Left Guofeng Retreat Pill
+	var left_bar := PanelContainer.new()
+	left_bar.position = Vector2(16, 10)
+	XianxiaTheme.apply_panel_variant(left_bar, "topbar")
+	siege_hud_root.add_child(left_bar)
 
 	var btn_retreat := Button.new()
 	btn_retreat.name = "BtnSiegeRetreat"
 	btn_retreat.text = "🏳 鸣金收兵"
-	btn_retreat.custom_minimum_size = Vector2(118, 32)
+	btn_retreat.custom_minimum_size = Vector2(114, 30)
+	btn_retreat.add_theme_font_size_override("font_size", 12)
+	XianxiaTheme.apply_compact_button_variant(btn_retreat, "slate")
 	btn_retreat.pressed.connect(_on_exit_pressed)
-	hbox.add_child(btn_retreat)
+	left_bar.add_child(btn_retreat)
+
+	# Top-Center Tactical War Plaque
+	var top_bar := PanelContainer.new()
+	top_bar.anchor_left = 0.5
+	top_bar.anchor_right = 0.5
+	top_bar.offset_top = 8
+	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	XianxiaTheme.apply_panel_variant(top_bar, "topbar")
+	siege_hud_root.add_child(top_bar)
+
+	var tvbox := VBoxContainer.new()
+	tvbox.add_theme_constant_override("separation", 1)
+	top_bar.add_child(tvbox)
 
 	_title_label = Label.new()
-	_title_label.text = "实景攻城战"
-	_title_label.add_theme_font_size_override("font_size", 18)
-	_title_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.58))
-	hbox.add_child(_title_label)
+	_title_label.text = "⚔ 实景攻城战"
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_label.add_theme_font_size_override("font_size", 15)
+	_title_label.add_theme_color_override("font_color", XianxiaTheme.CINNABAR)
+	tvbox.add_child(_title_label)
 
 	_status_label = Label.new()
 	_status_label.text = "左键点击地面行军 / 点选敌方城防集火"
-	_status_label.add_theme_font_size_override("font_size", 13)
-	_status_label.add_theme_color_override("font_color", Color(0.80, 0.92, 0.98))
-	hbox.add_child(_status_label)
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.add_theme_font_size_override("font_size", 11)
+	_status_label.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY)
+	tvbox.add_child(_status_label)
 
-	# Bottom tactical skill bar
+	# Bottom tactical skill bar (Guofeng dock)
 	var bot_bar := PanelContainer.new()
 	bot_bar.anchor_left = 0.5
 	bot_bar.anchor_right = 0.5
@@ -134,10 +142,10 @@ func _setup_nodes() -> void:
 	bot_bar.anchor_bottom = 1.0
 	bot_bar.offset_left = -280
 	bot_bar.offset_right = 280
-	bot_bar.offset_top = -64
-	bot_bar.offset_bottom = -14
-	bot_bar.add_theme_stylebox_override("panel", style.duplicate())
-	_ui_layer.add_child(bot_bar)
+	bot_bar.offset_top = -58
+	bot_bar.offset_bottom = -10
+	XianxiaTheme.apply_panel_variant(bot_bar, "dock")
+	siege_hud_root.add_child(bot_bar)
 
 	var b_row := HBoxContainer.new()
 	b_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -147,21 +155,24 @@ func _setup_nodes() -> void:
 	_btn_thunder = Button.new()
 	_btn_thunder.name = "BtnSiegeThunder"
 	_btn_thunder.text = "⚡ 引雷/破阵符轰击"
-	_btn_thunder.custom_minimum_size = Vector2(168, 34)
+	_btn_thunder.custom_minimum_size = Vector2(168, 32)
+	XianxiaTheme.apply_compact_button_variant(_btn_thunder, "gold")
 	_btn_thunder.pressed.connect(_on_cast_bombard)
 	b_row.add_child(_btn_thunder)
 
 	_btn_shield = Button.new()
 	_btn_shield.name = "BtnSiegeShield"
 	_btn_shield.text = "🛡 护体/回春金光"
-	_btn_shield.custom_minimum_size = Vector2(160, 34)
+	_btn_shield.custom_minimum_size = Vector2(160, 32)
+	XianxiaTheme.apply_compact_button_variant(_btn_shield, "jade")
 	_btn_shield.pressed.connect(_on_cast_shield)
 	b_row.add_child(_btn_shield)
 
 	_btn_charge = Button.new()
 	_btn_charge.name = "BtnSiegeCharge"
 	_btn_charge.text = "💥 全军冲锋强攻"
-	_btn_charge.custom_minimum_size = Vector2(150, 34)
+	_btn_charge.custom_minimum_size = Vector2(150, 32)
+	XianxiaTheme.apply_compact_button_variant(_btn_charge, "cinnabar")
 	_btn_charge.pressed.connect(_on_cast_charge)
 	b_row.add_child(_btn_charge)
 
@@ -174,10 +185,10 @@ func _setup_nodes() -> void:
 	_outcome_banner.anchor_bottom = 0.5
 	_outcome_banner.offset_left = -240
 	_outcome_banner.offset_right = 240
-	_outcome_banner.offset_top = -80
-	_outcome_banner.offset_bottom = 80
-	_outcome_banner.add_theme_stylebox_override("panel", style.duplicate())
-	_ui_layer.add_child(_outcome_banner)
+	_outcome_banner.offset_top = -88
+	_outcome_banner.offset_bottom = 88
+	XianxiaTheme.apply_panel_variant(_outcome_banner, "scroll")
+	siege_hud_root.add_child(_outcome_banner)
 
 	var ovb := VBoxContainer.new()
 	ovb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -187,14 +198,15 @@ func _setup_nodes() -> void:
 	_outcome_label = Label.new()
 	_outcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_outcome_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_outcome_label.add_theme_font_size_override("font_size", 16)
-	_outcome_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.52))
+	_outcome_label.add_theme_font_size_override("font_size", 15)
+	_outcome_label.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY)
 	ovb.add_child(_outcome_label)
 
 	var btn_done := Button.new()
 	btn_done.name = "BtnSiegeCompleteReturn"
 	btn_done.text = "✦ 班师回朝（返回大世界）"
-	btn_done.custom_minimum_size = Vector2(220, 36)
+	btn_done.custom_minimum_size = Vector2(220, 34)
+	XianxiaTheme.apply_compact_button_variant(btn_done, "gold")
 	btn_done.pressed.connect(_on_exit_pressed)
 	ovb.add_child(btn_done)
 

@@ -465,7 +465,8 @@ func refresh() -> void:
 		var is_sel: bool = (rid == _selected_region_id) and unlocked
 
 		var req_era: int = int(rdata.get("unlock_era", 1))
-		var era_locked: bool = req_era > int(gs.current_era)
+		var gm_free: bool = bool(gs.get("gm_full_map_unlocked"))
+		var era_locked: bool = (not gm_free) and (req_era > int(gs.current_era))
 
 		if not unlocked:
 			b.text = "🔒 %s" % str(rdata.get("name", rid))
@@ -509,7 +510,8 @@ func refresh() -> void:
 	_detail_title.text = "%s（%s · %d里）" % [str(reg.get("name", "")), t_label, dist]
 
 	var req_era: int = int(reg.get("unlock_era", 1))
-	var era_locked: bool = req_era > int(gs.current_era)
+	var gm_free_sel: bool = bool(gs.get("gm_full_map_unlocked"))
+	var era_locked: bool = (not gm_free_sel) and (req_era > int(gs.current_era))
 	if not unlocked:
 		_detail_status_lbl.text = "🔒 阶段0未解锁"
 		_detail_status_lbl.add_theme_color_override("font_color", Color(0.68, 0.70, 0.75))

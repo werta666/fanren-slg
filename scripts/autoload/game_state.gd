@@ -176,6 +176,7 @@ var current_era: int = 0
 var ascension_path: String = ""
 var ascension_pending: bool = false
 var immortal_unlocked: bool = false
+var gm_full_map_unlocked: bool = false
 
 var resources: Dictionary = {}
 var storage_caps: Dictionary = {}
@@ -452,6 +453,7 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	ascension_path = ""
 	ascension_pending = false
 	immortal_unlocked = false
+	gm_full_map_unlocked = false
 	_month_accum = 0.0
 	_day_accum = 0.0
 	_next_uid = 1
@@ -2805,6 +2807,31 @@ func gm_restore_all_residents() -> void:
 	_recompute_all()
 	log_message.emit("【GM修改器】全宗门人精力、心情与伤病已全额恢复！", "jade")
 
+func gm_unlock_full_map() -> Dictionary:
+	gm_full_map_unlocked = true
+	if fog_of_war != null:
+		fog_of_war.reveal_all()
+		fog_updated.emit()
+	for i in range(npc_settlements.size()):
+		var s: Dictionary = npc_settlements[i]
+		s["discovered"] = true
+		s["contact_stage"] = "established"
+		npc_settlements[i] = s
+	npc_settlements_changed.emit(npc_settlements)
+	for rid in WorldAtlasData.ORDERED_REGION_IDS:
+		unlocked_regions[rid] = {
+			"reached": true,
+			"entered": true,
+			"entry_paid": true,
+			"teleport_active": true,
+			"gm_unlocked": true,
+		}
+	world_atlas_changed.emit()
+	_recompute_all()
+	AudioManager.play_sfx("pill_chime")
+	log_message.emit("【GM修改器】已驱散全图战争迷雾、建交全部邻邦并解锁九州 9 城直达！", "gold")
+	return {"ok": true}
+
 # ==================== FAST BINARY SAVE / LOAD ====================
 
 func list_save_slots() -> Array[Dictionary]:
@@ -2939,6 +2966,7 @@ func export_save_payload() -> Dictionary:
 		"region_market_states": region_market_states.duplicate(true),
 		"manual_fragments": manual_fragments.duplicate(true),
 		"last_tournament_total_months": last_tournament_total_months,
+		"gm_full_map_unlocked": gm_full_map_unlocked,
 		"fog_of_war": fog_of_war.to_save_dict() if fog_of_war != null else {},
 	}
 
@@ -2987,6 +3015,7 @@ func import_save_payload(data: Dictionary) -> bool:
 	ascension_path = String(data.get("ascension_path", ""))
 	ascension_pending = bool(data.get("ascension_pending", false))
 	immortal_unlocked = bool(data.get("immortal_unlocked", false))
+	gm_full_map_unlocked = bool(data.get("gm_full_map_unlocked", false))
 
 	resources = (data.get("resources", {}) as Dictionary).duplicate(true)
 	for tk in ["talisman_swift", "talisman_spirit", "talisman_breach", "talisman_heal", "talisman_soul"]:
@@ -3561,13 +3590,42 @@ func enter_region_town(region_id: String) -> bool:
 		log_message.emit("阶段0山门封谷，需先晋升至阶段1（城镇）方可外出游历九州！", "warn")
 		return false
 	var st: Dictionary = unlocked_regions.get(region_id, {})
-	if not bool(st.get("entered", false)):
+	if not bool(st.get("entered", false)) and not gm_full_map_unlocked:
 		log_message.emit("尚未缴纳该城入城通行费，无法入城游历。", "warn")
 		return false
 	var reg: Dictionary = WorldAtlasData.get_region(region_id)
 	if reg.is_empty():
 		return false
 	active_region_world = reg.duplicate(true)
+	region_world_entered.emit(active_region_world)
+	return true
+
+func enter_neighbor_village(neighbor_uid: int) -> bool:
+	var target: Dictionary = {}
+	for s in npc_settlements:
+		if int(s.get("uid", -1)) == neighbor_uid:
+			target = s
+			break
+	if target.is_empty():
+		return false
+	var gp: Vector2i = Vector2i(target.get("grid_pos", Vector2i.ZERO))
+	var stage: String = String(target.get("contact_stage", "undiscovered"))
+	if not gm_full_map_unlocked and stage == "undiscovered" and not is_cell_explored(gp):
+		log_message.emit("尚未探明该邻邦所在，无法进入实景村落。", "warn")
+		return false
+	var pop: int = int(target.get("population", 12))
+	var reg_data: Dictionary = {
+		"id": "neighbor_%d" % neighbor_uid,
+		"neighbor_uid": neighbor_uid,
+		"name": String(target.get("name", "邻邦村落")),
+		"type": "neighbor_village",
+		"kind": "neighbor_village",
+		"type_label": "邻邦村镇",
+		"population": pop,
+		"stance": String(target.get("stance", "neutral")),
+		"town_size": clampi(12 + pop / 3, 12, 22),
+	}
+	active_region_world = reg_data.duplicate(true)
 	region_world_entered.emit(active_region_world)
 	return true
 
@@ -6618,16 +6676,20 @@ func _spawn_npc_settlements(count: int) -> void:
 		var chosen_bp := snappedf(rng.randf_range(0.15, 0.65), 0.05) if has_blood else 0.0
 		var init_bldgs: Array[Dictionary] = [
 			{"id": "hut", "offset": Vector2i(-3, 1)},
+			{"id": "brick_house", "offset": Vector2i(-4, -1)},
 			{"id": "farm", "offset": Vector2i(3, 1)},
 			{"id": "lumber", "offset": Vector2i(0, -3)},
+			{"id": "village_granary", "offset": Vector2i(2, -3)},
+			{"id": "smithy", "offset": Vector2i(-2, -3)},
 			{"id": "village_watchtower", "offset": Vector2i(-3, 4)},
 			{"id": "village_wall", "offset": Vector2i(0, 4)},
 			{"id": "town_archway", "offset": Vector2i(3, 4)},
 		]
 		if tier_s != "village":
 			init_bldgs.append({"id": "market", "offset": Vector2i(-4, -3)})
+			init_bldgs.append({"id": "town_inn", "offset": Vector2i(5, -1)})
 			init_bldgs.append({"id": "city_bell_tower", "offset": Vector2i(4, -3)})
-			init_bldgs.append({"id": "city_wall", "offset": Vector2i(4, 1)})
+			init_bldgs.append({"id": "city_wall", "offset": Vector2i(4, 2)})
 			init_bldgs.append({"id": "river_pavilion", "offset": Vector2i(-5, 2)})
 		var init_manuals: Array[String] = []
 		var low_pool: Array[String] = ["qingshi_qi", "bull_bone", "houtu_qi", "wood_elixir", "iron_skin"]

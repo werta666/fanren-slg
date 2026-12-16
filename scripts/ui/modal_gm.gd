@@ -62,6 +62,19 @@ func _ready() -> void:
 			GameState.gm_restore_all_residents()
 			_set_status("全宗门人精力、心情与伤病已全额恢复")
 		)
+		var qrow := _btn_restore_all.get_parent()
+		if qrow:
+			var btn_unlock_map := Button.new()
+			btn_unlock_map.name = "BtnUnlockFullMap"
+			btn_unlock_map.custom_minimum_size = Vector2(0, 30)
+			btn_unlock_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn_unlock_map.text = "一键解锁全地图"
+			XianxiaTheme.apply_compact_button_variant(btn_unlock_map, "gold")
+			btn_unlock_map.pressed.connect(func() -> void:
+				GameState.gm_unlock_full_map()
+				_set_status("已驱散全图迷雾、建交全部邻邦并解锁九州 9 城直达！")
+			)
+			qrow.add_child(btn_unlock_map)
 
 	_build_res_grid()
 

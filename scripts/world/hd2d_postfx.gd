@@ -14,29 +14,34 @@ var _fireflies: CPUParticles2D = null
 var _leaves: CPUParticles2D = null
 var _snow: CPUParticles2D = null
 var _time_acc: float = 0.0
+var _fx_accum: float = 0.0
 var _is_headless: bool = false
 
 func _ready() -> void:
 	_is_headless = DisplayServer.get_name() == "headless"
-	if not _is_headless and get_viewport() != null:
-		get_viewport().use_hdr_2d = true
-
+	# Keep standard 8-bit 2D framebuffer (avoids heavy 16-bit HDR & 4K bloom passes under GL Compatibility)
 	_setup_world_environment()
 	_setup_canvas_modulate()
 	if not _is_headless:
 		_setup_tilt_shift_dof()
 		_setup_ambient_particles()
 
+func set_active(enabled: bool) -> void:
+	set_process(enabled)
+	if _dof_layer != null and is_instance_valid(_dof_layer):
+		_dof_layer.visible = enabled
+	if _canvas_mod != null and is_instance_valid(_canvas_mod):
+		_canvas_mod.visible = enabled
+	for p_n in [_fireflies, _leaves, _snow]:
+		if p_n != null and is_instance_valid(p_n):
+			(p_n as Node2D).visible = enabled
+
 func _setup_world_environment() -> void:
 	_world_env = WorldEnvironment.new()
 	_world_env.name = "HD2DWorldEnv"
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
-	env.glow_intensity = 0.42
-	env.glow_strength = 0.82
-	env.glow_bloom = 0.16
-	env.glow_hdr_threshold = 0.96
+	env.glow_enabled = false
 	_world_env.environment = env
 	add_child(_world_env)
 
@@ -143,6 +148,12 @@ func _process(delta: float) -> void:
 	if _snow != null and is_instance_valid(_snow):
 		_snow.position = cam_pos
 
+	_fx_accum += delta
+	if _fx_accum < 0.25:
+		return
+	var step_dt: float = _fx_accum
+	_fx_accum = 0.0
+
 	var cur_month: int = int(GameState.month) if GameState != null else 3
 	var cur_season: String = SeasonClimateDataScript.get_season_for_month(cur_month)
 	if _snow != null and is_instance_valid(_snow):
@@ -159,4 +170,4 @@ func _process(delta: float) -> void:
 
 	if _canvas_mod != null:
 		var target_col: Color = sun_p.get("light_tint", Color.WHITE)
-		_canvas_mod.color = _canvas_mod.color.lerp(target_col, minf(1.0, delta * 2.0))
+		_canvas_mod.color = _canvas_mod.color.lerp(target_col, minf(1.0, step_dt * 2.0))

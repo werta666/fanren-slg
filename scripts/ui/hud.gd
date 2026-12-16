@@ -798,12 +798,18 @@ func _connect_controls() -> void:
 	var sync_atlas_btn := func() -> void:
 		if not is_instance_valid(_btn_world_atlas_tab):
 			return
-		var era_ok: bool = GameState.current_era >= 1
+		var era_ok: bool = WorldTravelSystem.is_world_unlocked(GameState)
 		_btn_world_atlas_tab.text = "九州舆图" if era_ok else "🔒 九州舆图"
 		XianxiaTheme.apply_compact_button_variant(_btn_world_atlas_tab, "gold" if era_ok else "slate")
 		_btn_world_atlas_tab.modulate = Color(1, 1, 1, 1) if era_ok else Color(0.68, 0.70, 0.75, 0.85)
 	sync_atlas_btn.call()
 	GameState.era_changed.connect(func(_e: int, _info: Dictionary) -> void:
+		sync_atlas_btn.call()
+	)
+	GameState.world_atlas_changed.connect(func() -> void:
+		sync_atlas_btn.call()
+	)
+	GameState.fog_updated.connect(func() -> void:
 		sync_atlas_btn.call()
 	)
 	_btn_world_atlas_tab.pressed.connect(func() -> void:

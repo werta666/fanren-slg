@@ -1191,6 +1191,19 @@ func _refresh_neighbors() -> void:
 					_queue_refresh()
 				)
 				envoy_row.add_child(btn_envoy)
+				var btn_visit_d := Button.new()
+				btn_visit_d.name = "BtnVisitNeighborDisc_%d" % n_uid
+				btn_visit_d.custom_minimum_size = Vector2(106, 26)
+				btn_visit_d.add_theme_font_size_override("font_size", 11)
+				btn_visit_d.text = "进入实景村镇"
+				XianxiaTheme.apply_compact_button_variant(btn_visit_d, "jade")
+				var uid_vd := n_uid
+				btn_visit_d.pressed.connect(func() -> void:
+					if GameState.enter_neighbor_village(uid_vd):
+						_refresh_queued = false
+						call_deferred("set_visible", false)
+				)
+				envoy_row.add_child(btn_visit_d)
 			vb_d.add_child(envoy_row)
 			card.add_child(vb_d)
 			_neighbors_grid.add_child(card)
@@ -1228,6 +1241,21 @@ func _refresh_neighbors() -> void:
 				call_deferred("set_visible", false)
 		)
 		head.add_child(btn_focus)
+
+		var btn_visit_nb := Button.new()
+		btn_visit_nb.name = "BtnVisitNeighbor_%d" % n_uid
+		btn_visit_nb.custom_minimum_size = Vector2(96, 22)
+		btn_visit_nb.add_theme_font_size_override("font_size", 11)
+		btn_visit_nb.text = "进入实景村镇"
+		btn_visit_nb.disabled = annexed
+		XianxiaTheme.apply_compact_button_variant(btn_visit_nb, "jade" if not annexed else "slate")
+		var uid_vis := n_uid
+		btn_visit_nb.pressed.connect(func() -> void:
+			if GameState.enter_neighbor_village(uid_vis):
+				_refresh_queued = false
+				call_deferred("set_visible", false)
+		)
+		head.add_child(btn_visit_nb)
 		vb.add_child(head)
 
 		var ratio := my_pow / maxf(1.0, npow)

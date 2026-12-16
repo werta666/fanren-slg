@@ -143,7 +143,12 @@ var _last_cam_draw_pos: Vector2 = Vector2(-999999.0, -999999.0)
 var _last_cam_draw_zoom: float = -1.0
 
 var _minimap_tiles_cache: PackedColorArray = PackedColorArray()
+var _minimap_terrain_base: PackedColorArray = PackedColorArray()
+var _minimap_cached_origin: Vector2i = Vector2i(-99999, -99999)
+var _minimap_cached_span: int = -1
+var _minimap_cached_fog_ver: int = -1
 var _minimap_tiles_version: int = 1
+var _last_vision_sig: int = -1
 
 var _textures: Dictionary = {}
 var _tex_base_offset_cache: Dictionary = {}
@@ -1252,14 +1257,18 @@ func _get_minimap_window() -> Dictionary:
 
 
 func _rebuild_minimap_tiles_sync() -> void:
-	_minimap_tiles_cache.resize(MINIMAP_RES * MINIMAP_RES)
+	var n_px: int = MINIMAP_RES * MINIMAP_RES
 	if generator == null:
+		_minimap_tiles_cache.resize(n_px)
 		_minimap_tiles_cache.fill(Color("#11191f"))
 		_minimap_tiles_version += 1
 		return
 	var win := _get_minimap_window()
 	var origin: Vector2i = win.origin
 	var span := maxi(1, int(win.span))
+	var fog_ver: int = GameState.fog_of_war.version if GameState.fog_of_war != null else -1
+	if origin == _minimap_cached_origin and span == _minimap_cached_span and fog_ver == _minimap_cached_fog_ver and _minimap_tiles_cache.size() == n_px:
+		return
 	const MINI_TERRAIN := {
 		"grass": Color("#4a7c59"),
 		"fertile": Color("#8b6e47"),
@@ -1272,6 +1281,26 @@ func _rebuild_minimap_tiles_sync() -> void:
 		"peak": Color("#6d828c"),
 		"path": Color("#8b7355"),
 	}
+	if origin != _minimap_cached_origin or span != _minimap_cached_span or _minimap_terrain_base.size() != n_px:
+		_minimap_terrain_base.resize(n_px)
+		for py in range(MINIMAP_RES):
+			var gy := clampi(origin.y + int(floor(float(py) * float(span) / float(MINIMAP_RES))), 0, map_size - 1)
+			var row_off := py * MINIMAP_RES
+			for px in range(MINIMAP_RES):
+				var gx := clampi(origin.x + int(floor(float(px) * float(span) / float(MINIMAP_RES))), 0, map_size - 1)
+				var tid := String(generator.sample_cell(gx, gy).get("tile", "grass"))
+				_minimap_terrain_base[row_off + px] = MINI_TERRAIN.get(tid, Color("#4a7c59"))
+	_minimap_cached_origin = origin
+	_minimap_cached_span = span
+	_minimap_cached_fog_ver = fog_ver
+
+	var all_rev: bool = GameState.fog_of_war != null and GameState.fog_of_war.all_revealed
+	if all_rev:
+		_minimap_tiles_cache = _minimap_terrain_base.duplicate()
+		_minimap_tiles_version += 1
+		return
+
+	_minimap_tiles_cache.resize(n_px)
 	var fog_col := Color("#4d6963")
 	for py in range(MINIMAP_RES):
 		var gy := clampi(origin.y + int(floor(float(py) * float(span) / float(MINIMAP_RES))), 0, map_size - 1)
@@ -1282,8 +1311,7 @@ func _rebuild_minimap_tiles_sync() -> void:
 			if not GameState.is_cell_explored(gp):
 				_minimap_tiles_cache[row_off + px] = fog_col
 			else:
-				var tid := String(generator.sample_cell(gx, gy).get("tile", "grass"))
-				var c: Color = MINI_TERRAIN.get(tid, Color("#4a7c59"))
+				var c: Color = _minimap_terrain_base[row_off + px]
 				if not GameState.is_cell_visible(gp):
 					c = c.darkened(0.28)
 				_minimap_tiles_cache[row_off + px] = c
@@ -2517,18 +2545,9 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 		warm_glow_node.position.x = -12.0 if b_flip else 12.0
 		warm_glow_node.visible = (not is_under) and heat_on
 
-	var warm_light: PointLight2D = root.get_node_or_null("WarmLight")
-	if warm_light == null and DisplayServer.get_name() != "headless":
-		warm_light = PointLight2D.new()
-		warm_light.name = "WarmLight"
-		warm_light.texture = _get_warm_light_tex()
-		warm_light.color = Color(1.0, 0.84, 0.56, 1.0)
-		warm_light.energy = 0.52
-		warm_light.texture_scale = 2.4 if is_large else 1.8
-		warm_light.position = Vector2(0.0, -14.0)
-		root.add_child(warm_light)
-	if warm_light != null:
-		warm_light.enabled = not is_under
+	var old_warm_light: Node = root.get_node_or_null("WarmLight")
+	if old_warm_light != null:
+		old_warm_light.queue_free()
 
 	var build_bar_node: Node2D = root.get_node_or_null("BuildBar")
 	var is_upg := bool(b.get("upgrade_in_progress", false))
@@ -4128,8 +4147,13 @@ func _sync_npc_settlements() -> void:
 		if sat_list.is_empty():
 			sat_list = [
 				{"id": "hut", "offset": Vector2i(-3, 1)},
+				{"id": "brick_house", "offset": Vector2i(-4, -1)},
 				{"id": "farm", "offset": Vector2i(3, 1)},
 				{"id": "lumber", "offset": Vector2i(0, -3)},
+				{"id": "village_granary", "offset": Vector2i(2, -3)},
+				{"id": "smithy", "offset": Vector2i(-2, -3)},
+				{"id": "village_watchtower", "offset": Vector2i(-3, 4)},
+				{"id": "town_archway", "offset": Vector2i(3, 4)},
 			]
 		var existing_sats: Array = _npc_satellite_nodes.get(nuid, [])
 		if existing_sats.size() != sat_list.size():
@@ -5005,6 +5029,9 @@ func _on_fog_updated() -> void:
 
 
 func _refresh_fog_vision_now() -> void:
+	if GameState.fog_of_war != null and GameState.fog_of_war.all_revealed:
+		return
+	var sig: int = GameState.buildings.size() * 17
 	var sources: Array[Dictionary] = []
 	for u in _unit_nodes:
 		if not is_instance_valid(u) or u.resident_uid < 0 or u.visitor_uid >= 0 or u.ai_settlement_uid >= 0:
@@ -5016,7 +5043,11 @@ func _refresh_fog_vision_now() -> void:
 			)
 		)
 		rad = maxi(4, rad + int(GameState.GeneticsSystem.get_mortal_trait_info(rinfo).get("vision_delta", 0)))
+		sig = (sig * 31 + u.resident_uid * 7 + u.current_grid.x * 131 + u.current_grid.y * 997 + rad) & 0x3FFFFFFF
 		sources.append({"grid_pos": u.current_grid, "radius": rad})
+	if sig == _last_vision_sig:
+		return
+	_last_vision_sig = sig
 	GameState.update_fog_vision(sources)
 
 

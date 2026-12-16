@@ -7,7 +7,7 @@ const RealmDataScript := preload("res://scripts/data/realm_data.gd")
 
 
 static func is_world_unlocked(gs: Node) -> bool:
-	return gs != null and int(gs.current_era) >= 1
+	return gs != null and (int(gs.current_era) >= 1 or bool(gs.get("gm_full_map_unlocked")))
 
 
 static func get_team_speed_li_per_day(members: Array[Dictionary]) -> float:
