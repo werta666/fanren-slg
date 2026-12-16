@@ -15,6 +15,8 @@ const RES_NAMES := {
 	"iron": "寒铁", "herb": "灵草", "spirit_stone": "灵石",
 	"spirit_jade": "灵玉", "silver": "银两",
 	"pill": "回元丹", "talisman_guard": "护体符", "talisman_thunder": "引雷符",
+	"talisman_swift": "神行甲马符", "talisman_spirit": "聚灵引气符",
+	"talisman_breach": "破阵穿城符", "talisman_heal": "回春净秽符", "talisman_soul": "镇魂伏魔符",
 }
 const STANCE_LABELS := {
 	"neutral": "中立观望",
@@ -129,6 +131,16 @@ func _ready() -> void:
 			if visible:
 				_queue_refresh()
 		)
+	if GameState.has_signal("neighbor_discovered"):
+		GameState.connect("neighbor_discovered", func(_s: Dictionary) -> void:
+			if visible:
+				_queue_refresh()
+		)
+	if GameState.has_signal("neighbor_contact_established"):
+		GameState.connect("neighbor_contact_established", func(_s: Dictionary) -> void:
+			if visible:
+				_queue_refresh()
+		)
 	if GameState.has_signal("visitors_changed"):
 		GameState.connect("visitors_changed", func(_v: Array) -> void:
 			if visible:
@@ -160,7 +172,21 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not visible or _current_tab != "visitors" or GameState.active_cave_dispatches.is_empty():
+	if not visible:
+		return
+	if _current_tab == "neighbors":
+		var has_envoy := false
+		for s in GameState.npc_settlements:
+			if bool(s.get("envoy_dispatched", false)):
+				has_envoy = true
+				break
+		if has_envoy:
+			_cave_live_timer += delta
+			if _cave_live_timer >= 0.45:
+				_cave_live_timer = 0.0
+				_refresh_neighbors()
+		return
+	if _current_tab != "visitors" or GameState.active_cave_dispatches.is_empty():
 		return
 	_cave_live_timer += delta
 	if _cave_live_timer < 0.35:
@@ -183,15 +209,33 @@ func _process(delta: float) -> void:
 
 func _refresh_header_only() -> void:
 	var sects_n := GameState.affiliated_sects.size()
-	var neigh_n: int = GameState.npc_settlements.size() if GameState.get("npc_settlements") != null else 0
+	var neigh_arr: Array = GameState.npc_settlements if GameState.get("npc_settlements") != null else []
+	var neigh_n := neigh_arr.size()
+	var known_n := 0
+	for n_it in neigh_arr:
+		if String(n_it.get("contact_stage", "undiscovered")) != "undiscovered":
+			known_n += 1
 	var vis_n := GameState.pending_visitors.size()
 	var silver := float(GameState.resources.get("silver", 0.0))
+	var route_short := String(GameState.VillageOriginSystem.VILLAGE_ROUTES.get(String(GameState.village_route), {}).get("short", "原始村落"))
+	var pat_str := _format_patron_status()
 	if _lbl_summary:
-		_lbl_summary.text = "附属 %d/%d | 邻邦 %d | 待接来客 %d | 银两 %.0f" % [
-			sects_n, GameState.MAX_AFFILIATED_SECTS, neigh_n, vis_n, silver
+		_lbl_summary.text = "附属 %d/%d | 邻邦 %d/%d | 银 %.0f | %s · %s" % [
+			sects_n, GameState.MAX_AFFILIATED_SECTS, known_n, neigh_n, silver, route_short, pat_str
 		]
 	if _lbl_market_silver:
 		_lbl_market_silver.text = "可用银两：%.1f" % silver
+
+
+func _format_patron_status() -> String:
+	if GameState.sect_patronage is Dictionary and bool(GameState.sect_patronage.get("active", false)):
+		var pn := String(GameState.sect_patronage.get("sect_name", ""))
+		if not pn.is_empty():
+			return pn + "庇护"
+		return "上宗庇护"
+	if not GameState.affiliated_sects.is_empty():
+		return String(GameState.affiliated_sects[0].get("name", "上宗")) + "附属"
+	return "独立自主"
 
 
 func _queue_refresh() -> void:
@@ -259,6 +303,11 @@ func _switch_tab(tab_key: String) -> void:
 
 
 func _update_tab_visibility() -> void:
+	var hide_sects: bool = GameState.is_mortal_stage() and GameState.affiliated_sects.is_empty()
+	if hide_sects and _current_tab == "sects":
+		_current_tab = "neighbors"
+	if _btn_tab_sects:
+		_btn_tab_sects.visible = not hide_sects
 	if _tab_sects: _tab_sects.visible = (_current_tab == "sects")
 	if _tab_neighbors: _tab_neighbors.visible = (_current_tab == "neighbors")
 	if _tab_visitors: _tab_visitors.visible = (_current_tab == "visitors")
@@ -279,18 +328,25 @@ func _update_tab_visibility() -> void:
 func refresh() -> void:
 	_update_tab_visibility()
 	var sects_n := GameState.affiliated_sects.size()
-	var neigh_n: int = GameState.npc_settlements.size() if GameState.get("npc_settlements") != null else 0
+	var neigh_arr: Array = GameState.npc_settlements if GameState.get("npc_settlements") != null else []
+	var neigh_n := neigh_arr.size()
+	var known_n := 0
+	for n_it in neigh_arr:
+		if String(n_it.get("contact_stage", "undiscovered")) != "undiscovered":
+			known_n += 1
 	var vis_n := GameState.pending_visitors.size()
 	if _lbl_summary:
-		_lbl_summary.text = "附属 %d/%d | 邻邦 %d | 待接来客 %d | 银两 %.0f" % [
-			sects_n, GameState.MAX_AFFILIATED_SECTS, neigh_n, vis_n, float(GameState.resources.get("silver", 0.0))
+		var route_s := String(GameState.VillageOriginSystem.VILLAGE_ROUTES.get(String(GameState.village_route), {}).get("short", "原始村落"))
+		var pat_s := _format_patron_status()
+		_lbl_summary.text = "附属 %d/%d | 邻邦 %d/%d | 待接 %d | %s·%s" % [
+			sects_n, GameState.MAX_AFFILIATED_SECTS, known_n, neigh_n, vis_n, route_s, pat_s
 		]
 	if _btn_tab_sects:
 		_btn_tab_sects.text = "上宗交涉 (%d/%d)" % [sects_n, GameState.MAX_AFFILIATED_SECTS]
 	if _btn_tab_neighbors:
-		_btn_tab_neighbors.text = "邻邦外交 (%d)" % neigh_n
+		_btn_tab_neighbors.text = "邻邦外交 (%d/%d)" % [known_n, neigh_n]
 	if _btn_tab_visitors:
-		_btn_tab_visitors.text = "散修传闻 (%d)" % vis_n
+		_btn_tab_visitors.text = ("来客传闻 (%d)" if GameState.is_mortal_stage() else "散修传闻 (%d)") % vis_n
 
 	_refresh_sects()
 	_refresh_neighbors()
@@ -894,6 +950,37 @@ func _refresh_sect_universe() -> void:
 			)
 			act_row.add_child(btn_trib)
 
+		var sect_conquered := GameState.conquered_targets.has("rival_sect:" + sid)
+		var btn_siege_sect := Button.new()
+		btn_siege_sect.name = "BtnSiegeSect_" + sid
+		btn_siege_sect.custom_minimum_size = Vector2(98, 24)
+		btn_siege_sect.add_theme_font_size_override("font_size", 11)
+		btn_siege_sect.text = "已踏平进贡" if sect_conquered else "发兵打宗门"
+		btn_siege_sect.disabled = sect_conquered
+		XianxiaTheme.apply_compact_button_variant(btn_siege_sect, "slate" if sect_conquered else "cinnabar")
+		var sid_sg := sid
+		btn_siege_sect.pressed.connect(func() -> void:
+			var res := GameState.launch_siege_campaign("rival_sect", sid_sg)
+			_handle_action_result(res, "大军已围困山门，请决断攻势！", "发兵受阻。")
+			_queue_refresh()
+		)
+		act_row.add_child(btn_siege_sect)
+
+		var btn_live_sect := Button.new()
+		btn_live_sect.name = "BtnLiveSiegeSect_" + sid
+		btn_live_sect.custom_minimum_size = Vector2(96, 24)
+		btn_live_sect.add_theme_font_size_override("font_size", 11)
+		btn_live_sect.text = "实景伐宗"
+		btn_live_sect.disabled = sect_conquered
+		XianxiaTheme.apply_compact_button_variant(btn_live_sect, "slate" if sect_conquered else "gold")
+		btn_live_sect.pressed.connect(func() -> void:
+			var res := GameState.enter_siege_world("rival_sect", sid_sg)
+			_handle_action_result(res, "大军已登临实景绝峰战场！", "发兵受阻。")
+			if bool(res.get("ok", false)):
+				visible = false
+		)
+		act_row.add_child(btn_live_sect)
+
 		vb.add_child(act_row)
 
 		if v_open:
@@ -980,10 +1067,11 @@ func _refresh_neighbors() -> void:
 		_neighbors_grid.add_child(card)
 		return
 
-	for n_v in neighbors:
-		var n: Dictionary = n_v
+	for idx_n in range(neighbors.size()):
+		var n: Dictionary = neighbors[idx_n]
 		var n_uid := int(n.get("uid", -1))
 		var st := String(n.get("stance", "neutral"))
+		var stage := String(n.get("contact_stage", "undiscovered"))
 		var annexed := (st == "annexed")
 		var favor := int(n.get("favor", 0))
 		var npow := float(n.get("power", 300))
@@ -995,6 +1083,119 @@ func _refresh_neighbors() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size = Vector2(490, 0)
 		XianxiaTheme.apply_panel_variant(card, "card")
+
+		if stage == "undiscovered":
+			card.modulate = Color(0.58, 0.60, 0.66, 0.88)
+			var vb_u := VBoxContainer.new()
+			vb_u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb_u.add_theme_constant_override("separation", 6)
+			var head_u := Label.new()
+			head_u.text = "【未知邻邦 #%d】 · 迷雾未散（未探明）" % (idx_n + 1)
+			head_u.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
+			head_u.add_theme_font_size_override("font_size", 14)
+			vb_u.add_child(head_u)
+			var desc_u := Label.new()
+			desc_u.text = "大雾笼罩山野，尚不知此方势力方位、名号、战力与血脉传承。\n提示：框选门人右键点击迷雾区域外出探索，寻获聚落后即可解锁。"
+			desc_u.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			desc_u.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
+			desc_u.add_theme_font_size_override("font_size", 12)
+			vb_u.add_child(desc_u)
+			card.add_child(vb_u)
+			_neighbors_grid.add_child(card)
+			continue
+
+		if stage == "discovered":
+			if is_focused:
+				card.modulate = Color(1.0, 0.95, 0.84)
+			var vb_d := VBoxContainer.new()
+			vb_d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb_d.add_theme_constant_override("separation", 6)
+
+			var head_d := HBoxContainer.new()
+			var t_lbl_d := Label.new()
+			t_lbl_d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			t_lbl_d.text = "【%s】[%d,%d] · 已探明（尚未建交）" % [String(n.get("name", "邻村")), gp.x, gp.y]
+			t_lbl_d.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+			t_lbl_d.add_theme_font_size_override("font_size", 14)
+			head_d.add_child(t_lbl_d)
+
+			var btn_loc_d := Button.new()
+			btn_loc_d.name = "BtnNeighborFocus_%d" % n_uid
+			btn_loc_d.custom_minimum_size = Vector2(56, 22)
+			btn_loc_d.add_theme_font_size_override("font_size", 11)
+			btn_loc_d.text = "定位"
+			XianxiaTheme.apply_compact_button_variant(btn_loc_d, "slate")
+			var gp_loc := gp
+			btn_loc_d.pressed.connect(func() -> void:
+				AudioManager.play_sfx("ui_click")
+				if _world_map and _world_map.has_method("focus_grid"):
+					_world_map.call("focus_grid", gp_loc)
+					_refresh_queued = false
+					call_deferred("set_visible", false)
+			)
+			head_d.add_child(btn_loc_d)
+			vb_d.add_child(head_d)
+
+			var bld_cnt_d: int = (n.get("buildings", []) as Array).size()
+			var meta_d := Label.new()
+			meta_d.text = "估算规模：约 %d 人 · 屋舍 %d 栋\n血脉传承：【尚未建交 · 未知】 | 战力/好感/商货：【需派使者建交后探明】" % [
+				int(n.get("population", 0)), bld_cnt_d
+			]
+			meta_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			meta_d.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
+			meta_d.add_theme_font_size_override("font_size", 11)
+			vb_d.add_child(meta_d)
+
+			var envoy_row := HBoxContainer.new()
+			envoy_row.add_theme_constant_override("separation", 6)
+			if bool(n.get("envoy_dispatched", false)):
+				var ename := String(n.get("envoy_name", "门人"))
+				var edist := int(n.get("envoy_dist_tiles", 0))
+				var st_btn := Button.new()
+				st_btn.name = "BtnEnvoyTraveling_%d" % n_uid
+				st_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				st_btn.custom_minimum_size = Vector2(0, 26)
+				st_btn.add_theme_font_size_override("font_size", 11)
+				st_btn.text = "使者【%s】正前往建交（距目标 %d 格）" % [ename, edist]
+				st_btn.disabled = true
+				XianxiaTheme.apply_compact_button_variant(st_btn, "slate")
+				envoy_row.add_child(st_btn)
+
+				var btn_track := Button.new()
+				btn_track.name = "BtnTrackEnvoy_%d" % n_uid
+				btn_track.custom_minimum_size = Vector2(88, 26)
+				btn_track.add_theme_font_size_override("font_size", 11)
+				btn_track.text = "追踪使者"
+				XianxiaTheme.apply_compact_button_variant(btn_track, "jade")
+				var uid_tr_e := n_uid
+				btn_track.pressed.connect(func() -> void:
+					AudioManager.play_sfx("ui_click")
+					if _world_map and _world_map.has_method("focus_envoy_for_neighbor"):
+						_world_map.call("focus_envoy_for_neighbor", uid_tr_e)
+					_refresh_queued = false
+					call_deferred("set_visible", false)
+				)
+				envoy_row.add_child(btn_track)
+			else:
+				var btn_envoy := Button.new()
+				btn_envoy.name = "BtnDispatchEnvoy_%d" % n_uid
+				btn_envoy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				btn_envoy.custom_minimum_size = Vector2(0, 26)
+				btn_envoy.add_theme_font_size_override("font_size", 12)
+				btn_envoy.text = "派遣使者建交（探明血脉与商路）"
+				XianxiaTheme.apply_compact_button_variant(btn_envoy, "gold")
+				var uid_env := n_uid
+				btn_envoy.pressed.connect(func() -> void:
+					var res := GameState.dispatch_neighbor_envoy(uid_env)
+					_handle_action_result(res, "使者已启程前往建交。", "当前无法派遣使者。")
+					_queue_refresh()
+				)
+				envoy_row.add_child(btn_envoy)
+			vb_d.add_child(envoy_row)
+			card.add_child(vb_d)
+			_neighbors_grid.add_child(card)
+			continue
+
 		if is_focused:
 			card.modulate = Color(1.0, 0.93, 0.78)
 		elif annexed:
@@ -1180,6 +1381,39 @@ func _refresh_neighbors() -> void:
 			_queue_refresh()
 		)
 		row2.add_child(btn_conq)
+
+		var n_conquered := GameState.conquered_targets.has("neighbor_city:" + str(n_uid)) or annexed
+		var btn_siege_nb := Button.new()
+		btn_siege_nb.name = "BtnSiegeNeighbor_%d" % n_uid
+		btn_siege_nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn_siege_nb.custom_minimum_size = Vector2(0, 24)
+		btn_siege_nb.add_theme_font_size_override("font_size", 11)
+		btn_siege_nb.text = "已攻占" if n_conquered else "出征攻城"
+		btn_siege_nb.disabled = n_conquered
+		XianxiaTheme.apply_compact_button_variant(btn_siege_nb, "slate" if n_conquered else "gold")
+		var uid_sg := n_uid
+		btn_siege_nb.pressed.connect(func() -> void:
+			var res := GameState.launch_siege_campaign("neighbor_city", str(uid_sg))
+			_handle_action_result(res, "先锋军已压至城下，请择阵攻城！", "出征攻城失败。")
+			_queue_refresh()
+		)
+		row2.add_child(btn_siege_nb)
+
+		var btn_live_nb := Button.new()
+		btn_live_nb.name = "BtnLiveSiegeNeighbor_%d" % n_uid
+		btn_live_nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn_live_nb.custom_minimum_size = Vector2(0, 24)
+		btn_live_nb.add_theme_font_size_override("font_size", 11)
+		btn_live_nb.text = "实景攻城"
+		btn_live_nb.disabled = n_conquered
+		XianxiaTheme.apply_compact_button_variant(btn_live_nb, "slate" if n_conquered else "cinnabar")
+		btn_live_nb.pressed.connect(func() -> void:
+			var res := GameState.enter_siege_world("neighbor_city", str(uid_sg))
+			_handle_action_result(res, "先锋军已开赴实景攻城阵前！", "发兵受阻。")
+			if bool(res.get("ok", false)):
+				visible = false
+		)
+		row2.add_child(btn_live_nb)
 		vb.add_child(row2)
 
 		# Trade / Secret catalog
@@ -1381,22 +1615,26 @@ func _refresh_visitors_and_caves() -> void:
 		for c in _caves_vbox.get_children():
 			_caves_vbox.remove_child(c)
 			c.queue_free()
+		var visible_caves: Array = []
+		for cave_it in GameState.active_caves:
+			if bool(cave_it.get("discovered", true)):
+				visible_caves.append(cave_it)
 		var ch := Label.new()
-		ch.text = "【修真界未知洞府动向 (%d)】" % GameState.active_caves.size()
+		ch.text = "【已探明野外洞府动向 (%d)】" % visible_caves.size()
 		ch.add_theme_color_override("font_color", XianxiaTheme.AZURE)
 		ch.add_theme_font_size_override("font_size", 13)
 		_caves_vbox.add_child(ch)
 
 		_cave_status_nodes.clear()
-		if GameState.active_caves.is_empty():
+		if visible_caves.is_empty():
 			var ce := Label.new()
-			ce.text = "周边暂未探知未知洞府，可点击右上【打探修真界传闻与洞府】。"
+			ce.text = "暂未在迷雾中探明野外洞府（可派人探索四方，或点击右上【打探修真界传闻与洞府】）。"
 			ce.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			ce.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
 			ce.add_theme_font_size_override("font_size", 11)
 			_caves_vbox.add_child(ce)
 		else:
-			for cave in GameState.active_caves:
+			for cave in visible_caves:
 				var cuid := int(cave.uid)
 				var disp: Dictionary = GameState.active_cave_dispatches.get(cuid, {})
 				var is_dispatched := not disp.is_empty()

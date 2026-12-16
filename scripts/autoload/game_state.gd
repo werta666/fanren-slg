@@ -35,6 +35,12 @@ const WorldTravelSystem := preload("res://scripts/systems/world_travel_system.gd
 const RegionTradeSystem := preload("res://scripts/systems/region_trade_system.gd")
 const RegionAuctionSystem := preload("res://scripts/systems/region_auction_system.gd")
 const SectTournamentSystem := preload("res://scripts/systems/sect_tournament_system.gd")
+const FogOfWarScript := preload("res://scripts/systems/fog_of_war_system.gd")
+const WorldEncountersData := preload("res://scripts/data/world_encounters_data.gd")
+const VillageOriginSystem := preload("res://scripts/systems/village_origin_system.gd")
+const SiegeCampaignSystem := preload("res://scripts/systems/siege_campaign_system.gd")
+const MortalMilitaryData := preload("res://scripts/data/mortal_military_data.gd")
+const SiegeWorldGeneratorScript := preload("res://scripts/world/siege_world_generator.gd")
 
 signal resources_changed(resources: Dictionary)
 signal calendar_changed(year: int, month: int, season: String, month_progress: float)
@@ -71,6 +77,9 @@ signal combat_requested(site_id: String, site_data: Dictionary)
 signal combat_supply_tick(ok: bool, consumed: Dictionary)
 signal combat_finished(site_id: String, victory: bool, rewards: Dictionary)
 signal expeditions_changed(list: Array[Dictionary])
+signal militia_mode_changed(mode: String)
+signal story_state_changed()
+signal siege_updated(siege: Dictionary)
 signal expedition_finished(report: Dictionary)
 signal random_event_triggered(event_data: Dictionary)
 signal skill_cast(skill_id: String, skill_name: String, dao_name: String)
@@ -87,6 +96,8 @@ signal cave_world_exited(world_id: String)
 signal world_atlas_changed()
 signal region_world_entered(region_data: Dictionary)
 signal region_world_exited()
+signal siege_world_entered(siege_ctx: Dictionary)
+signal siege_world_exited()
 signal affiliation_changed(sect: Dictionary)
 signal affiliations_changed(sects: Array[Dictionary])
 signal subordinate_sects_changed(sub_sects: Array[Dictionary])
@@ -94,6 +105,10 @@ signal sects_universe_changed()
 signal suzerain_punitive_raid(sect: Dictionary)
 signal beast_raid_triggered(raid_info: Dictionary)
 signal npc_settlements_changed(settlements: Array[Dictionary])
+signal fog_updated()
+signal neighbor_discovered(settlement: Dictionary)
+signal neighbor_contact_established(settlement: Dictionary)
+signal neighbor_envoy_requested(neighbor_uid: int, resident_uid: int)
 signal resident_order_changed(uid: int, order: String)
 signal flames_changed(flames: Array[String])
 signal immortal_realm_unlocked(ascender_name: String)
@@ -133,14 +148,15 @@ const RAW_GATHER_BUILDINGS := [
 ]
 const INT_RESOURCE_KEYS := [
 	"population", "pop_cap", "pill", "talisman_guard", "talisman_thunder",
+	"talisman_swift", "talisman_spirit", "talisman_breach", "talisman_heal", "talisman_soul",
 	"beast_blood", "demon_core_1", "demon_core_2", "demon_core_3",
 	"pill_juqi", "pill_zhuji", "pill_jiejin", "pill_huaying", "pill_xisui", "pill_dujie", "flame_pills",
 ]
 
 var map_size: int = DEFAULT_MAP_SIZE
 var valley_center: Vector2i = Vector2i(512, 512)
-# The coordinate origin stays fixed while the playable meadow grows.
 var meadow: WorldGeneratorScript
+var fog_of_war: FogOfWarScript = FogOfWarScript.new()
 var modified_resources: Dictionary = {}
 var world_seed: int = 20261127
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -200,6 +216,15 @@ var active_situations: Array[Dictionary] = []
 var completed_chains: Array[String] = []
 var neighbor_relations: Dictionary = {}
 var discovered_flames: Array[String] = []
+var militia_mode: String = "patrol"
+var qi_era_awakened: bool = false
+var starter_manual_found: bool = false
+var sect_patronage: Dictionary = {}
+var underground_tomb: Dictionary = {}
+var village_route: String = "undecided"
+var active_siege: Dictionary = {}
+var active_siege_world: Dictionary = {}
+var conquered_targets: Dictionary = {}
 var empower_cooldown_months: int = 12
 var sect_envoy_cooldown_months: int = 18
 var _beast_raid_cooldown_months: int = 18
@@ -348,12 +373,13 @@ func _process(delta: float) -> void:
 func get_season() -> String:
 	return GameData.SeasonClimateData.get_season_for_month(month)
 
-func start_new_game(seed_val: int = -1, chosen_map_size: int = DEFAULT_MAP_SIZE, neighbor_count: int = 2) -> void:
+func start_new_game(seed_val: int = -1, chosen_map_size: int = DEFAULT_MAP_SIZE, neighbor_count: int = 4) -> void:
 	_cancel_pending_npc_tick()
 	if seed_val < 0:
 		seed_val = randi_range(100000, 999999)
 	var valid_size := _sanitize_map_size(chosen_map_size)
 	_init_defaults(seed_val, valid_size)
+	active_siege_world = {}
 	game_started = true
 
 	place_building("hut", valley_center + Vector2i(-1, 0), true)
@@ -364,9 +390,11 @@ func start_new_game(seed_val: int = -1, chosen_map_size: int = DEFAULT_MAP_SIZE,
 	_sync_disciples_projection()
 
 	# Neighbors remain available through diplomacy until their land is unlocked.
-	_spawn_npc_settlements(clampi(neighbor_count, 0, 3))
+	_spawn_npc_settlements(clampi(neighbor_count, 0, 5))
+	_spawn_initial_wild_caves(3)
 
 	_recompute_all()
+	fog_updated.emit()
 	era_changed.emit(current_era, GameData.get_era(current_era))
 	calendar_changed.emit(year, month, get_season(), 0.0)
 	day_changed.emit(year, month, day, get_season())
@@ -385,7 +413,7 @@ func start_new_game(seed_val: int = -1, chosen_map_size: int = DEFAULT_MAP_SIZE,
 	affiliations_changed.emit(affiliated_sects)
 	flames_changed.emit(discovered_flames)
 	atmosphere_changed.emit(blood_intensity, dearth_intensity)
-	log_message.emit("竹林草地 %d×%d 格 · 选中村民，右键采尽石块或草木即可建造。推进纪元可扩地（种子 %d）。" % [meadow.bounds.size.x, meadow.bounds.size.y, world_seed], "gold")
+	log_message.emit("山河大世 %d×%d · 四周迷雾笼罩，请框选门人右键派遣探索周边，驱散迷雾后方可修路营建与寻访邻邦（种子 %d）。" % [map_size, map_size, world_seed], "gold")
 
 func _sanitize_map_size(sz: int) -> int:
 	if sz in ALLOWED_MAP_SIZES:
@@ -417,6 +445,9 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	winter_clothes_active = false
 	current_era = 0
 	meadow = WorldGeneratorScript.new(world_seed, map_size, current_era)
+	fog_of_war = FogOfWarScript.new()
+	fog_of_war.reset(map_size)
+	fog_of_war.reveal_circle(valley_center, FogOfWarScript.INITIAL_VALLEY_RADIUS, true)
 	modified_resources = {}
 	ascension_path = ""
 	ascension_pending = false
@@ -445,6 +476,7 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	resources = {
 		"population": 5,
 		"pop_cap": 8,
+		"water": 40.0,
 		"grain": 45.0,
 		"wood": 30.0,
 		"stone": 15.0,
@@ -457,6 +489,11 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 		"pill": 0,
 		"talisman_guard": 0,
 		"talisman_thunder": 0,
+		"talisman_swift": 0,
+		"talisman_spirit": 0,
+		"talisman_breach": 0,
+		"talisman_heal": 0,
+		"talisman_soul": 0,
 		"beast_blood": 0,
 		"demon_core_1": 0,
 		"demon_core_2": 0,
@@ -472,7 +509,7 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 		"pangu_blood": 0,
 		"pangu_marrow": 0,
 		"morale": 80.0,
-		"aura": 10.0,
+		"aura": 0.0,
 	}
 	stats_harvested = {
 		"wood": 0.0,
@@ -544,6 +581,14 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	completed_chains = []
 	neighbor_relations = {}
 	discovered_flames = []
+	militia_mode = "patrol"
+	qi_era_awakened = false
+	starter_manual_found = false
+	sect_patronage = VillageOriginSystem.default_sect_patronage()
+	underground_tomb = VillageOriginSystem.default_underground_tomb(world_seed)
+	village_route = "undecided"
+	active_siege = {}
+	conquered_targets = {}
 	empower_cooldown_months = 12
 	sect_envoy_cooldown_months = 18
 	_beast_raid_cooldown_months = 10
@@ -637,6 +682,45 @@ func add_resources(delta: Dictionary) -> void:
 	if not _settling_calendar:
 		resources_changed.emit(resources)
 
+func is_cell_explored(g: Vector2i) -> bool:
+	return fog_of_war != null and fog_of_war.is_explored(g)
+
+func is_cell_visible(g: Vector2i) -> bool:
+	return fog_of_war != null and fog_of_war.is_visible(g)
+
+func get_cell_fog_state(g: Vector2i) -> int:
+	return fog_of_war.get_state(g) if fog_of_war != null else FogOfWarScript.STATE_UNEXPLORED
+
+func reveal_fog_around(center: Vector2i, radius: int, mark_visible: bool = true) -> Array[Vector2i]:
+	if fog_of_war == null:
+		return []
+	var prev_ver := fog_of_war.version
+	var newly := fog_of_war.reveal_circle(center, radius, mark_visible)
+	if not newly.is_empty():
+		_check_fog_discoveries(newly)
+	if fog_of_war.version != prev_ver:
+		fog_updated.emit()
+	return newly
+
+func update_fog_vision(unit_sources: Array[Dictionary] = []) -> void:
+	if fog_of_war == null:
+		return
+	var prev_ver := fog_of_war.version
+	var sources: Array[Dictionary] = [{"grid_pos": valley_center, "radius": 10}]
+	for b in buildings:
+		if not is_building_operational(b):
+			continue
+		var bid := String(b.get("id", ""))
+		var rad := FogOfWarScript.WATCH_BUILDING_RADIUS if (bid in ["city_bell_tower", "sect_stargaze_tower", "cave_guard_formation", "sect_thunder_tower", "sect_sword_terrace"]) else FogOfWarScript.BUILDING_RADIUS
+		sources.append({"grid_pos": b.get("grid_pos", valley_center), "radius": rad})
+	for us in unit_sources:
+		sources.append(us)
+	var newly := fog_of_war.rebuild_visible(sources)
+	if not newly.is_empty():
+		_check_fog_discoveries(newly)
+	if fog_of_war.version != prev_ver:
+		fog_updated.emit()
+
 func has_resource_obstacle(g: Vector2i) -> bool:
 	if modified_resources.has(g):
 		return not bool(modified_resources[g].depleted)
@@ -645,9 +729,15 @@ func has_resource_obstacle(g: Vector2i) -> bool:
 			return not bool(vein.get("depleted", false))
 	return not meadow.resource_kind_at(g).is_empty()
 
-func plot_block_reason(g: Vector2i, ignore_uid: int = -1) -> String:
-	if not meadow.bounds.has_point(g):
-		return "超出草地边界，推进纪元可扩地" if current_era < 4 else "超出草地边界"
+func plot_block_reason(g: Vector2i, ignore_uid: int = -1, allow_unexplored: bool = false) -> String:
+	if g.x < 0 or g.x >= map_size or g.y < 0 or g.y >= map_size:
+		return "超出天下疆界"
+	if not allow_unexplored and not is_cell_explored(g):
+		return "迷雾未散，请先派门人探索此地后再修路营建"
+	if meadow != null:
+		var cell := meadow.sample_cell(g.x, g.y)
+		if not bool(cell.get("walkable", true)):
+			return "此处为水域或险峰，无法建造"
 	if has_resource_obstacle(g):
 		return "选中村民，右键采尽石块或草木后再建造"
 	var owner := get_building_at(g)
@@ -660,7 +750,7 @@ func plot_block_reason(g: Vector2i, ignore_uid: int = -1) -> String:
 		return "该地块有遗迹"
 	for settlement in npc_settlements:
 		var pos: Vector2i = settlement.grid_pos
-		if settlement.stance == "annexed" or not meadow.bounds.has_point(pos):
+		if settlement.stance == "annexed":
 			continue
 		if g in GameData.PlacementValidator.get_npc_settlement_footprint(pos):
 			return "该地块已有聚落"
@@ -685,6 +775,9 @@ func can_place_building(building_id: String, grid_pos: Vector2i) -> Dictionary:
 	var tech_req := String(cfg.get("tech_req", ""))
 	if not tech_req.is_empty() and not bool(unlocked_techs.get(tech_req, false)):
 		return {"ok": false, "reason": "需先由天道卡牌或典籍解锁技艺【%s】" % GameData.get_tech_cn(tech_req)}
+	var route_req := String(cfg.get("route_req", ""))
+	if not route_req.is_empty() and village_route != route_req:
+		return {"ok": false, "reason": "此乃【凡俗重镇】专属营造，须先择定凡俗重镇路线"}
 	var reason := _footprint_block_reason(building_id, grid_pos, String(cfg.get("sprite", "")))
 	if not reason.is_empty():
 		return {"ok": false, "reason": reason}
@@ -1335,7 +1428,7 @@ func get_era_progress_report() -> Dictionary:
 	var bldgs_cnt := _count_completed_buildings()
 	var req_bldgs := int(next_cfg.get("req_buildings", 0))
 	var ss := float(resources.get("spirit_stone", 0.0))
-	var req_ss := float(next_cfg.get("req_spirit_stones", 0.0))
+	var req_ss := 0.0 if village_route == "mortal_town" else float(next_cfg.get("req_spirit_stones", 0.0))
 	var ready := (
 		year >= eff_min_year
 		and tech_ratio >= req_tech_ratio
@@ -1385,16 +1478,12 @@ func force_advance_era() -> bool:
 	return _set_era(current_era + 1)
 
 func _set_era(new_era: int) -> bool:
-	var previous := meadow.bounds
 	current_era = clampi(new_era, 0, 4)
-	meadow.bounds = WorldGeneratorScript.bounds_for(valley_center, current_era)
-	if meadow.bounds != previous:
-		meadow_expanded.emit(previous)
 	era_milestone_years = 0
 	var era_info := GameData.get_era(current_era)
 	AudioManager.play_sfx("era_gong")
 	era_changed.emit(current_era, era_info)
-	var msg := "步入【%s · %s】，竹林退至外围，草地扩至 %d×%d 格！" % [era_info.badge, era_info.name, meadow.bounds.size.x, meadow.bounds.size.y]
+	var msg := "步入【%s · %s】，宗门气象焕然一新！" % [era_info.badge, era_info.name]
 	if current_era == 1 and active_caves.is_empty():
 		trigger_cave_spawn(true)
 	log_message.emit(msg, "gold")
@@ -1434,32 +1523,81 @@ func choose_ascension_path(path_id: String) -> void:
 	AudioManager.play_sfx("era_gong")
 	log_message.emit("天命既定：【%s】！正式叩开修仙界大门。" % p.name, "gold")
 
+func is_mortal_stage() -> bool:
+	return current_era == 0 and not qi_era_awakened and disciples.is_empty()
+
+func is_cultivation_visible() -> bool:
+	return qi_era_awakened or current_era >= 2 or not disciples.is_empty()
+
+func get_leader_title() -> String:
+	if is_mortal_stage():
+		return "村长" if buildings.size() >= 4 else "族长"
+	if current_era == 1:
+		if village_route == "mortal_town":
+			return "镇守"
+		elif village_route == "bloodline_clan":
+			return "族长"
+		elif village_route == "immortal_sect":
+			return "掌门"
+		return "村长"
+	if current_era == 2:
+		return "城主" if village_route == "mortal_town" else "掌门"
+	return "宗主"
+
+func get_settlement_title() -> String:
+	if is_mortal_stage():
+		return "村落" if buildings.size() >= 4 else "部落"
+	if current_era == 1:
+		return "重镇" if village_route == "mortal_town" else "城镇"
+	if current_era == 2:
+		return "大城" if village_route == "mortal_town" else "城池"
+	if current_era == 3:
+		return "洞府"
+	return "宗门"
+
+func is_mortal_forge_unlocked() -> bool:
+	return current_era >= 1 or _has_building("village_smithy") or _has_building("smithy") or _has_building("mortal_armory") or not owned_artifact_blueprints.is_empty()
+
+func is_alchemy_unlocked() -> bool:
+	return current_era >= 2 or (qi_era_awakened and _has_building("alchemy_pavilion"))
+
+func is_talisman_unlocked() -> bool:
+	return current_era >= 2 or _has_building("talisman_hall")
+
+func is_flames_unlocked() -> bool:
+	return current_era >= 3 or (current_era >= 2 and (_has_building("alchemy_pavilion") or _has_building("cave_flame_chamber")))
+
+func is_evolution_unlocked() -> bool:
+	return current_era >= 2 or qi_era_awakened
+
+func is_combat_expedition_unlocked() -> bool:
+	return current_era >= 1 or qi_era_awakened
+
 func pray_draw_card(free: bool = false) -> Dictionary:
 	if not free:
 		if current_era >= 2:
-			if not spend_resources({"spirit_stone": 40}):
+			if village_route == "mortal_town" and float(resources.get("spirit_stone", 0.0)) < 40.0:
+				if not spend_resources({"silver": 120}):
+					log_message.emit("祈天抽卡需要 40 灵石或 120 银两。", "warn")
+					return {}
+			elif not spend_resources({"spirit_stone": 40}):
 				log_message.emit("祈天抽卡需要 40 灵石。", "warn")
 				return {}
-		else:
+		elif current_era == 1:
 			if not spend_resources({"silver": 50}):
 				log_message.emit("凡俗祈缘需要 50 银两。", "warn")
 				return {}
+		else:
+			if not spend_resources({"silver": 30}):
+				log_message.emit("部落祈天抽卡需要 30 银两。", "warn")
+				return {}
 
-	var candidates: Array[Dictionary] = []
-	for c in GameData.CARDS:
-		if current_era < 2 and int(c.cost) > 2:
-			continue
-		if current_era == 2 and int(c.cost) > 4:
-			continue
-		candidates.append(c)
-	if candidates.is_empty():
-		candidates = GameData.CARDS
-
+	var candidates: Array[Dictionary] = GameData.CARDS.duplicate()
 	var unowned: Array[Dictionary] = []
 	for c in candidates:
 		if not owned_card_ids.has(c.id):
 			unowned.append(c)
-	var pool := unowned if (not unowned.is_empty() and rng.randf() < 0.78) else candidates
+	var pool := unowned if (not unowned.is_empty() and rng.randf() < 0.85) else candidates
 	var picked: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
 	var is_new := _grant_card(picked.id)
 	AudioManager.play_sfx("card_draw")
@@ -1490,16 +1628,17 @@ func get_resident_mastery_cap(res: Dictionary) -> float:
 
 # Event rewards must land on vacant, unlocked ground without replacing a
 # harvested resource, which already has a permanent record at its coordinates.
-func _event_plot(preferred: Vector2i, for_vein: bool = false) -> Vector2i:
+func _event_plot(preferred: Vector2i, for_vein: bool = false, allow_fog: bool = false) -> Vector2i:
 	var area := meadow.bounds
 	var anchor := preferred.clamp(area.position, area.end - Vector2i.ONE)
-	for r in range(area.size.x):
+	var max_r := mini(28, area.size.x)
+	for r in range(max_r):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var g := anchor + Vector2i(dx, dy)
-				if not area.has_point(g) or roads.has(g) or not plot_block_reason(g).is_empty():
+				if not area.has_point(g) or roads.has(g) or not plot_block_reason(g, -1, allow_fog).is_empty():
 					continue
 				if for_vein and modified_resources.has(g):
 					continue
@@ -1624,6 +1763,65 @@ func _activate_card_special_effects(card_id: String) -> void:
 		resources_changed.emit(resources)
 		log_message.emit("【金符镇山】100%% 绝对死忠护道大能【%s】（%s · 9成归宗血脉）降临护守宗门！" % [guardian.name, String(g_rcfg.name)], "gold")
 
+	var phys_art := String(c.get("grant_physical_artifact", ""))
+	if not phys_art.is_empty() and GameData.ARTIFACTS.has(phys_art):
+		artifact_inventory[phys_art] = int(artifact_inventory.get(phys_art, 0)) + 1
+		inventory_changed.emit()
+		log_message.emit("【天赐神兵】获赠实物【%s】×1 入库！" % String(GameData.ARTIFACTS[phys_art].get("name", phys_art)), "gold")
+
+	if bool(c.get("heal_all_congenital", false)):
+		var cured_n := 0
+		for i in range(residents.size()):
+			var rh: Dictionary = residents[i]
+			var touched_h := false
+			if String(rh.get("health_state", "healthy")) != "healthy":
+				rh["health_state"] = "healthy"
+				touched_h = true
+			if GeneticsSystem.is_congenital_flaw(rh):
+				rh["mortal_trait"] = "ordinary"
+				rh["mortal_trait_label"] = "体健无恙"
+				rh["max_lifespan"] = maxi(72, int(rh.get("max_lifespan", 72)) + 15)
+				touched_h = true
+			if touched_h:
+				cured_n += 1
+				residents[i] = rh
+		if cured_n > 0:
+			_recompute_all()
+			_notify_roster_changed()
+			log_message.emit("【百草回春】天降神方治愈 %d 名先天疾厄与伤病族人！" % cured_n, "jade")
+
+	if bool(c.get("discover_underground_tomb", false)):
+		var tomb_d: Dictionary = underground_tomb.duplicate(true)
+		tomb_d["discovered"] = true
+		tomb_d["depth_stage"] = maxi(1, int(tomb_d.get("depth_stage", 0)))
+		tomb_d["essence_stock"] = int(tomb_d.get("essence_stock", 0)) + 2
+		underground_tomb = tomb_d
+		story_state_changed.emit()
+		log_message.emit("【古墓寻龙】显化村下地下古墓并觅得太古兽血精粹×2！", "gold")
+
+	var spawn_cn := int(c.get("spawn_wild_caves", 0))
+	if spawn_cn > 0:
+		for _ci in range(spawn_cn):
+			var sp_c := trigger_cave_spawn(true)
+			if not sp_c.is_empty():
+				reveal_fog_around(sp_c.get("grid_pos", valley_center), 4, false)
+
+	if bool(c.get("recruit_hero_mortal", false)):
+		var h_uid := _next_uid
+		_next_uid += 1
+		var hero := GeneticsSystem.create_disciple_candidate(h_uid, rng, "human", 0)
+		hero["mortal_trait"] = "strong"
+		hero["mortal_trait_label"] = "天生神力"
+		hero["job"] = "militia"
+		hero["origin"] = "侠客投奔"
+		hero["evaluation"] = GameData.evaluate_disciple(hero, _get_total_insight_bonus())
+		residents.append(hero)
+		resources["population"] = residents.size()
+		if int(resources.get("pop_cap", 8)) < residents.size():
+			resources["pop_cap"] = residents.size()
+		_notify_roster_changed()
+		log_message.emit("【豪侠归附】天生神力的义士【%s】慕名加入本村！" % String(hero.name), "gold")
+
 func inject_resident_bloodline(uid: int, blood_type: String, boost: float = 0.15) -> Dictionary:
 	var idx := _find_resident_idx(uid)
 	if idx < 0:
@@ -1700,6 +1898,165 @@ func set_resident_job(uid: int, job: String) -> bool:
 	_sync_disciples_projection()
 	residents_changed.emit(residents)
 	return true
+
+func set_resident_militia(uid: int, enabled: bool) -> bool:
+	var idx := _find_resident_idx(uid)
+	if idx < 0:
+		return false
+	if enabled:
+		unassign_worker(uid)
+		idx = _find_resident_idx(uid)
+		if idx < 0:
+			return false
+	var r: Dictionary = residents[idx]
+	r["job"] = "militia" if enabled else ("cultivator" if String(r.get("realm", "mortal")) != "mortal" else "farmer")
+	residents[idx] = r
+	_sync_disciples_projection()
+	residents_changed.emit(residents)
+	story_state_changed.emit()
+	return true
+
+func set_militia_mode(mode: String) -> void:
+	var norm := "scout" if mode == "scout" else "patrol"
+	if militia_mode == norm:
+		return
+	militia_mode = norm
+	militia_mode_changed.emit(militia_mode)
+	story_state_changed.emit()
+	log_message.emit("【自卫队指令】自卫队转为：%s。" % ("自动探索迷雾" if norm == "scout" else "护村巡逻戒备"), "jade")
+
+func get_militia_residents() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for r in residents:
+		if String(r.get("job", "")) == "militia":
+			out.append(r)
+	return out
+
+func fetch_water_delivery(_resident_uid: int, amount: float = 10.0) -> void:
+	resources["water"] = clampf(float(resources.get("water", 40.0)) + amount, 0.0, 160.0)
+	resources_changed.emit(resources)
+
+func excavate_underground_tomb() -> Dictionary:
+	return VillageOriginSystem.excavate_underground_tomb(self)
+
+func fuse_beast_bloodline(resident_uid: int, bloodline_override: String = "") -> Dictionary:
+	return VillageOriginSystem.fuse_beast_bloodline(self, resident_uid, bloodline_override)
+
+func choose_village_route(route_id: String) -> Dictionary:
+	return VillageOriginSystem.apply_village_route(self, route_id)
+
+func launch_siege_campaign(target_kind: String, target_id: String, squad_uids: Array = []) -> Dictionary:
+	return SiegeCampaignSystem.launch_campaign(self, target_kind, target_id, squad_uids)
+
+func enter_siege_world(target_kind: String, target_id: String, squad_uids: Array = []) -> Dictionary:
+	var ctx: Dictionary = SiegeWorldGeneratorScript.generate_siege(self, target_kind, target_id, squad_uids)
+	if ctx.is_empty():
+		log_message.emit("未能锁定攻城或伐宗目标。", "warn")
+		return {"ok": false, "message": "未找到目标城池或宗门"}
+	if conquered_targets.has(String(ctx.get("key", ""))):
+		return {"ok": false, "message": "【%s】已归顺进贡" % String(ctx.get("target_name", ""))}
+	active_siege_world = ctx
+	if not active_region_world.is_empty():
+		active_region_world = {}
+		region_world_exited.emit()
+	siege_world_entered.emit(ctx)
+	return {"ok": true, "siege_ctx": ctx, "message": "大军已列阵于【%s】实景战场！" % String(ctx.get("target_name", ""))}
+
+func exit_siege_world() -> void:
+	if active_siege_world.is_empty():
+		return
+	active_siege_world = {}
+	siege_world_exited.emit()
+
+func banish_resident(uid: int, reason: String = "放逐离村") -> Dictionary:
+	if residents.size() <= 1:
+		return {"ok": false, "message": "村中至少需保留 1 名生灵"}
+	var idx := _find_resident_idx(uid)
+	if idx < 0:
+		return {"ok": false, "message": "未找到目标生灵"}
+	var r: Dictionary = residents[idx]
+	var rname := String(r.get("name", "门人"))
+	unassign_worker(uid)
+	remove_resident_from_squad(uid)
+	idx = _find_resident_idx(uid)
+	if idx < 0:
+		return {"ok": false, "message": "目标已离开"}
+	residents.remove_at(idx)
+	for i in range(residents.size()):
+		if int(residents[i].get("spouse_id", -1)) == uid:
+			residents[i]["spouse_id"] = -1
+	resources["population"] = residents.size()
+	_sync_disciples_projection()
+	residents_changed.emit(residents)
+	disciples_changed.emit(disciples)
+	resources_changed.emit(resources)
+	story_state_changed.emit()
+	var msg := "【%s】%s 已离开村落，腾出人口名额与岗位。" % [reason, rname]
+	log_message.emit(msg, "info")
+	return {"ok": true, "message": msg}
+
+
+func heal_congenital_trait(uid: int, method: String = "auto") -> Dictionary:
+	var idx := _find_resident_idx(uid)
+	if idx < 0:
+		return {"ok": false, "message": "未找到目标生灵"}
+	var r: Dictionary = residents[idx]
+	if not GeneticsSystem.is_congenital_flaw(r):
+		return {"ok": false, "message": "【%s】并无需要根治的先天顽疾" % String(r.get("name", "门人"))}
+
+	var cur_tid := String(r.get("mortal_trait", "ordinary"))
+	var target_trait := "eagle_eye" if cur_tid == "short_sighted" else "ordinary"
+	var via_label := ""
+	var has_healer := false
+	var healer_order := 0
+	var healer_name := ""
+	for cand in residents:
+		if int(cand.get("uid", -1)) == uid or int(cand.get("away_months", 0)) > 0:
+			continue
+		var ord := int(GameData.get_realm(String(cand.get("realm", "mortal"))).get("order", 0))
+		if ord >= 1 and ord > healer_order:
+			has_healer = true
+			healer_order = ord
+			healer_name = String(cand.get("name", "修士"))
+
+	var ok_paid := false
+	if (method == "auto" or method == "xisui") and spend_resources({"pill_xisui": 1}):
+		ok_paid = true
+		via_label = "服用淬体洗髓丹"
+		if cur_tid != "short_sighted":
+			target_trait = "iron_gut"
+	elif (method == "auto" or method == "cultivator") and has_healer:
+		if spend_resources({"spirit_stone": 10}) or spend_resources({"herb": 2}):
+			ok_paid = true
+			via_label = "由【%s】运功拔毒疗伤" % healer_name
+			if healer_order >= 3 and cur_tid != "short_sighted":
+				target_trait = "iron_gut"
+	elif (method == "auto" or method == "medicine") and spend_resources({"pill": 2, "herb": 4}):
+		ok_paid = true
+		via_label = "服回元丹配灵草温养"
+
+	if not ok_paid:
+		var need_msg := "根治先天顽疾需 1 枚洗髓丹，或由修士耗 10 灵石/2 灵草施诊，或 2 回元丹 + 4 灵草。"
+		log_message.emit(need_msg, "warn")
+		return {"ok": false, "message": need_msg}
+
+	var old_lbl := GeneticsSystem.heal_congenital_trait_in_place(r, target_trait)
+	if via_label == "服用淬体洗髓丹":
+		r["tempered_vessel"] = true
+	residents[idx] = r
+	_sync_disciples_projection()
+	residents_changed.emit(residents)
+	disciples_changed.emit(disciples)
+	AudioManager.play_sfx("pill_chime")
+	var msg := "【脱胎换骨·根治先天疾】%s %s，彻底治愈先天【%s】，转为【%s】！" % [
+		String(r.get("name", "门人")), via_label, old_lbl, String(r.get("mortal_trait_label", "平实凡胎"))
+	]
+	log_message.emit(msg, "gold")
+	return {"ok": true, "message": msg, "new_trait": String(r.get("mortal_trait", "ordinary"))}
+
+
+func advance_siege_stage(tactic: String = "assault") -> Dictionary:
+	return SiegeCampaignSystem.advance_stage(self, tactic)
 
 func marry_residents(uid_a: int, uid_b: int) -> bool:
 	var ia := _find_resident_idx(uid_a)
@@ -2031,6 +2388,65 @@ func grant_tech(tech_id: String) -> bool:
 	log_message.emit("解锁天道建造技艺：【%s】！" % GameData.get_tech_cn(tech_id), "jade")
 	return true
 
+func research_mortal_tech(tech_id: String) -> Dictionary:
+	var tcfg: Dictionary = MortalMilitaryData.MORTAL_TECHS.get(tech_id, {})
+	if tcfg.is_empty():
+		return {"ok": false, "message": "未知凡俗技艺"}
+	if village_route != "mortal_town":
+		return {"ok": false, "message": "须择定【凡俗重镇】路线方可研习此法"}
+	if bool(unlocked_techs.get(tech_id, false)):
+		return {"ok": false, "message": "已掌握【%s】" % String(tcfg.get("name", tech_id))}
+	var min_era := int(tcfg.get("min_era", 0))
+	if current_era < min_era:
+		return {"ok": false, "message": "需推进至纪元 %d 方可研习" % min_era}
+	var cost: Dictionary = tcfg.get("cost", {})
+	if not spend_resources(cost):
+		log_message.emit("研习【%s】银铁经费不足！" % String(tcfg.get("name", tech_id)), "warn")
+		return {"ok": false, "message": "银两或工料不足"}
+	unlocked_techs[tech_id] = true
+	if tech_id == "tech_siege_engines":
+		grant_artifact_blueprint("repeating_crossbow")
+	elif tech_id == "tech_heavy_armor":
+		grant_artifact_blueprint("pavilion_shield")
+		grant_artifact_blueprint("heavy_halberd_mortal")
+	_recompute_all()
+	inventory_changed.emit()
+	story_state_changed.emit()
+	AudioManager.play_sfx("era_gong")
+	var msg := "【凡俗重镇技艺大成】贯通《%s》！已解锁专属重装营房与兵种。" % String(tcfg.get("name", tech_id))
+	log_message.emit(msg, "gold")
+	return {"ok": true, "tech_id": tech_id, "message": msg}
+
+func assign_mortal_troop_class(uid: int, troop_id: String) -> Dictionary:
+	var idx := _find_resident_idx(uid)
+	if idx < 0:
+		return {"ok": false, "message": "未找到该门人"}
+	var tcfg: Dictionary = MortalMilitaryData.get_troop(troop_id)
+	if tcfg.is_empty() or not MortalMilitaryData.MORTAL_TROOP_TYPES.has(troop_id):
+		return {"ok": false, "message": "未知兵种编制"}
+	if troop_id != "none" and village_route != "mortal_town":
+		return {"ok": false, "message": "仅【凡俗重镇】路线可成建制列装凡俗重甲/火器兵种"}
+	var req_tech := String(tcfg.get("req_tech", ""))
+	if not req_tech.is_empty() and not bool(unlocked_techs.get(req_tech, false)):
+		return {"ok": false, "message": "需先在建造面板研习技艺【%s】" % GameData.get_tech_cn(req_tech)}
+	var r: Dictionary = residents[idx]
+	if String(r.get("mortal_troop", "none")) == troop_id:
+		return {"ok": true, "message": "已处于该兵种编制"}
+	var cost: Dictionary = tcfg.get("cost", {})
+	if not cost.is_empty() and not spend_resources(cost):
+		return {"ok": false, "message": "换装军械（银两/煤铁）不足"}
+	r["mortal_troop"] = troop_id
+	if troop_id != "none":
+		r["job"] = "militia"
+	r["evaluation"] = GameData.evaluate_disciple(r, _get_total_insight_bonus())
+	residents[idx] = r
+	_recompute_all()
+	residents_changed.emit(residents)
+	AudioManager.play_sfx("build_place")
+	var msg := "【整军换装】%s 列装为【%s】！" % [String(r.get("name", "门人")), String(tcfg.get("name", troop_id))]
+	log_message.emit(msg, "gold")
+	return {"ok": true, "troop_id": troop_id, "message": msg}
+
 func add_saved_base(base_name: String, pos: Vector2i) -> Dictionary:
 	for sb in saved_bases:
 		var gp: Vector2i = sb.get("grid_pos", valley_center)
@@ -2060,6 +2476,75 @@ func craft_artifact(artifact_id: String) -> Dictionary:
 	var msg := "器炉火熄，成功锻造实物法宝【%s】×1（库存 %d）！" % [String(acfg.get("name", artifact_id)), int(artifact_inventory[artifact_id])]
 	log_message.emit(msg, "gold")
 	return {"ok": true, "artifact_id": artifact_id, "count": int(artifact_inventory[artifact_id]), "message": msg}
+
+func craft_talisman(talisman_id: String) -> Dictionary:
+	var tcfg: Dictionary = GameData.TALISMAN_RECIPES.get(talisman_id, {})
+	if tcfg.is_empty():
+		return {"ok": false, "message": "未知符箓配方"}
+	var min_era := int(tcfg.get("min_era", 1))
+	if current_era < min_era:
+		return {"ok": false, "message": "需晋升至纪元 %d 方可绘制此符" % min_era}
+	var cost: Dictionary = tcfg.get("cost", {})
+	if not spend_resources(cost):
+		log_message.emit("绘制【%s】朱砂灵材不足！" % String(tcfg.get("name", talisman_id)), "warn")
+		return {"ok": false, "message": "材料不足"}
+	var qty := maxi(1, int(tcfg.get("qty", 1)))
+	add_resources({talisman_id: qty})
+	AudioManager.play_sfx("pill_chime")
+	var msg := "朱砂成篆！绘成【%s】×%d（库存 %d）。" % [String(tcfg.get("name", talisman_id)), qty, int(resources.get(talisman_id, 0))]
+	log_message.emit(msg, "jade")
+	return {"ok": true, "talisman_id": talisman_id, "qty": qty, "count": int(resources.get(talisman_id, 0)), "message": msg}
+
+func use_talisman_effect(talisman_id: String, target_uid: int = -1) -> Dictionary:
+	if int(resources.get(talisman_id, 0)) < 1:
+		return {"ok": false, "message": "库房中此符箓不足"}
+	var tcfg: Dictionary = GameData.TALISMAN_RECIPES.get(talisman_id, {})
+	var tname := String(tcfg.get("name", GameData.get_res_cn(talisman_id)))
+	resources[talisman_id] = int(resources[talisman_id]) - 1
+	var msg := "祭出【%s】！" % tname
+	match talisman_id:
+		"talisman_spirit":
+			add_resources({"aura": 18.0})
+			var r_idx := _find_resident_idx(target_uid)
+			if r_idx >= 0:
+				var res_d: Dictionary = residents[r_idx]
+				res_d["qi_exp"] = float(res_d.get("qi_exp", 0.0)) + 45.0
+				residents[r_idx] = res_d
+			msg = "【聚灵引气符】灵光化雨！全宗灵气 +18"
+		"talisman_heal":
+			var healed := 0
+			for i in range(residents.size()):
+				var rd: Dictionary = residents[i]
+				if String(rd.get("health_state", "healthy")) != "healthy":
+					rd["health_state"] = "healthy"
+					healed += 1
+				rd["fatigue"] = maxf(0.0, float(rd.get("fatigue", 0.0)) - 25.0)
+				rd["mood"] = minf(100.0, float(rd.get("mood", 75.0)) + 8.0)
+				residents[i] = rd
+			msg = "【回春净秽符】洒下甘霖！治愈 %d 名伤病门人并恢复体力士气" % healed
+		"talisman_soul":
+			add_resources({"morale": 12.0})
+			for i in range(residents.size()):
+				var rd2: Dictionary = residents[i]
+				rd2["inner_demon"] = maxf(0.0, float(rd2.get("inner_demon", 0.0)) - 20.0)
+				rd2["dao_heart"] = minf(100.0, float(rd2.get("dao_heart", 80.0)) + 5.0)
+				residents[i] = rd2
+			msg = "【镇魂伏魔符】净涤神魂！消除弟子心魔隐患并提振民心 +12"
+		"talisman_swift":
+			var boosted := 0
+			for ti in range(active_travels.size()):
+				var tr: Dictionary = active_travels[ti]
+				tr["remaining_days"] = maxi(1, int(floor(float(tr.get("remaining_days", 2)) * 0.5)))
+				active_travels[ti] = tr
+				boosted += 1
+			msg = "【神行甲马符】风行千里！%d 支在外商队/探索队路途减半" % boosted if boosted > 0 else "【神行甲马符】清风萦绕门人脚力！"
+		_:
+			add_resources({"morale": 5.0})
+	_recompute_all()
+	resources_changed.emit(resources)
+	residents_changed.emit(residents)
+	log_message.emit(msg, "gold")
+	return {"ok": true, "message": msg}
 
 func craft_alchemy_pill(recipe_id: String, brewer_uid: int = -1) -> Dictionary:
 	var rcfg := GameData.get_alchemy_recipe(recipe_id)
@@ -2109,13 +2594,19 @@ func use_xisui_pill(uid: int) -> Dictionary:
 	r["max_lifespan"] = int(r.get("max_lifespan", 75)) + 5
 	r["shouyuan"] = int(r.get("shouyuan", 75)) + 5
 	r["tempered_vessel"] = true
-	r = GeneticsSystem.refresh_aptitude_labels(r)
+	var healed_flaw := ""
+	if GeneticsSystem.is_congenital_flaw(r):
+		var cur_ft := String(r.get("mortal_trait", "ordinary"))
+		healed_flaw = GeneticsSystem.heal_congenital_trait_in_place(r, "eagle_eye" if cur_ft == "short_sighted" else "iron_gut")
+	else:
+		r = GeneticsSystem.refresh_aptitude_labels(r)
 	residents[idx] = r
 	_sync_disciples_projection()
 	residents_changed.emit(residents)
 	disciples_changed.emit(disciples)
 	AudioManager.play_sfx("pill_chime")
-	var msg := "服用【淬体洗髓丹】！%s 根骨 +4（%d）、寿元 +5，成功洗髓开启炼体灵胚！" % [r.name, int(r.gengu)]
+	var flaw_note := (" 并根治先天【%s】！" % healed_flaw) if not healed_flaw.is_empty() else "！"
+	var msg := "服用【淬体洗髓丹】！%s 根骨 +4（%d）、寿元 +5，成功洗髓开启炼体灵胚%s" % [r.name, int(r.gengu), flaw_note]
 	log_message.emit(msg, "gold")
 	return {"ok": true, "gengu": int(r.gengu), "tempered_vessel": true, "message": msg}
 
@@ -2287,6 +2778,7 @@ func gm_grant_all(amount: int = 500) -> void:
 	var keys := [
 		"grain", "wood", "stone", "silver", "iron", "coal", "herb",
 		"spirit_stone", "spirit_jade", "pill", "talisman_guard", "talisman_thunder",
+		"talisman_swift", "talisman_spirit", "talisman_breach", "talisman_heal", "talisman_soul",
 		"beast_blood", "demon_core_1", "demon_core_2", "demon_core_3",
 		"pill_juqi", "pill_zhuji", "pill_jiejin", "pill_huaying", "pill_xisui", "pill_dujie", "flame_pills",
 		"pangu_bone", "pangu_blood", "pangu_marrow",
@@ -2402,6 +2894,14 @@ func export_save_payload() -> Dictionary:
 		"sect_ranks": sect_ranks.duplicate(true),
 		"sect_contrib": sect_contrib.duplicate(true),
 		"discovered_flames": discovered_flames.duplicate(),
+		"militia_mode": militia_mode,
+		"qi_era_awakened": qi_era_awakened,
+		"starter_manual_found": starter_manual_found,
+		"sect_patronage": sect_patronage.duplicate(true),
+		"underground_tomb": underground_tomb.duplicate(true),
+		"village_route": village_route,
+		"active_siege": active_siege.duplicate(true),
+		"conquered_targets": conquered_targets.duplicate(true),
 		"empower_cooldown_months": empower_cooldown_months,
 		"sect_envoy_cooldown_months": sect_envoy_cooldown_months,
 		"beast_raid_cooldown_months": _beast_raid_cooldown_months,
@@ -2439,6 +2939,7 @@ func export_save_payload() -> Dictionary:
 		"region_market_states": region_market_states.duplicate(true),
 		"manual_fragments": manual_fragments.duplicate(true),
 		"last_tournament_total_months": last_tournament_total_months,
+		"fog_of_war": fog_of_war.to_save_dict() if fog_of_war != null else {},
 	}
 
 func _assign_dict_array(dst: Array[Dictionary], src: Variant) -> void:
@@ -2477,12 +2978,20 @@ func import_save_payload(data: Dictionary) -> bool:
 	month_progress = float(data.get("month_progress", 0.0))
 	current_era = clampi(int(data.get("current_era", 0)), 0, 4)
 	meadow = WorldGeneratorScript.new(world_seed, map_size, current_era)
+	fog_of_war = FogOfWarScript.new()
+	var fog_raw: Variant = data.get("fog_of_war", null)
+	if not (fog_raw is Dictionary) or not fog_of_war.from_save_dict(fog_raw as Dictionary, map_size):
+		fog_of_war.reset(map_size)
+		fog_of_war.reveal_circle(valley_center, FogOfWarScript.INITIAL_VALLEY_RADIUS, true)
 	modified_resources = data.modified_resources.duplicate(true)
 	ascension_path = String(data.get("ascension_path", ""))
 	ascension_pending = bool(data.get("ascension_pending", false))
 	immortal_unlocked = bool(data.get("immortal_unlocked", false))
 
 	resources = (data.get("resources", {}) as Dictionary).duplicate(true)
+	for tk in ["talisman_swift", "talisman_spirit", "talisman_breach", "talisman_heal", "talisman_soul"]:
+		if not resources.has(tk):
+			resources[tk] = 0
 	storage_caps = (data.get("storage_caps", BASE_STORAGE_CAPS) as Dictionary).duplicate(true)
 	_assign_dict_array(buildings, data.get("buildings", []))
 	for bi in range(buildings.size()):
@@ -2535,6 +3044,15 @@ func import_save_payload(data: Dictionary) -> bool:
 			auto_settings[ak] = default_auto[ak]
 	_assign_dict_array(pending_visitors, data.get("pending_visitors", []))
 	_assign_dict_array(npc_settlements, data.get("npc_settlements", []))
+	for ni in range(npc_settlements.size()):
+		var ns: Dictionary = npc_settlements[ni]
+		if not ns.has("contact_stage"):
+			ns["contact_stage"] = "established" if (bool(ns.get("trade_active", false)) or String(ns.get("stance", "neutral")) != "neutral") else "undiscovered"
+		ns["envoy_dispatched"] = false
+		ns["envoy_resident_uid"] = -1
+		npc_settlements[ni] = ns
+	for b_load in buildings:
+		fog_of_war.reveal_circle(b_load.get("grid_pos", valley_center), FogOfWarScript.BUILDING_RADIUS, true)
 	race_weights = (data.get("race_weights", {}) as Dictionary).duplicate(true)
 	dao_evolution = (data.get("dao_evolution", {}) as Dictionary).duplicate(true)
 	_assign_dict_array(active_caves, data.get("active_caves", []))
@@ -2621,6 +3139,18 @@ func import_save_payload(data: Dictionary) -> bool:
 	_assign_dict_array(active_travels, data.get("active_travels", []))
 	region_market_states = (data.get("region_market_states", {}) as Dictionary).duplicate(true)
 	active_region_world = {}
+	if not resources.has("water"):
+		resources["water"] = 40.0
+	militia_mode = String(data.get("militia_mode", "patrol"))
+	qi_era_awakened = bool(data.get("qi_era_awakened", immortal_unlocked))
+	starter_manual_found = bool(data.get("starter_manual_found", immortal_unlocked))
+	var pat_raw: Variant = data.get("sect_patronage", {})
+	sect_patronage = (pat_raw as Dictionary).duplicate(true) if (pat_raw is Dictionary and not (pat_raw as Dictionary).is_empty()) else VillageOriginSystem.default_sect_patronage()
+	var tomb_raw: Variant = data.get("underground_tomb", {})
+	underground_tomb = (tomb_raw as Dictionary).duplicate(true) if (tomb_raw is Dictionary and not (tomb_raw as Dictionary).is_empty()) else VillageOriginSystem.default_underground_tomb(world_seed)
+	village_route = String(data.get("village_route", "undecided"))
+	active_siege = (data.get("active_siege", {}) as Dictionary).duplicate(true) if data.get("active_siege") is Dictionary else {}
+	conquered_targets = (data.get("conquered_targets", {}) as Dictionary).duplicate(true) if data.get("conquered_targets") is Dictionary else {}
 	var mf_raw: Variant = data.get("manual_fragments", {})
 	manual_fragments = (mf_raw as Dictionary).duplicate(true) if mf_raw is Dictionary else {}
 	last_tournament_total_months = int(data.get("last_tournament_total_months", -100))
@@ -2632,6 +3162,7 @@ func import_save_payload(data: Dictionary) -> bool:
 	sim_speed = 1
 
 	_recompute_all()
+	fog_updated.emit()
 	calendar_changed.emit(year, month, get_season(), month_progress)
 	day_changed.emit(year, month, day, get_season())
 	era_changed.emit(current_era, GameData.get_era(current_era))
@@ -2708,15 +3239,84 @@ func hunt_beast_drop(beast_tier: int) -> Dictionary:
 
 # ==================== CAVES, SECT ENVOYS & EMPOWERMENT ====================
 
+func _find_cave_template(template_id: String) -> Dictionary:
+	for tmpl in WorldEncountersData.CAVE_TEMPLATES:
+		if String(tmpl.get("id", "")) == template_id:
+			return tmpl
+	return WorldEncountersData.CAVE_TEMPLATES[0] if not WorldEncountersData.CAVE_TEMPLATES.is_empty() else {}
+
+func _spawn_initial_wild_caves(count: int = 3) -> void:
+	var min_r := float(FogOfWarScript.INITIAL_VALLEY_RADIUS + 4)
+	var max_world_r := float(mini(map_size / 3, 72))
+	var alt_ids := ["cave_pangu_spine", "cave_herb_grotto", "cave_ancient_tomb"]
+	var placed_positions: Array[Vector2i] = []
+
+	for idx in range(count):
+		var tpl_id := "cave_qi_hermit"
+		var r_lo := min_r
+		var r_hi := minf(44.0, max_world_r)
+		if idx >= 2:
+			tpl_id = alt_ids[rng.randi_range(0, alt_ids.size() - 1)]
+			r_lo = minf(40.0, max_world_r * 0.65)
+			r_hi = maxf(r_lo + 4.0, minf(68.0, max_world_r))
+		var tmpl := _find_cave_template(tpl_id)
+		if tmpl.is_empty():
+			continue
+
+		var chosen_pos := Vector2i(-1, -1)
+		for _attempt in range(18):
+			var ang := rng.randf_range(0.0, TAU)
+			var dist := rng.randf_range(r_lo, r_hi)
+			var cand := Vector2i(
+				clampi(valley_center.x + int(round(cos(ang) * dist)), 8, map_size - 9),
+				clampi(valley_center.y + int(round(sin(ang) * dist)), 8, map_size - 9)
+			)
+			var gp := _event_plot(cand, false, true)
+			if gp.x < 0 or is_cell_explored(gp):
+				continue
+			var too_close := false
+			for ns in npc_settlements:
+				if Vector2(gp).distance_to(Vector2(ns.get("grid_pos", valley_center))) < 10.0:
+					too_close = true
+					break
+			if too_close:
+				continue
+			for pp in placed_positions:
+				if Vector2(gp).distance_to(Vector2(pp)) < 10.0:
+					too_close = true
+					break
+			if not too_close:
+				chosen_pos = gp
+				break
+
+		if chosen_pos.x < 0:
+			continue
+		placed_positions.append(chosen_pos)
+		active_caves.append({
+			"uid": _next_cave_uid,
+			"template_id": String(tmpl.id),
+			"name": String(tmpl.name),
+			"tier_label": String(tmpl.tier_label),
+			"sprite": String(tmpl.sprite),
+			"grid_pos": chosen_pos,
+			"danger": int(tmpl.danger),
+			"rewards": (tmpl.rewards as Dictionary).duplicate(true),
+			"desc": String(tmpl.desc),
+			"explored": false,
+			"discovered": false,
+		})
+		_next_cave_uid += 1
+
 func trigger_cave_spawn(force: bool = false) -> Dictionary:
 	if active_caves.size() >= 3 and not force:
 		return {}
 	var cave := EncounterSystem.spawn_cave(_next_cave_uid, current_era, get_highest_realm_order(), immortal_unlocked, equipped_card_ids, rng, valley_center, map_size)
 	if cave.is_empty():
 		return {}
-	cave.grid_pos = _event_plot(cave.grid_pos)
+	cave.grid_pos = _event_plot(cave.grid_pos, false, true)
 	if cave.grid_pos.x < 0:
 		return {}
+	cave["discovered"] = is_cell_explored(cave.grid_pos)
 	_next_cave_uid += 1
 	active_caves.append(cave)
 	caves_changed.emit(active_caves)
@@ -3076,6 +3676,7 @@ func _execute_cave_exploration(cave_uid: int, explorer_uid: int = -1) -> Diction
 				residents_changed.emit(residents)
 
 		add_era_milestone_reduction(4, "破禁打通【%s】" % String(res.cave_name))
+		VillageOriginSystem.on_wild_cave_cleared(self, cave, explorer)
 		AudioManager.play_sfx("era_gong")
 		var loot_txt := "、".join(loot_list) if not loot_list.is_empty() else "零星灵气"
 		var report := "【探秘状况】%s 破开【%s】洞口残阵，避过机关暗箭，成功寻得洞天遗泽！\n【收获明细】%s\n【修为变化】%s" % [
@@ -3171,12 +3772,17 @@ func respond_encounter(encounter_id: String, choice_id: String) -> String:
 			msg = "此事就此揭过。"
 	elif String(enc.get("kind", "")) == "event_chain":
 		msg = EventChainEngine.resolve_choice(self, String(enc.get("situation_id", "")), choice_id)
-	elif String(enc.get("kind", "")) in ["character_drama", "cave_loot_hoard", "rival_poach"]:
+	elif String(enc.get("kind", "")) in ["character_drama", "cave_loot_hoard", "rival_poach", "rival_vendetta", "personality_event"]:
 		msg = CharacterDramaSystem.resolve_choice(self, enc, choice_id)
 	elif String(enc.get("kind", "")) == "sect_politics_defect":
 		msg = SectPoliticsSystem.resolve_politics_choice(self, enc, choice_id)
 	elif String(enc.get("kind", "")) == "inner_demon_crisis":
 		msg = InnerDemonSystem.resolve_demon_choice(self, enc, choice_id)
+	elif String(enc.get("kind", "")) in ["cave_awakening", "sect_patronage_offer", "immortal_empowerment", "underground_tomb_discovery", "village_route_choice"]:
+		msg = VillageOriginSystem.resolve_story_encounter(self, enc, choice_id)
+	elif String(enc.get("kind", "")) == "siege_battle":
+		var sg_res := SiegeCampaignSystem.advance_stage(self, choice_id)
+		msg = String(sg_res.get("message", "攻城交锋结束"))
 
 	AudioManager.play_sfx("era_gong")
 	log_message.emit(msg, "gold")
@@ -3914,7 +4520,8 @@ func cultivator_cure_resident(healer_uid: int, target_uid: int) -> bool:
 	if int(GameData.get_realm(String(h.get("realm", "mortal"))).get("order", 0)) < 1:
 		return false
 	var t: Dictionary = residents[t_idx]
-	if String(t.get("health_state", "healthy")) != "sick":
+	var t_is_flaw := GeneticsSystem.is_congenital_flaw(t)
+	if String(t.get("health_state", "healthy")) != "sick" and not t_is_flaw:
 		return false
 	if int(resources.get("herb", 0)) >= 1:
 		spend_resources({"herb": 1})
@@ -3924,10 +4531,15 @@ func cultivator_cure_resident(healer_uid: int, target_uid: int) -> bool:
 	t["sick_days"] = 0
 	t["warmth"] = maxf(float(t.get("warmth", 60.0)), 90.0)
 	t["mood"] = minf(100.0, float(t.get("mood", 75.0)) + 12.0)
+	var h_ord := int(GameData.get_realm(String(h.get("realm", "mortal"))).get("order", 0))
+	if t_is_flaw and h_ord >= 2 and (h_ord >= 3 or rng.randf() < 0.45):
+		var old_flaw := GeneticsSystem.heal_congenital_trait_in_place(t, "ordinary")
+		log_message.emit("【医道通神】修士 %s 运功以灵力涤荡经脉，彻底根治了 %s 的先天【%s】！" % [String(h.get("name", "修士")), String(t.get("name", "凡人")), old_flaw], "gold")
+	else:
+		log_message.emit("【悬壶行医】修士 %s 运功施诊，治愈了 %s 的病症并平息罢工！" % [String(h.get("name", "修士")), String(t.get("name", "凡人"))], "jade")
 	residents[t_idx] = t
 	_sync_disciples_projection()
 	residents_changed.emit(residents)
-	log_message.emit("【悬壶行医】修士 %s 运功施诊，治愈了 %s 的病症并平息罢工！" % [String(h.get("name", "修士")), String(t.get("name", "凡人"))], "jade")
 	return true
 
 
@@ -4589,6 +5201,11 @@ func _settle_month() -> void:
 		"pill": 0.0,
 		"talisman_guard": 0.0,
 		"talisman_thunder": 0.0,
+		"talisman_swift": 0.0,
+		"talisman_spirit": 0.0,
+		"talisman_breach": 0.0,
+		"talisman_heal": 0.0,
+		"talisman_soul": 0.0,
 		"morale": 0.0,
 	}
 
@@ -4637,6 +5254,12 @@ func _settle_month() -> void:
 					prod_totals["spirit_stone"] = float(prod_totals.spirit_stone) - 0.5 * staff_mult
 					prod_totals["talisman_guard"] = float(prod_totals.talisman_guard) + float(prod.get("talisman_guard", 0.6)) * total_mult
 					prod_totals["talisman_thunder"] = float(prod_totals.talisman_thunder) + float(prod.get("talisman_thunder", 0.4)) * total_mult
+					prod_totals["talisman_swift"] = float(prod_totals.talisman_swift) + 0.35 * total_mult
+					prod_totals["talisman_heal"] = float(prod_totals.talisman_heal) + 0.35 * total_mult
+					if current_era >= 2:
+						prod_totals["talisman_spirit"] = float(prod_totals.talisman_spirit) + 0.25 * total_mult
+						prod_totals["talisman_breach"] = float(prod_totals.talisman_breach) + 0.20 * total_mult
+						prod_totals["talisman_soul"] = float(prod_totals.talisman_soul) + 0.20 * total_mult
 			"demon_pool":
 				if float(resources.grain) >= 8.0:
 					prod_totals["pill"] = float(prod_totals.pill) + float(prod.get("pill", 0.4)) * total_mult
@@ -4683,7 +5306,7 @@ func _settle_month() -> void:
 		prod_totals["morale"] = float(prod_totals.get("morale", 0.0)) - 3.0
 		log_message.emit("【粮仓告急】本月灵谷消耗 %.1f 不足，全宗士气 -3！" % grain_eat, "warn")
 
-	for item_key in ["pill", "talisman_guard", "talisman_thunder"]:
+	for item_key in ["pill", "talisman_guard", "talisman_thunder", "talisman_swift", "talisman_spirit", "talisman_breach", "talisman_heal", "talisman_soul"]:
 		var val := float(prod_totals[item_key])
 		var whole := int(floor(val))
 		var frac := val - float(whole)
@@ -4691,7 +5314,16 @@ func _settle_month() -> void:
 			whole += 1
 		prod_totals[item_key] = whole
 
+	if village_route == "mortal_town":
+		var silver_mult := 1.55 if bool(unlocked_techs.get("tech_grand_charter", false)) else 1.35
+		if float(prod_totals.get("silver", 0.0)) > 0.0:
+			prod_totals["silver"] = float(prod_totals["silver"]) * silver_mult
+		if float(prod_totals.get("grain", 0.0)) > 0.0:
+			prod_totals["grain"] = float(prod_totals["grain"]) * 1.35
+
 	add_resources(prod_totals)
+	VillageOriginSystem.tick_monthly_water_and_traits(self)
+	SiegeCampaignSystem.tick_monthly_conquered_tribute(self)
 
 	if equipped_card_ids.has("c48"):
 		add_resources({"silver": 35.0, "grain": 25.0, "spirit_stone": 12.0})
@@ -4897,6 +5529,8 @@ func _settle_month() -> void:
 	if current_era >= 1 and active_caves.size() < 3 and rng.randf() < cave_chance:
 		trigger_cave_spawn(false)
 
+	VillageOriginSystem.tick_monthly_story(self)
+
 	if pending_encounter.is_empty():
 		var sect_chance := 0.0
 		if sect_envoy_cooldown_months <= 0 and current_era >= 1:
@@ -4907,7 +5541,7 @@ func _settle_month() -> void:
 				pending_encounter = enc
 				sect_envoy_cooldown_months = rng.randi_range(36, 48)
 				encounter_prompted.emit(pending_encounter)
-		elif empower_cooldown_months <= 0:
+		elif empower_cooldown_months <= 0 and (qi_era_awakened or current_era >= 1):
 			var master_chance := minf(0.02, 0.008 + (0.006 if _has_building("town_inn") else 0.0) + (0.006 if equipped_card_ids.has("c23") else 0.0))
 			if rng.randf() < master_chance:
 				pending_encounter = EncounterSystem.build_roaming_master_encounter(current_era, rng)
@@ -4940,8 +5574,12 @@ func _settle_month() -> void:
 	CaveWorldSystem.tick_month_outposts(self)
 	EventChainEngine.tick_month(self)
 	EconomySinkSystem.tick_monthly_building_upkeep(self)
-	var pol_res: Dictionary = SectPoliticsSystem.tick_monthly_salaries_and_loyalty(self)
-	var dem_res: Dictionary = InnerDemonSystem.tick_monthly_inner_demons(self, get_all_manuals())
+	var pol_res: Dictionary = {}
+	var dem_res: Dictionary = {}
+	if not is_mortal_stage():
+		pol_res = SectPoliticsSystem.tick_monthly_salaries_and_loyalty(self)
+		if not disciples.is_empty():
+			dem_res = InnerDemonSystem.tick_monthly_inner_demons(self, get_all_manuals())
 	var drama_res: Dictionary = CharacterDramaSystem.tick_monthly_drama(self)
 	var chosen_enc: Dictionary = {}
 	if not (pol_res.get("encounter", {}) as Dictionary).is_empty():
@@ -5921,7 +6559,7 @@ func _spawn_npc_settlements(count: int) -> void:
 			"blood_type": "dragon", "blood_purity": 0.30,
 			"manuals": ["qingshi_qi", "bull_bone", "dragon_scale_art", "qingyun_sword_scroll"], "recipes": ["pill_huiyuan"],
 			"res": {"grain": 120, "wood": 90, "herb": 45, "iron": 25, "spirit_stone": 30},
-			"offset": Vector2i(-9, -20),
+			"offset": Vector2i(-24, -22),
 		},
 		{
 			"name": "赤石镇", "tier": "town", "sprite": "bldg_npc_town",
@@ -5929,7 +6567,7 @@ func _spawn_npc_settlements(count: int) -> void:
 			"blood_type": "demon", "blood_purity": 0.50,
 			"manuals": ["houtu_qi", "hundred_beast_body", "ziwei_array_canon"], "recipes": ["pill_juqi", "pill_xisui"],
 			"res": {"grain": 160, "stone": 140, "iron": 60, "coal": 80, "spirit_stone": 65},
-			"offset": Vector2i(9, -20),
+			"offset": Vector2i(28, -18),
 		},
 		{
 			"name": "云隐寨", "tier": "village", "sprite": "bldg_npc_village",
@@ -5937,17 +6575,42 @@ func _spawn_npc_settlements(count: int) -> void:
 			"blood_type": "ghost", "blood_purity": 0.40,
 			"manuals": ["wood_elixir", "soul_banner", "wanshou_taming_script"], "recipes": ["pill_zhuji"],
 			"res": {"wood": 150, "herb": 90, "spirit_stone": 55, "iron": 35},
-			"offset": Vector2i(9, 19),
+			"offset": Vector2i(24, 28),
+		},
+		{
+			"name": "望江水埠", "tier": "town", "sprite": "bldg_npc_town",
+			"pop": 22, "power": 640, "silver": 580.0,
+			"blood_type": "human", "blood_purity": 0.20,
+			"manuals": ["qingshi_qi", "qingfeng_step", "qingyun_sword_scroll"], "recipes": ["pill_huiyuan", "pill_juqi"],
+			"res": {"grain": 220, "silver": 180, "wood": 120, "spirit_stone": 75},
+			"offset": Vector2i(-32, 24),
+		},
+		{
+			"name": "玄铁边城", "tier": "town", "sprite": "bldg_npc_town",
+			"pop": 24, "power": 780, "silver": 620.0,
+			"blood_type": "yao", "blood_purity": 0.55,
+			"manuals": ["hundred_beast_body", "iron_skin", "ziwei_array_canon"], "recipes": ["pill_xisui", "pill_zhuji"],
+			"res": {"iron": 110, "coal": 95, "stone": 160, "spirit_stone": 90},
+			"offset": Vector2i(36, 4),
 		},
 	]
+	var used_occ: Dictionary = GameData.PlacementValidator.collect_structure_occupied_cells(self)
 	for i in range(mini(count, presets.size())):
 		var pr: Dictionary = presets[i]
 		var uid := _next_uid
 		_next_uid += 1
 		var off: Vector2i = pr.offset
-		# The entire village, including satellite buildings, fits the third ring.
-		var gx := valley_center.x + off.x + rng.randi_range(-2, 2)
-		var gy := valley_center.y + off.y
+		var raw_pos := Vector2i(
+			clampi(valley_center.x + off.x + rng.randi_range(-3, 3), 12, map_size - 14),
+			clampi(valley_center.y + off.y + rng.randi_range(-3, 3), 12, map_size - 14)
+		)
+		var anchor := GameData.PlacementValidator.find_clear_settlement_anchor(meadow, raw_pos, map_size, 14, used_occ, 2)
+		if anchor.distance_to(Vector2(valley_center)) <= float(FogOfWarScript.INITIAL_VALLEY_RADIUS + 3):
+			anchor = raw_pos
+		for fp in GameData.PlacementValidator.get_npc_settlement_footprint(anchor):
+			used_occ[fp] = true
+		var gx := anchor.x
+		var gy := anchor.y
 		var tier_s := String(pr.tier)
 		var has_blood := rng.randf() < 0.55
 		var bt_pool := ["dragon", "yao", "demon", "ghost", "human"]
@@ -5957,9 +6620,15 @@ func _spawn_npc_settlements(count: int) -> void:
 			{"id": "hut", "offset": Vector2i(-3, 1)},
 			{"id": "farm", "offset": Vector2i(3, 1)},
 			{"id": "lumber", "offset": Vector2i(0, -3)},
+			{"id": "village_watchtower", "offset": Vector2i(-3, 4)},
+			{"id": "village_wall", "offset": Vector2i(0, 4)},
+			{"id": "town_archway", "offset": Vector2i(3, 4)},
 		]
 		if tier_s != "village":
-			init_bldgs.append({"id": "market", "offset": Vector2i(-3, -2)})
+			init_bldgs.append({"id": "market", "offset": Vector2i(-4, -3)})
+			init_bldgs.append({"id": "city_bell_tower", "offset": Vector2i(4, -3)})
+			init_bldgs.append({"id": "city_wall", "offset": Vector2i(4, 1)})
+			init_bldgs.append({"id": "river_pavilion", "offset": Vector2i(-5, 2)})
 		var init_manuals: Array[String] = []
 		var low_pool: Array[String] = ["qingshi_qi", "bull_bone", "houtu_qi", "wood_elixir", "iron_skin"]
 		var mid_pool: Array[String] = ["hundred_beast_body", "soul_banner", "flame_palm", "qingfeng_step"]
@@ -5988,6 +6657,11 @@ func _spawn_npc_settlements(count: int) -> void:
 			"bloodline_purity": chosen_bp,
 			"favor": rng.randi_range(5, 20),
 			"stance": "neutral",
+			"contact_stage": "undiscovered",
+			"envoy_dispatched": false,
+			"envoy_resident_uid": -1,
+			"envoy_name": "",
+			"envoy_dist_tiles": 0,
 			"affiliated_sect_name": "",
 			"trade_active": false,
 			"trade_goods": ["grain", "wood", "iron", "herb"],
@@ -6012,6 +6686,123 @@ func _apply_async_npc_tick_result() -> void:
 	_npc_tick_result = {}
 	_npc_tick_mutex.unlock()
 
+func _check_fog_discoveries(newly_explored: Array[Vector2i]) -> void:
+	if newly_explored.is_empty():
+		return
+	var settlements_dirty := false
+	for ni in range(npc_settlements.size()):
+		var n: Dictionary = npc_settlements[ni]
+		if String(n.get("contact_stage", "undiscovered")) != "undiscovered":
+			continue
+		var ngp: Vector2i = n.get("grid_pos", Vector2i.ZERO)
+		var found := false
+		for fp in GameData.PlacementValidator.get_npc_settlement_footprint(ngp):
+			if is_cell_explored(fp):
+				found = true
+				break
+		if found:
+			n["contact_stage"] = "discovered"
+			npc_settlements[ni] = n
+			settlements_dirty = true
+			neighbor_discovered.emit(n)
+			AudioManager.play_sfx("pill_chime")
+			log_message.emit("【探索发现】门人在迷雾中发现了邻邦聚落【%s】[%d,%d]！请前往外交面板派遣使者建交以探明其血脉底细。" % [String(n.get("name", "邻村")), ngp.x, ngp.y], "gold")
+	if settlements_dirty:
+		npc_settlements_changed.emit(npc_settlements)
+
+	var caves_dirty := false
+	for ci in range(active_caves.size()):
+		var c: Dictionary = active_caves[ci]
+		if bool(c.get("discovered", false)):
+			continue
+		var cgp: Vector2i = c.get("grid_pos", Vector2i.ZERO)
+		if is_cell_explored(cgp):
+			c["discovered"] = true
+			active_caves[ci] = c
+			caves_dirty = true
+			AudioManager.play_sfx("pill_chime")
+			log_message.emit("【秘境初现】门人探查迷雾，发现野外洞府【%s】[%d,%d]！" % [String(c.get("name", "仙家洞府")), cgp.x, cgp.y], "jade")
+	if caves_dirty:
+		caves_changed.emit(active_caves)
+
+func dispatch_neighbor_envoy(n_uid: int) -> Dictionary:
+	var idx := _find_neighbor_idx(n_uid)
+	if idx < 0:
+		return {"ok": false, "message": "未找到该邻近村落"}
+	var n: Dictionary = npc_settlements[idx]
+	var stage := String(n.get("contact_stage", "undiscovered"))
+	if stage == "undiscovered":
+		return {"ok": false, "message": "迷雾未散，请先派门人探索发现该聚落所在"}
+	if stage == "established":
+		return {"ok": false, "message": "已与该邻邦正式建交"}
+	if bool(n.get("envoy_dispatched", false)):
+		return {"ok": false, "message": "使者已在前往建交途中"}
+
+	var chosen: Dictionary = {}
+	for r in residents:
+		if int(r.get("away_months", 0)) > 0 or bool(r.get("away_on_region", false)):
+			continue
+		if String(r.get("realm", "mortal")) != "mortal" and String(r.get("cultivator_order", "idle")) == "idle":
+			chosen = r
+			break
+	if chosen.is_empty():
+		for r in residents:
+			if int(r.get("away_months", 0)) > 0 or bool(r.get("away_on_region", false)):
+				continue
+			if chosen.is_empty() or String(r.get("job", "farmer")) == "idle":
+				chosen = r
+				if String(r.get("job", "farmer")) == "idle":
+					break
+	if chosen.is_empty():
+		return {"ok": false, "message": "暂无空闲门人可充当使者"}
+
+	var ruid := int(chosen.get("uid", -1))
+	var ename := String(chosen.get("name", "门人"))
+	var dist_tiles := maxi(1, int(round(Vector2(valley_center).distance_to(Vector2(n.get("grid_pos", valley_center))))))
+	n["envoy_dispatched"] = true
+	n["envoy_resident_uid"] = ruid
+	n["envoy_name"] = ename
+	n["envoy_dist_tiles"] = dist_tiles
+	npc_settlements[idx] = n
+	neighbor_envoy_requested.emit(n_uid, ruid)
+	npc_settlements_changed.emit(npc_settlements)
+	AudioManager.play_sfx("ui_click")
+	var msg := "【遣使建交】已派遣【%s】携拜帖前往【%s】正式建交！" % [ename, String(n.get("name", "邻村"))]
+	log_message.emit(msg, "jade")
+	return {"ok": true, "resident_uid": ruid, "message": msg}
+
+func update_neighbor_envoy_distance(n_uid: int, dist_tiles: int) -> void:
+	var idx := _find_neighbor_idx(n_uid)
+	if idx < 0:
+		return
+	var n: Dictionary = npc_settlements[idx]
+	n["envoy_dist_tiles"] = maxi(0, dist_tiles)
+	npc_settlements[idx] = n
+
+func complete_neighbor_first_contact(n_uid: int, _resident_uid: int = -1) -> Dictionary:
+	var idx := _find_neighbor_idx(n_uid)
+	if idx < 0:
+		return {"ok": false, "message": "未找到该邻近村落"}
+	var n: Dictionary = npc_settlements[idx]
+	if String(n.get("contact_stage", "undiscovered")) == "established":
+		return {"ok": true, "already": true, "message": "已正式建交"}
+	n["contact_stage"] = "established"
+	n["envoy_dispatched"] = false
+	n["envoy_resident_uid"] = -1
+	n["envoy_dist_tiles"] = 0
+	npc_settlements[idx] = n
+	reveal_fog_around(n.get("grid_pos", valley_center), 10, true)
+
+	var n_bs := BloodlineData.get_bloodline_stats(n)
+	var has_sp_blood := bool(n.get("has_special_bloodline", float(n.get("bloodline_purity", 0.0)) > 0.05 or String(n.get("bloodline_type", "human")) != "human"))
+	var blood_txt := String(n_bs.badge_text) if has_sp_blood else "凡俗常脉"
+	neighbor_contact_established.emit(n)
+	npc_settlements_changed.emit(npc_settlements)
+	AudioManager.play_sfx("era_gong")
+	var msg := "【正式建交】使者抵达【%s】，双方互通名刺！已探明血脉传承：【%s】，现已开放外交与互市！" % [String(n.get("name", "邻村")), blood_txt]
+	log_message.emit(msg, "gold")
+	return {"ok": true, "bloodline": blood_txt, "message": msg}
+
 func _find_neighbor_idx(n_uid: int) -> int:
 	for i in range(npc_settlements.size()):
 		if int(npc_settlements[i].get("uid", -1)) == n_uid:
@@ -6023,6 +6814,8 @@ func diplomacy_gift_neighbor(n_uid: int) -> Dictionary:
 	if idx < 0:
 		return {"ok": false, "message": "未找到该邻近村落"}
 	var n: Dictionary = npc_settlements[idx]
+	if String(n.get("contact_stage", "undiscovered")) != "established":
+		return {"ok": false, "message": "请先探索该邻邦并派遣使者正式建交"}
 	if String(n.get("stance", "")) == "annexed":
 		return {"ok": false, "message": "该据点已并入本宗"}
 	if not spend_resources({"silver": 25}):
@@ -6043,6 +6836,8 @@ func diplomacy_trade_route(n_uid: int) -> Dictionary:
 	if idx < 0:
 		return {"ok": false, "message": "未找到该邻近村落"}
 	var n: Dictionary = npc_settlements[idx]
+	if String(n.get("contact_stage", "undiscovered")) != "established":
+		return {"ok": false, "message": "请先探索该邻邦并派遣使者正式建交"}
 	if String(n.get("stance", "")) in ["hostile", "annexed"]:
 		return {"ok": false, "message": "当前敌对或已吞并状态，无法开通商路"}
 	if int(n.get("favor", 0)) < 25:
@@ -6150,6 +6945,8 @@ func diplomacy_buy_neighbor_item(n_uid: int, item_kind: String, item_id: String)
 	if idx < 0:
 		return {"ok": false, "message": "未找到该邻近村落"}
 	var n: Dictionary = npc_settlements[idx]
+	if String(n.get("contact_stage", "undiscovered")) != "established":
+		return {"ok": false, "message": "请先探索该邻邦并派遣使者正式建交"}
 	var st := String(n.get("stance", "neutral"))
 	if st in ["hostile", "annexed"] or int(n.get("favor", 0)) < 15:
 		return {"ok": false, "message": "需建立友好/通商往来（好感 ≥ 15）方可购置其秘藏"}
@@ -6235,6 +7032,8 @@ func diplomacy_sell_to_neighbor(n_uid: int, res_key: String, qty_req: int = 10) 
 	if idx < 0:
 		return {"ok": false, "message": "未找到该邻近村落"}
 	var n: Dictionary = npc_settlements[idx]
+	if String(n.get("contact_stage", "undiscovered")) != "established":
+		return {"ok": false, "message": "请先探索该邻邦并派遣使者正式建交"}
 	var st := String(n.get("stance", "neutral"))
 	if st in ["hostile", "annexed"]:
 		return {"ok": false, "message": "敌对或已吞并势力不与我方交易"}
@@ -6318,8 +7117,7 @@ func _absorb_neighbor_settlement(idx: int) -> Dictionary:
 		residents.append(new_r)
 		gained_pop += 1
 	resources["population"] = residents.size()
-	if meadow.bounds.has_point(n.grid_pos):
-		add_saved_base("分坛·%s" % String(n.name), n.grid_pos)
+	add_saved_base("分坛·%s" % String(n.name), n.grid_pos)
 	npc_settlements[idx] = n
 	_recompute_all()
 	npc_settlements_changed.emit(npc_settlements)
@@ -6333,6 +7131,8 @@ func diplomacy_subjugate_neighbor(n_uid: int, mode: String = "vassal") -> Dictio
 	if idx < 0:
 		return {"ok": false, "message": "未找到该邻近村落"}
 	var n: Dictionary = npc_settlements[idx]
+	if String(n.get("contact_stage", "undiscovered")) != "established":
+		return {"ok": false, "message": "请先探索该邻邦并派遣使者正式建交"}
 	if String(n.get("stance", "")) == "annexed":
 		return {"ok": false, "message": "该据点已被兼并"}
 	var my_pow := float(get_world_combat_power().get("total_power", 120.0))
@@ -6362,6 +7162,8 @@ func diplomacy_attack_neighbor(n_uid: int, raid_mode: String = "plunder") -> Dic
 	if idx < 0:
 		return {"ok": false, "message": "未找到该邻近村落"}
 	var n: Dictionary = npc_settlements[idx]
+	if String(n.get("contact_stage", "undiscovered")) != "established":
+		return {"ok": false, "message": "请先探索该邻邦并派遣使者正式建交"}
 	if String(n.get("stance", "")) == "annexed":
 		return {"ok": false, "message": "该据点已被攻占"}
 	var my_pow := float(get_world_combat_power().get("total_power", 120.0))
@@ -6430,7 +7232,8 @@ func _recompute_all() -> void:
 		b["active_links"] = my_links
 		buildings[i] = b
 
-	resources["aura"] = 10.0 + float(fengshui_summary.get("total_aura", 0.0))
+	var base_aura: float = 0.0 if is_mortal_stage() else 10.0
+	resources["aura"] = base_aura + float(fengshui_summary.get("total_aura", 0.0))
 	var cap_total := 4
 	var new_caps: Dictionary = BASE_STORAGE_CAPS.duplicate(true)
 	for b in buildings:
@@ -6515,6 +7318,9 @@ func _grant_card(card_id: String) -> bool:
 		var gb := String(c.get("grant_blueprint", ""))
 		if not gb.is_empty():
 			grant_artifact_blueprint(gb)
+		var gb2 := String(c.get("grant_blueprint_2", ""))
+		if not gb2.is_empty():
+			grant_artifact_blueprint(gb2)
 		if equipped_card_ids.has(card_id):
 			_activate_card_special_effects(card_id)
 	_recompute_all()
@@ -6831,6 +7637,16 @@ func cast_card_decree(card_id: String) -> Dictionary:
 		"decree_merchant_boom":
 			add_resources({"silver": 140, "spirit_stone": 30})
 			msg = "【%s】万商云集聚宝生财，银两 +140、灵石 +30！" % dec_name
+		"decree_tribal_feast":
+			for i in range(residents.size()):
+				residents[i]["fatigue"] = maxf(0.0, float(residents[i].get("fatigue", 0.0)) - 30.0)
+				residents[i]["mood"] = minf(100.0, float(residents[i].get("mood", 75.0)) + 15.0)
+			add_resources({"grain": 45, "silver": 55})
+			residents_changed.emit(residents)
+			msg = "【%s】全村篝火宴饮，全员体力心情大复并获灵谷 +45、银两 +55！" % dec_name
+		"decree_war_drum":
+			add_resources({"morale": 15.0, "iron": 35.0, "talisman_breach": 1})
+			msg = "【%s】战鼓震天士气高昂，民心 +15、寒铁 +35、破阵穿城符 ×1！" % dec_name
 		_:
 			add_resources({"spirit_stone": 25, "morale": 5.0})
 
@@ -6881,6 +7697,10 @@ func _trigger_dynamic_random_event() -> void:
 		var min_e := int(ev.get("min_era", 0))
 		var max_e := int(ev.get("max_era", 4))
 		if current_era < min_e or current_era > max_e:
+			continue
+		if bool(ev.get("req_qi", false)) and not qi_era_awakened:
+			continue
+		if is_mortal_stage() and String(ev.get("category", "")) == "宗门奇遇":
 			continue
 		var req_b := String(ev.get("req_building", ""))
 		if not req_b.is_empty() and not _has_building(req_b):

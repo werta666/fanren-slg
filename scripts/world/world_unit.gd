@@ -47,6 +47,7 @@ const UnitAura := preload("res://scripts/world/unit_aura.gd")
 const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
 const SeasonClimateDataScript := preload("res://scripts/data/season_climate_data.gd")
 const VfxLibraryScript := preload("res://scripts/world/vfx_library.gd")
+const GeneticsSystem := preload("res://scripts/systems/genetics_system.gd")
 const MINE_RES := ["stone", "coal", "iron", "spirit_stone", "spirit_jade"]
 
 var uid: int = 0
@@ -64,6 +65,11 @@ var caravan_neighbor_name: String = ""
 var caravan_home_grid: Vector2i = Vector2i(-1, -1)
 var caravan_target_grid: Vector2i = Vector2i(-1, -1)
 var _caravan_heading_to_neighbor: bool = true
+var envoy_neighbor_uid: int = -1
+var envoy_neighbor_name: String = ""
+var envoy_target_grid: Vector2i = Vector2i(-1, -1)
+var fetch_water_target: Vector2i = Vector2i(-1, -1)
+var _militia_ai_cooldown: float = 0.0
 var merchant_target_buid: int = -1
 var merchant_home_grid: Vector2i = Vector2i(-1, -1)
 var merchant_exit_grid: Vector2i = Vector2i(-1, -1)
@@ -685,6 +691,8 @@ func _get_state_text() -> String:
 		State.CARRYING_TO_DEPOT:
 			return "驻岗交货" if _delivery_remaining > 0.0 else "搬运归仓"
 		State.MOVING_TO_POS:
+			if envoy_neighbor_uid >= 0:
+				return "出使·赴%s" % envoy_neighbor_name
 			return "行进中"
 		State.PATROL:
 			if unit_role == "caravan":
@@ -760,6 +768,10 @@ func _update_label() -> void:
 		_label.visible = true
 		_label.text = "[商队·%s]" % (caravan_neighbor_name if not caravan_neighbor_name.is_empty() else unit_name)
 		_label.add_theme_color_override("font_color", Color("#f0cc7a"))
+	elif envoy_neighbor_uid >= 0:
+		_label.visible = true
+		_label.text = "[使者·赴%s] %s" % [envoy_neighbor_name, unit_name]
+		_label.add_theme_color_override("font_color", Color("#f0cc7a"))
 	elif unit_role == "suzerain_guard":
 		_label.visible = true
 		_label.text = "[上宗护法] %s" % unit_name
@@ -796,7 +808,8 @@ func _refresh_gather_profile() -> void:
 		_current_gather_duration = GATHER_DURATION
 		return
 	var prof: Dictionary = GameState.get_best_gather_profile(target_res_type, current_grid)
-	_gather_speed_mult = maxf(0.4, float(prof.get("speed_mult", 1.0)))
+	var tr_info := GeneticsSystem.get_mortal_trait_info(_get_resident_dict())
+	_gather_speed_mult = maxf(0.4, float(prof.get("speed_mult", 1.0)) * float(tr_info.get("gather_mult", 1.0)))
 	_current_gather_duration = GATHER_DURATION / _gather_speed_mult
 	if preferred_depot_uid < 0 and int(prof.get("depot_uid", -1)) >= 0:
 		preferred_depot_uid = int(prof.get("depot_uid", -1))
@@ -1019,6 +1032,8 @@ func _get_resident_dict() -> Dictionary:
 func try_auto_assign() -> bool:
 	if _manual_hold:
 		return false
+	if String(_get_resident_dict().get("job", "")) == "militia":
+		return false
 	if _world_map == null or resident_uid < 0 or visitor_uid >= 0 or away_months > 0 or health_state != "healthy":
 		return false
 	if _is_cultivator and cultivator_order != "idle":
@@ -1047,6 +1062,10 @@ func try_auto_assign() -> bool:
 
 
 func command_move_to(grid_pos: Vector2i) -> void:
+	envoy_neighbor_uid = -1
+	envoy_neighbor_name = ""
+	envoy_target_grid = Vector2i(-1, -1)
+	fetch_water_target = Vector2i(-1, -1)
 	_move_leg_count = 0
 	_stall_recoveries = 0
 	if resident_uid >= 0:
@@ -1091,8 +1110,53 @@ func command_hunt_beast(beast_uid: int) -> void:
 		_change_state(State.IDLE)
 
 
+func command_fetch_water(shore_grid: Vector2i) -> void:
+	envoy_neighbor_uid = -1
+	envoy_neighbor_name = ""
+	envoy_target_grid = Vector2i(-1, -1)
+	if resident_uid >= 0:
+		GameState.unassign_worker(resident_uid)
+	_manual_hold = false
+	target_node_uid = -1
+	target_building_uid = -1
+	target_beast_uid = -1
+	preferred_depot_uid = -1
+	fetch_water_target = shore_grid
+	if _set_path_to(shore_grid):
+		_change_state(State.MOVING_TO_POS)
+	else:
+		fetch_water_target = Vector2i(-1, -1)
+		_change_state(State.IDLE)
+
+
+func _tick_militia_ai() -> bool:
+	if _world_map == null or _manual_hold:
+		return false
+	var res := _get_resident_dict()
+	if String(res.get("job", "")) != "militia":
+		return false
+	if GameState.militia_mode == "scout":
+		var frontier: Vector2i = _world_map.call("find_nearest_unexplored_frontier", current_grid, 56)
+		if frontier.x >= 0 and _set_path_to(frontier):
+			_militia_ai_cooldown = 1.4
+			_change_state(State.MOVING_TO_POS)
+			return true
+	var vc: Vector2i = GameState.valley_center
+	for _a in range(6):
+		var ang := randf() * TAU
+		var rad := randf_range(7.0, 11.0)
+		var cand := vc + Vector2i(int(round(cos(ang) * rad)), int(round(sin(ang) * rad)))
+		if not _world_map.call("is_point_blocked", cand) and _set_path_to(cand):
+			_militia_ai_cooldown = 2.6
+			_change_state(State.MOVING_TO_POS)
+			return true
+	_militia_ai_cooldown = 2.0
+	return false
+
+
 func stop_orders() -> void:
 	_manual_hold = false
+	fetch_water_target = Vector2i(-1, -1)
 	if resident_uid >= 0:
 		GameState.unassign_worker(resident_uid)
 	_saved_order.clear()
@@ -1178,6 +1242,30 @@ func command_explore_cave(cave_uid: int, cave_grid: Vector2i) -> void:
 		_wp_idx = 0
 		_last_dist_to_wp = 999999.0
 		_change_state(State.EXPLORING_CAVE)
+
+
+func command_envoy_neighbor(n_uid: int, target_g: Vector2i, n_name: String) -> void:
+	if _world_map == null or n_uid < 0:
+		return
+	if resident_uid >= 0:
+		GameState.unassign_worker(resident_uid)
+	_manual_hold = false
+	_move_leg_count = 0
+	target_node_uid = -1
+	target_building_uid = -1
+	target_beast_uid = -1
+	preferred_depot_uid = -1
+	envoy_neighbor_uid = n_uid
+	envoy_neighbor_name = n_name
+	envoy_target_grid = target_g
+	var approach_g: Vector2i = _world_map.call("find_adjacent_walkable", target_g, current_grid)
+	if not _set_path_to(approach_g):
+		_final_move_goal = approach_g
+		_waypoints = [_world_map.call("grid_to_world_elevated", approach_g)]
+		_wp_idx = 0
+		_last_dist_to_wp = 999999.0
+	_change_state(State.MOVING_TO_POS)
+	_update_label()
 
 
 func command_return_to_sect() -> void:
@@ -1650,10 +1738,18 @@ func _process(delta: float) -> void:
 		State.IDLE:
 			if _sprite and _sprite.visible:
 				_sprite.position.y = sin(_walk_phase * 0.5) * 0.6
-			if resident_uid >= 0 and visitor_uid < 0 and not _is_cultivator and health_state == "healthy" and away_months <= 0:
-				_auto_assign_cooldown -= dt
-				if _auto_assign_cooldown <= 0.0:
-					try_auto_assign()
+			if resident_uid >= 0 and visitor_uid < 0 and health_state == "healthy" and away_months <= 0:
+				var r_idle := _get_resident_dict()
+				if String(r_idle.get("job", "")) == "militia":
+					if not _manual_hold:
+						_militia_ai_cooldown -= dt
+						if _militia_ai_cooldown <= 0.0:
+							_tick_militia_ai()
+					return
+				if not _is_cultivator:
+					_auto_assign_cooldown -= dt
+					if _auto_assign_cooldown <= 0.0:
+						try_auto_assign()
 		State.BUILDING:
 			if not _arrived_at_order_spot:
 				if _step_move(dt, 1.25 if _is_cultivator else 1.0):
@@ -1790,15 +1886,56 @@ func _process(delta: float) -> void:
 				else:
 					_deliver_to_depot()
 		State.MOVING_TO_POS:
-			if _step_move(dt):
-				if _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 2.5 and _move_leg_count < 32:
+			if envoy_neighbor_uid >= 0 and _fx_tick >= 0.45:
+				_fx_tick = 0.0
+				var rem_d := int(round(current_grid.distance_to(Vector2(envoy_target_grid))))
+				GameState.update_neighbor_envoy_distance(envoy_neighbor_uid, rem_d)
+				if current_grid.distance_to(Vector2(envoy_target_grid)) <= 3.5:
+					var done_uid := envoy_neighbor_uid
+					envoy_neighbor_uid = -1
+					envoy_neighbor_name = ""
+					envoy_target_grid = Vector2i(-1, -1)
+					GameState.complete_neighbor_first_contact(done_uid, resident_uid)
+					_manual_hold = false
+					command_return_to_sect()
+					return
+			var move_spd := 1.65 if (envoy_neighbor_uid >= 0 and _is_cultivator) else (1.25 if envoy_neighbor_uid >= 0 else 1.0)
+			if _step_move(dt, move_spd):
+				if envoy_neighbor_uid >= 0 and current_grid.distance_to(Vector2(envoy_target_grid)) <= 4.0:
+					var done_uid2 := envoy_neighbor_uid
+					envoy_neighbor_uid = -1
+					envoy_neighbor_name = ""
+					envoy_target_grid = Vector2i(-1, -1)
+					GameState.complete_neighbor_first_contact(done_uid2, resident_uid)
+					_manual_hold = false
+					command_return_to_sect()
+				elif _final_move_goal.x >= 0 and current_grid.distance_to(Vector2(_final_move_goal)) > 2.5 and _move_leg_count < 32:
 					_move_leg_count += 1
 					if not _set_path_to(_final_move_goal):
-						_change_state(State.IDLE)
+						if envoy_neighbor_uid >= 0:
+							_waypoints = [_world_map.call("grid_to_world_elevated", _final_move_goal)]
+							_wp_idx = 0
+						else:
+							_change_state(State.IDLE)
 				else:
-					_change_state(State.IDLE)
-					if _world_map and _world_map.has_signal("selection_changed"):
-						_world_map.call("_emit_selection_changed")
+					if envoy_neighbor_uid >= 0:
+						var done_uid3 := envoy_neighbor_uid
+						envoy_neighbor_uid = -1
+						envoy_neighbor_name = ""
+						envoy_target_grid = Vector2i(-1, -1)
+						GameState.complete_neighbor_first_contact(done_uid3, resident_uid)
+						_manual_hold = false
+						command_return_to_sect()
+					elif fetch_water_target.x >= 0:
+						fetch_water_target = Vector2i(-1, -1)
+						GameState.fetch_water_delivery(resident_uid, 10.0)
+						if _world_map and _world_map.has_method("_spawn_unit_popup"):
+							_world_map.call("_spawn_unit_popup", position + Vector2(0.0, -38.0), "+10 清水", Color("#38bdf8"))
+						_change_state(State.IDLE)
+					else:
+						_change_state(State.IDLE)
+						if _world_map and _world_map.has_signal("selection_changed"):
+							_world_map.call("_emit_selection_changed")
 		State.MOVING_TO_BEAST:
 			if _step_move(dt, 1.35 if _is_cultivator or unit_role == "suzerain_guard" else 1.0):
 				_change_state(State.HUNTING_BEAST)
@@ -2176,7 +2313,8 @@ func _step_move(dt: float, speed_scale: float = 1.0) -> bool:
 	if _sim_tier >= 2 and not is_selected and state not in [State.MOVING_TO_BEAST, State.SWORD_PATROL]:
 		return _step_remote_route(dt, speed_scale)
 	var road_mult: float = GameState.get_road_speed_mult(current_grid)
-	var eff_speed := move_speed * speed_scale * road_mult
+	var tr_spd := float(GeneticsSystem.get_mortal_trait_info(_get_resident_dict()).get("move_mult", 1.0)) if resident_uid >= 0 else 1.0
+	var eff_speed := move_speed * speed_scale * road_mult * tr_spd
 	var wp: Vector2 = _waypoints[_wp_idx]
 	var to_wp := wp - position
 	var dist := to_wp.length()

@@ -46,12 +46,12 @@ const DAO_TRAITS: Dictionary = {
 		"max_stacks": 1,
 	},
 	"驭兽": {
-		"id": "array_disrupt",
+		"id": "beast_pack_frenzy",
 		"dao": "驭兽",
-		"name": "阵困破法",
-		"desc": "延缓首领蓄力速度40%并附带持续流血伤害",
-		"color": "#5aa6e8",
-		"max_stacks": 1,
+		"name": "万兽奔腾",
+		"desc": "召唤契约灵兽协同扑咬，每3次出手撕裂敌阵护甲20%并附带流血",
+		"color": "#6ec05f",
+		"max_stacks": 3,
 	},
 }
 

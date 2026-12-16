@@ -37,6 +37,8 @@ var _pillar_fx: Node2D = null
 var _pillar_light: PointLight2D = null
 var _pillar_sprite: Sprite2D = null
 var _building_popup: PanelContainer = null
+var _btn_siege_town: Button = null
+var _map_size: int = 46
 var _dragging: bool = false
 var _last_drag_pos: Vector2 = Vector2.ZERO
 var _left_press_pos: Vector2 = Vector2.ZERO
@@ -120,10 +122,24 @@ func _setup_nodes() -> void:
 	hbox.add_child(_status_label)
 
 	var hint_lbl := Label.new()
-	hint_lbl.text = "（右键/左键拖拽平移 · 滚轮缩放）"
+	hint_lbl.text = "（右键/左键拖拽平移 · 滚轮缩放 · 点击建筑交互）"
 	hint_lbl.add_theme_font_size_override("font_size", 12)
 	hint_lbl.add_theme_color_override("font_color", Color(0.72, 0.76, 0.82))
 	hbox.add_child(hint_lbl)
+
+	_btn_siege_town = Button.new()
+	_btn_siege_town.name = "BtnTownSiegeLive"
+	_btn_siege_town.text = "⚔ 兴兵攻伐此地"
+	_btn_siege_town.custom_minimum_size = Vector2(138, 32)
+	_btn_siege_town.pressed.connect(_on_siege_town_pressed)
+	hbox.add_child(_btn_siege_town)
+
+
+func _on_siege_town_pressed() -> void:
+	var rid: String = str(_town_data.get("region_id", _region.get("id", "")))
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs and not rid.is_empty() and gs.has_method("enter_siege_world"):
+		gs.call("enter_siege_world", "atlas_town", rid)
 
 
 func _on_exit_pressed() -> void:
@@ -204,10 +220,20 @@ func _rebuild_town() -> void:
 	_close_building_popup()
 
 	var tiles: Array = _town_data.get("tiles", [])
-	var map_sz: int = int(_town_data.get("map_size", 36))
+	var map_sz: int = int(_town_data.get("map_size", 46))
+	_map_size = map_sz
+	var town_center_g: Vector2 = _town_data.get("center_g", Vector2(float(map_sz) * 0.5, float(map_sz) * 0.5))
 	var buildings: Array = _town_data.get("buildings", [])
+	var props: Array = _town_data.get("props", [])
 	var npcs: Array = _town_data.get("npcs", [])
 	var tp_active: bool = bool(_town_data.get("teleport_active", false))
+
+	if _btn_siege_town:
+		var gs_t: Node = get_node_or_null("/root/GameState")
+		var rid_t: String = str(_town_data.get("region_id", ""))
+		var is_conq: bool = gs_t != null and gs_t.conquered_targets is Dictionary and gs_t.conquered_targets.has("atlas_town:" + rid_t)
+		_btn_siege_town.disabled = is_conq
+		_btn_siege_town.text = "✓ 已归顺进贡" if is_conq else ("⚔ 实景伐宗" if str(_town_data.get("kind", "")) == "sect_market" else "⚔ 实景攻城")
 
 	if _title_label:
 		_title_label.text = "%s · 实景城坊" % str(_town_data.get("region_name", "城镇"))
@@ -295,6 +321,22 @@ func _rebuild_town() -> void:
 		lbl.add_theme_constant_override("outline_size", 3)
 		holder.add_child(lbl)
 
+	# Place decorative landscape props (pine, bamboo, rock)
+	for pr in props:
+		var pgx: int = int(pr.get("gx", 0))
+		var pgy: int = int(pr.get("gy", 0))
+		var pkind: String = str(pr.get("kind", "pine"))
+		var pskey := "prop_pine" if pkind == "pine" else ("prop_bamboo" if pkind == "bamboo" else "prop_stone")
+		var ptex: Texture2D = _get_sprite_tex(pskey)
+		if ptex == null:
+			continue
+		var ph := Sprite2D.new()
+		ph.texture = ptex
+		ph.centered = true
+		ph.position = _grid_to_world(float(pgx), float(pgy))
+		ph.offset = Vector2(0.0, -float(ptex.get_height()) * 0.32)
+		_ysort_node.add_child(ph)
+
 	# Place NPCs
 	for n in npcs:
 		var ngx: float = float(n.get("gx", 17.0))
@@ -339,13 +381,15 @@ func _rebuild_town() -> void:
 		})
 
 	if _camera:
-		_camera.position = _grid_to_world(17.0, 17.0)
+		_camera.position = _grid_to_world(town_center_g.x, town_center_g.y)
+		_camera.zoom = Vector2(0.75, 0.75)
 
 
 func _process(delta: float) -> void:
 	_pulse_time += delta
 	if _pillar_fx and is_instance_valid(_pillar_fx):
 		_pillar_fx.queue_redraw()
+	var max_b: float = float(maxi(20, _map_size - 4))
 	for entry in _npc_nodes:
 		var node: Node2D = entry["node"]
 		if not is_instance_valid(node):
@@ -356,16 +400,16 @@ func _process(delta: float) -> void:
 		var spd: float = float(entry["speed"])
 		if str(entry["axis"]) == "y":
 			gy += dir * spd * delta
-			if gy > 31.0:
-				gy = 31.0
+			if gy > max_b:
+				gy = max_b
 				entry["dir"] = -1.0
 			elif gy < 4.0:
 				gy = 4.0
 				entry["dir"] = 1.0
 		else:
 			gx += dir * spd * delta
-			if gx > 31.0:
-				gx = 31.0
+			if gx > max_b:
+				gx = max_b
 				entry["dir"] = -1.0
 			elif gx < 4.0:
 				gx = 4.0
@@ -819,10 +863,23 @@ class _TownGroundDrawer extends Node2D:
 					fname = "tile_road_spirit.png"
 				elif t == 4:
 					fname = WATER_TILES[(gx + gy) % WATER_TILES.size()]
+				elif t == 5:
+					fname = "tile_road_stone.png"
+				elif t == 6:
+					fname = "tile_rock.png" if ((gx + gy) % 2 == 0) else "tile_peak.png"
+				elif t == 7:
+					fname = "tile_road_stone.png"
+				elif t == 8:
+					fname = "tile_vein.png" if ((gx + gy) % 3 == 0) else "tile_road_spirit.png"
 
 				var tex: Texture2D = _get_tile_tex(fname)
 				if tex != null:
-					draw_texture_rect(tex, Rect2(cx - hw, cy - hh, _tw, _th), false)
+					var mod := Color.WHITE
+					if t == 5:
+						mod = Color(1.08, 1.02, 0.90)
+					elif t == 7:
+						mod = Color(0.86, 0.76, 0.62)
+					draw_texture_rect(tex, Rect2(cx - hw, cy - hh, _tw, _th), false, mod)
 				else:
 					var pts := PackedVector2Array([
 						Vector2(cx, cy - hh),

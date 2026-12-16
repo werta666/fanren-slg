@@ -19,6 +19,7 @@ const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 @onready var _flames_vbox: VBoxContainer = $Margin/VBox/Columns/FlamesCol/VBox/FlamesScroll/FlamesVBox
 
 var _resident_uids: Array[int] = []
+var _forge_subtab: String = "artifacts"
 
 
 func _ready() -> void:
@@ -128,6 +129,18 @@ func _refresh_recipes() -> void:
 		_recipes_vbox.remove_child(c)
 		c.queue_free()
 
+	if not GameState.is_alchemy_unlocked():
+		var lock_card := PanelContainer.new()
+		XianxiaTheme.apply_panel_variant(lock_card, "card")
+		var llbl := Label.new()
+		llbl.text = "🔒 尚未解锁炼丹炉鼎\n\n需晋升至【纪元 2 · 城池时代】或启灵后建成【九转紫烟丹阁】方可开炉炼丹。\n当前阶段请以草药与医馆调理族人疾厄。"
+		llbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		llbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
+		llbl.add_theme_font_size_override("font_size", 12)
+		lock_card.add_child(llbl)
+		_recipes_vbox.add_child(lock_card)
+		return
+
 	var brewer_uid := _get_selected_uid(_opt_brewer)
 	for rid in GameData.ORDERED_RECIPE_IDS:
 		var cfg := GameData.get_alchemy_recipe(rid)
@@ -201,6 +214,43 @@ func _refresh_forge() -> void:
 		_forge_vbox.remove_child(c)
 		c.queue_free()
 
+	var sw_row := HBoxContainer.new()
+	sw_row.add_theme_constant_override("separation", 6)
+	var btn_tab_art := Button.new()
+	btn_tab_art.text = "百工法宝 (%d)" % GameData.ORDERED_ARTIFACT_IDS.size()
+	btn_tab_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_tab_art.custom_minimum_size = Vector2(0, 24)
+	btn_tab_art.add_theme_font_size_override("font_size", 11)
+	XianxiaTheme.apply_compact_button_variant(btn_tab_art, "gold" if _forge_subtab == "artifacts" else "slate")
+	btn_tab_art.pressed.connect(func() -> void:
+		_forge_subtab = "artifacts"
+		_refresh_forge()
+	)
+	sw_row.add_child(btn_tab_art)
+
+	var tal_ok := GameState.is_talisman_unlocked()
+	if not tal_ok and _forge_subtab == "talismans":
+		_forge_subtab = "artifacts"
+
+	var btn_tab_tal := Button.new()
+	btn_tab_tal.name = "BtnForgeTabTalisman"
+	btn_tab_tal.text = ("朱砂灵符 (%d)" % GameData.ORDERED_TALISMAN_IDS.size()) if tal_ok else "🔒 灵符 (纪元2)"
+	btn_tab_tal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_tab_tal.custom_minimum_size = Vector2(0, 24)
+	btn_tab_tal.add_theme_font_size_override("font_size", 11)
+	btn_tab_tal.disabled = not tal_ok
+	XianxiaTheme.apply_compact_button_variant(btn_tab_tal, "jade" if (_forge_subtab == "talismans" and tal_ok) else "slate")
+	btn_tab_tal.pressed.connect(func() -> void:
+		_forge_subtab = "talismans"
+		_refresh_forge()
+	)
+	sw_row.add_child(btn_tab_tal)
+	_forge_vbox.add_child(sw_row)
+
+	if _forge_subtab == "talismans":
+		_build_talisman_cards()
+		return
+
 	for aid in GameData.ORDERED_ARTIFACT_IDS:
 		if aid.is_empty():
 			continue
@@ -208,6 +258,12 @@ func _refresh_forge() -> void:
 		if acfg.is_empty():
 			continue
 		var has_bp := GameState.owned_artifact_blueprints.has(aid)
+		var art_tier := int(acfg.get("tier", 1))
+		if not has_bp:
+			if art_tier >= 4 and GameState.current_era < 3:
+				continue
+			if art_tier >= 2 and GameState.current_era < 2 and not GameState.qi_era_awakened:
+				continue
 		var cost: Dictionary = acfg.get("craft_cost", {})
 		var affordable := GameState.can_afford(cost)
 		var stock_qty := int(GameState.artifact_inventory.get(aid, 0))
@@ -249,9 +305,14 @@ func _refresh_forge() -> void:
 		top.add_child(btn)
 		vb.add_child(top)
 
+		var bp_pct := int(round((float(acfg.get("bonus_power", 1.0)) - 1.0) * 100.0))
+		var qi_pct := int(round(float(acfg.get("qi_bonus", 0.0)) * 100.0))
+		var br_pct := int(round(float(acfg.get("break_save", 0.0))))
+		var dao_tag := String(acfg.get("dao", ""))
+		var dao_txt := ("[" + dao_tag + "] ") if not dao_tag.is_empty() else ""
 		var desc_lbl := Label.new()
-		desc_lbl.text = "战力+%d (%s) | 耗: %s" % [
-			int(acfg.get("power_bonus", 0)), String(acfg.get("tag", "")), _format_alchemy_cost(cost)
+		desc_lbl.text = "%s战力+%d%% 吐纳+%d%% 破境+%d%% (%s) | 耗: %s" % [
+			dao_txt, bp_pct, qi_pct, br_pct, String(acfg.get("tag", "")), _format_alchemy_cost(cost)
 		]
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY if (not has_bp or affordable) else XianxiaTheme.CINNABAR)
@@ -262,12 +323,97 @@ func _refresh_forge() -> void:
 		_forge_vbox.add_child(card)
 
 
+func _build_talisman_cards() -> void:
+	var tal_hdr := Label.new()
+	tal_hdr.text = "── 灵符朱砂绘制（7种仙凡灵符） ──"
+	tal_hdr.add_theme_color_override("font_color", XianxiaTheme.AZURE)
+	tal_hdr.add_theme_font_size_override("font_size", 12)
+	tal_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_forge_vbox.add_child(tal_hdr)
+
+	for tid in GameData.ORDERED_TALISMAN_IDS:
+		var tcfg: Dictionary = GameData.TALISMAN_RECIPES.get(tid, {})
+		if tcfg.is_empty():
+			continue
+		var min_era := int(tcfg.get("min_era", 1))
+		var t_cost: Dictionary = tcfg.get("cost", {})
+		var era_ok := GameState.current_era >= min_era
+		var t_aff := GameState.can_afford(t_cost)
+		var t_stock := int(GameState.resources.get(tid, 0))
+
+		var tcard := PanelContainer.new()
+		XianxiaTheme.apply_panel_variant(tcard, "card")
+		if not era_ok:
+			tcard.modulate = Color(0.55, 0.55, 0.62, 0.9)
+		var tvb := VBoxContainer.new()
+		tvb.add_theme_constant_override("separation", 3)
+
+		var ttop := HBoxContainer.new()
+		var tname := Label.new()
+		tname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tname.text = "%s [库存%d · 产×%d]" % [String(tcfg.get("name", tid)), t_stock, int(tcfg.get("qty", 1))]
+		tname.add_theme_color_override("font_color", XianxiaTheme.AZURE if era_ok else XianxiaTheme.TEXT_MUTED)
+		tname.add_theme_font_size_override("font_size", 12)
+		ttop.add_child(tname)
+
+		var btn_use := Button.new()
+		btn_use.name = "BtnUseTal_" + tid
+		btn_use.custom_minimum_size = Vector2(54, 24)
+		btn_use.add_theme_font_size_override("font_size", 11)
+		btn_use.text = "施符"
+		btn_use.disabled = t_stock <= 0 or (tid in ["talisman_guard", "talisman_thunder", "talisman_breach"])
+		XianxiaTheme.apply_compact_button_variant(btn_use, "jade" if not btn_use.disabled else "slate")
+		var tid_u := tid
+		btn_use.pressed.connect(func() -> void:
+			GameState.use_talisman_effect(tid_u)
+			refresh()
+		)
+		ttop.add_child(btn_use)
+
+		var btn_draw := Button.new()
+		btn_draw.name = "BtnDrawTal_" + tid
+		btn_draw.custom_minimum_size = Vector2(78, 24)
+		btn_draw.add_theme_font_size_override("font_size", 11)
+		btn_draw.text = ("纪元%d解锁" % min_era) if not era_ok else "朱砂画符"
+		btn_draw.disabled = not era_ok or not t_aff
+		XianxiaTheme.apply_compact_button_variant(btn_draw, "gold" if (era_ok and t_aff) else "slate")
+		var tid_d := tid
+		btn_draw.pressed.connect(func() -> void:
+			GameState.craft_talisman(tid_d)
+			refresh()
+		)
+		ttop.add_child(btn_draw)
+		tvb.add_child(ttop)
+
+		var tdesc := Label.new()
+		tdesc.text = "耗: %s | %s" % [_format_alchemy_cost(t_cost), String(tcfg.get("desc", ""))]
+		tdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tdesc.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
+		tdesc.add_theme_font_size_override("font_size", 11)
+		tvb.add_child(tdesc)
+
+		tcard.add_child(tvb)
+		_forge_vbox.add_child(tcard)
+
+
 func _refresh_flames() -> void:
 	if _flames_vbox == null:
 		return
 	for c in _flames_vbox.get_children():
 		_flames_vbox.remove_child(c)
 		c.queue_free()
+
+	if not GameState.is_flames_unlocked():
+		var flock := PanelContainer.new()
+		XianxiaTheme.apply_panel_variant(flock, "card")
+		var flbl := Label.new()
+		flbl.text = "🔒 天地异火榜尚未现世\n\n须晋升【纪元 3 · 仙家洞府】（或纪元 2 建成丹阁/地火殿）引动地脉灵火，方能感应并收服诸天异火。"
+		flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		flbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
+		flbl.add_theme_font_size_override("font_size", 12)
+		flock.add_child(flbl)
+		_flames_vbox.add_child(flock)
+		return
 
 	var devourer_uid := _get_selected_uid(_opt_devourer)
 	var devourer := GameState.get_resident(devourer_uid)
@@ -336,6 +482,7 @@ static func _format_alchemy_cost(cost: Dictionary) -> String:
 		"herb": "草药", "spirit_stone": "灵石", "beast_blood": "妖血",
 		"iron": "寒铁", "coal": "焦煤", "spirit_jade": "灵玉",
 		"wood": "灵木", "stone": "青石", "silver": "银两",
+		"water": "清水", "grain": "灵谷",
 		"demon_core_1": "一阶妖丹", "demon_core_2": "二阶妖丹", "demon_core_3": "三阶妖丹",
 	}
 	var parts: Array[String] = []

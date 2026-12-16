@@ -230,6 +230,41 @@ const MANUALS: Dictionary = {
 		"price": {"spirit_stone": 3200}, "vfx_id": "man_wuliang_buddha", "vfx_tint": "#fef08a", "vfx_scale": 1.2,
 		"source_type": "sect", "sect_id": "sect_hunyuan", "unlock_rank": "core", "witch_id": "",
 	},
+	"art_dragon_scale": {
+		"id": "art_dragon_scale", "name": "《烛龙焚血秘法》", "tag": "地阶异兽血脉秘法·需3成龙脉", "dao": "炼体", "grade": "地阶", "grade_rank": 3, "grade_tier": 9,
+		"school": "fire", "desc": "激发远古烛龙血脉，肉身覆龙鳞烈焰，破甲灼魂。", "is_body_temper": false,
+		"qi_mult": 1.42, "hp_mult": 1.45, "mp_mult": 1.40, "atk_mult": 1.46, "min_blood_tenths": 3, "bloodline_gated": true, "bloodline_req": ["dragon"],
+		"price": {"spirit_stone": 1200}, "vfx_id": "tpl_dragon_breath", "vfx_tint": "#f59e0b", "vfx_scale": 1.15,
+		"source_type": "underground_tomb", "sect_id": "", "unlock_rank": "inner", "witch_id": "",
+	},
+	"art_kunpeng_devour": {
+		"id": "art_kunpeng_devour", "name": "《鲲鹏吞天秘术》", "tag": "地阶异兽血脉秘法·需3成妖脉", "dao": "驭兽", "grade": "地阶", "grade_rank": 3, "grade_tier": 9,
+		"school": "water", "desc": "古墓真灵鲲鹏所留秘术，御风吞灵，极速克敌。", "is_body_temper": false,
+		"qi_mult": 1.44, "hp_mult": 1.38, "mp_mult": 1.46, "atk_mult": 1.44, "min_blood_tenths": 3, "bloodline_gated": true, "bloodline_req": ["yao"],
+		"price": {"spirit_stone": 1200}, "vfx_id": "tpl_star_bolt", "vfx_tint": "#38bdf8", "vfx_scale": 1.15,
+		"source_type": "underground_tomb", "sect_id": "", "unlock_rank": "inner", "witch_id": "",
+	},
+	"art_ancient_god_body": {
+		"id": "art_ancient_god_body", "name": "《古神镇狱血诀》", "tag": "地阶古神血脉秘法·需3成古神脉", "dao": "炼体", "grade": "地阶", "grade_rank": 3, "grade_tier": 9,
+		"school": "body", "desc": "古神星印镇狱秘传，不靠灵气亦能肉身抗鼎摧城。", "is_body_temper": true,
+		"qi_mult": 1.38, "hp_mult": 1.54, "mp_mult": 1.32, "atk_mult": 1.48, "min_blood_tenths": 3, "bloodline_gated": true, "bloodline_req": ["demon"],
+		"price": {"spirit_stone": 1200}, "vfx_id": "man_wuliang_buddha", "vfx_tint": "#ea580c", "vfx_scale": 1.15,
+		"source_type": "underground_tomb", "sect_id": "", "unlock_rank": "inner", "witch_id": "",
+	},
+	"art_phoenix_rebirth": {
+		"id": "art_phoenix_rebirth", "name": "《天凰浴火秘法》", "tag": "地阶天凰血脉秘法·需3成凰脉", "dao": "丹鼎", "grade": "地阶", "grade_rank": 3, "grade_tier": 9,
+		"school": "fire", "desc": "燃血聚凰焰，濒死浴火自愈且增幅炼丹神效。", "is_body_temper": false,
+		"qi_mult": 1.45, "hp_mult": 1.42, "mp_mult": 1.48, "atk_mult": 1.40, "min_blood_tenths": 3, "bloodline_gated": true, "bloodline_req": ["phoenix"],
+		"price": {"spirit_stone": 1200}, "vfx_id": "man_danxia_sun", "vfx_tint": "#fb7185", "vfx_scale": 1.15,
+		"source_type": "underground_tomb", "sect_id": "", "unlock_rank": "inner", "witch_id": "",
+	},
+	"art_witch_totem": {
+		"id": "art_witch_totem", "name": "《祖巫血图腾秘法》", "tag": "地阶祖巫血脉秘法·需3成祖巫脉", "dao": "炼体", "grade": "地阶", "grade_rank": 3, "grade_tier": 9,
+		"school": "body", "desc": "祭炼十二祖巫血脉图腾，巫煞护体撼动山岳。", "is_body_temper": true,
+		"qi_mult": 1.40, "hp_mult": 1.52, "mp_mult": 1.36, "atk_mult": 1.47, "min_blood_tenths": 3, "bloodline_gated": true, "bloodline_req": ["witch"],
+		"price": {"spirit_stone": 1200}, "vfx_id": "tpl_wood_vine", "vfx_tint": "#d97706", "vfx_scale": 1.15,
+		"source_type": "underground_tomb", "sect_id": "", "unlock_rank": "inner", "witch_id": "",
+	},
 }
 
 const ORDERED_MANUAL_IDS: Array[String] = [
@@ -237,6 +272,7 @@ const ORDERED_MANUAL_IDS: Array[String] = [
 	"wood_elixir", "hundred_beast_body", "dragon_scale_art", "soul_banner",
 	"qingyun_sword_scroll", "ziwei_array_canon", "wanshou_taming_script",
 	"chaos_five", "wan_shou_body", "qingming_sword_sutra", "jiuzhuan_elixir_canon", "bagua_star_array", "xuanming_soul_sutra",
+	"art_dragon_scale", "art_kunpeng_devour", "art_ancient_god_body", "art_phoenix_rebirth", "art_witch_totem",
 	"sword_void", "god_nine", "kunpeng", "dragon_king_sutra", "taiji_dao_body",
 	"phoenix_nirvana_script", "human_celestial_dao", "yao_ten_fiend_canon", "demon_nine_star_edict", "ghost_six_paths_sutra", "ancestral_dragon_immortal",
 ]
@@ -280,17 +316,53 @@ static func get_recipe_price(recipe_id: String) -> Dictionary:
 			return {"spirit_stone": 120}
 
 const ARTIFACTS: Dictionary = {
-	"iron_gear": {"id": "iron_gear", "name": "制式玄铁法器", "tag": "外门批量炼制", "grade": "凡阶", "bonus_power": 1.0, "qi_bonus": 0.0, "break_save": 0.0, "craft_cost": {"iron": 25, "coal": 10}},
-	"flying_sword": {"id": "flying_sword", "name": "青云本命飞剑", "tag": "极品灵器·剑意增幅", "grade": "灵阶", "bonus_power": 1.15, "qi_bonus": 0.12, "break_save": 6.0, "craft_cost": {"iron": 45, "coal": 15, "spirit_stone": 60}},
-	"star_halberd": {"id": "star_halberd", "name": "碎星古神戟", "tag": "重宝·破甲震山", "grade": "宝阶", "bonus_power": 1.15, "qi_bonus": 0.08, "break_save": 5.0, "craft_cost": {"iron": 60, "coal": 20, "spirit_stone": 80}},
-	"demon_tower": {"id": "demon_tower", "name": "十凶镇妖塔", "tag": "镇压气运·驭兽神威", "grade": "宝阶", "bonus_power": 1.12, "qi_bonus": 0.10, "break_save": 10.0, "craft_cost": {"iron": 40, "demon_core_2": 1, "spirit_stone": 90}},
-	"soul_flag": {"id": "soul_flag", "name": "十亿尊魂幡", "tag": "收魂化兵·阴煞领域", "grade": "宝阶", "bonus_power": 1.14, "qi_bonus": 0.12, "break_save": 8.0, "craft_cost": {"wood": 40, "spirit_stone": 95}},
-	"pill_cauldron": {"id": "pill_cauldron", "name": "九转紫金丹炉", "tag": "护脉回元·炼丹神品", "grade": "道阶", "bonus_power": 1.10, "qi_bonus": 0.18, "break_save": 12.0, "craft_cost": {"iron": 50, "coal": 25, "spirit_jade": 5, "spirit_stone": 120}},
+	# T1 凡阶 / 凡武神兵 (Mortal / Martial Forging)
+	"iron_gear": {"id": "iron_gear", "name": "制式玄铁法器", "tag": "外门批量炼制·均衡", "grade": "凡阶", "tier": 1, "dao": "", "bonus_power": 1.05, "qi_bonus": 0.0, "break_save": 1.0, "craft_cost": {"iron": 25, "coal": 10}},
+	"heavy_halberd_mortal": {"id": "heavy_halberd_mortal", "name": "精钢破甲长戟", "tag": "凡武重兵·破盾摧坚", "grade": "凡阶", "tier": 1, "dao": "炼体", "bonus_power": 1.10, "qi_bonus": 0.0, "break_save": 2.0, "craft_cost": {"iron": 35, "wood": 15, "coal": 12}},
+	"repeating_crossbow": {"id": "repeating_crossbow", "name": "神臂连发硬弩", "tag": "机巧远射·连矢破阵", "grade": "凡阶", "tier": 1, "dao": "阵道", "bonus_power": 1.09, "qi_bonus": 0.02, "break_save": 2.0, "craft_cost": {"wood": 30, "iron": 28, "silver": 25}},
+	"pavilion_shield": {"id": "pavilion_shield", "name": "龟甲玄铁重盾", "tag": "重甲御敌·固本守关", "grade": "凡阶", "tier": 1, "dao": "炼体", "bonus_power": 1.08, "qi_bonus": 0.02, "break_save": 4.0, "craft_cost": {"iron": 40, "stone": 20, "coal": 10}},
+	# T2 灵阶 (Spirit Tier)
+	"flying_sword": {"id": "flying_sword", "name": "青云本命飞剑", "tag": "极品灵器·剑意增幅", "grade": "灵阶", "tier": 2, "dao": "剑道", "bonus_power": 1.16, "qi_bonus": 0.12, "break_save": 6.0, "craft_cost": {"iron": 45, "coal": 15, "spirit_stone": 60}},
+	"azure_bamboo_flute": {"id": "azure_bamboo_flute", "name": "青竹唤灵笛", "tag": "木灵音波·御兽亲和", "grade": "灵阶", "tier": 2, "dao": "驭兽", "bonus_power": 1.13, "qi_bonus": 0.14, "break_save": 6.0, "craft_cost": {"wood": 45, "herb": 25, "spirit_stone": 55}},
+	"crimson_fire_fan": {"id": "crimson_fire_fan", "name": "离火赤羽扇", "tag": "火灵术法·焚阵灼邪", "grade": "灵阶", "tier": 2, "dao": "丹鼎", "bonus_power": 1.17, "qi_bonus": 0.10, "break_save": 5.0, "craft_cost": {"iron": 30, "coal": 30, "spirit_stone": 65}},
+	"jade_spirit_pendant": {"id": "jade_spirit_pendant", "name": "碧玉温脉佩", "tag": "清心宁神·护脉养元", "grade": "灵阶", "tier": 2, "dao": "丹鼎", "bonus_power": 1.10, "qi_bonus": 0.20, "break_save": 10.0, "craft_cost": {"stone": 30, "herb": 35, "spirit_stone": 60}},
+	"lightning_seal": {"id": "lightning_seal", "name": "引霄镇雷印", "tag": "天雷威压·破魔镇煞", "grade": "灵阶", "tier": 2, "dao": "阵道", "bonus_power": 1.18, "qi_bonus": 0.08, "break_save": 6.0, "craft_cost": {"iron": 50, "spirit_stone": 70}},
+	"wind_boots": {"id": "wind_boots", "name": "御风逐影靴", "tag": "身法疾行·探险奇捷", "grade": "灵阶", "tier": 2, "dao": "剑道", "bonus_power": 1.14, "qi_bonus": 0.12, "break_save": 7.0, "craft_cost": {"herb": 25, "wood": 30, "spirit_stone": 55}},
+	# T3 宝阶 (Treasure Tier)
+	"star_halberd": {"id": "star_halberd", "name": "碎星古神戟", "tag": "重宝·破甲震山", "grade": "宝阶", "tier": 3, "dao": "炼体", "bonus_power": 1.24, "qi_bonus": 0.08, "break_save": 7.0, "craft_cost": {"iron": 60, "coal": 20, "spirit_stone": 85}},
+	"demon_tower": {"id": "demon_tower", "name": "十凶镇妖塔", "tag": "镇压气运·驭兽神威", "grade": "宝阶", "tier": 3, "dao": "驭兽", "bonus_power": 1.22, "qi_bonus": 0.12, "break_save": 11.0, "craft_cost": {"iron": 40, "demon_core_2": 1, "spirit_stone": 95}},
+	"soul_flag": {"id": "soul_flag", "name": "十亿尊魂幡", "tag": "收魂化兵·阴煞领域", "grade": "宝阶", "tier": 3, "dao": "魂道", "bonus_power": 1.25, "qi_bonus": 0.12, "break_save": 9.0, "craft_cost": {"wood": 40, "spirit_stone": 100}},
+	"thunder_drum": {"id": "thunder_drum", "name": "天雷夔牛鼓", "tag": "战阵擂威·全军振奋", "grade": "宝阶", "tier": 3, "dao": "阵道", "bonus_power": 1.23, "qi_bonus": 0.10, "break_save": 9.0, "craft_cost": {"wood": 50, "beast_blood": 4, "spirit_stone": 90}},
+	"dragon_bone_spear": {"id": "dragon_bone_spear", "name": "真龙脊骨枪", "tag": "龙威破煞·锋锐绝伦", "grade": "宝阶", "tier": 3, "dao": "炼体", "bonus_power": 1.27, "qi_bonus": 0.09, "break_save": 8.0, "craft_cost": {"iron": 65, "beast_blood": 5, "spirit_stone": 110}},
+	"mountain_river_scroll": {"id": "mountain_river_scroll", "name": "山河社稷图残卷", "tag": "阵图镇界·聚灵护宗", "grade": "宝阶", "tier": 3, "dao": "阵道", "bonus_power": 1.20, "qi_bonus": 0.22, "break_save": 13.0, "craft_cost": {"herb": 40, "spirit_jade": 3, "spirit_stone": 105}},
+	# T4 道阶 (Dao Tier)
+	"pill_cauldron": {"id": "pill_cauldron", "name": "九转紫金丹炉", "tag": "护脉回元·炼丹神品", "grade": "道阶", "tier": 4, "dao": "丹鼎", "bonus_power": 1.24, "qi_bonus": 0.24, "break_save": 15.0, "craft_cost": {"iron": 55, "coal": 25, "spirit_jade": 5, "spirit_stone": 140}},
+	"kunlun_mirror": {"id": "kunlun_mirror", "name": "昆仑鉴心古镜", "tag": "洞察虚妄·破境护心", "grade": "道阶", "tier": 4, "dao": "阵道", "bonus_power": 1.28, "qi_bonus": 0.22, "break_save": 18.0, "craft_cost": {"iron": 45, "spirit_jade": 6, "spirit_stone": 150}},
+	"seven_star_sword": {"id": "seven_star_sword", "name": "七星斩道青锋", "tag": "北斗剑阵·越阶斩尊", "grade": "道阶", "tier": 4, "dao": "剑道", "bonus_power": 1.36, "qi_bonus": 0.16, "break_save": 11.0, "craft_cost": {"iron": 80, "spirit_jade": 7, "spirit_stone": 165}},
+	"nine_nether_bell": {"id": "nine_nether_bell", "name": "九幽摄魂钟", "tag": "黄泉音波·震碎神魂", "grade": "道阶", "tier": 4, "dao": "魂道", "bonus_power": 1.34, "qi_bonus": 0.18, "break_save": 12.0, "craft_cost": {"iron": 60, "demon_core_3": 1, "spirit_stone": 160}},
+	"bagua_compass": {"id": "bagua_compass", "name": "先天八卦罗盘", "tag": "推演天机·阵道绝巅", "grade": "道阶", "tier": 4, "dao": "阵道", "bonus_power": 1.26, "qi_bonus": 0.28, "break_save": 16.0, "craft_cost": {"wood": 45, "spirit_jade": 8, "spirit_stone": 155}},
+	# T5 仙阶 (Immortal Tier)
+	"pangu_axe_shard": {"id": "pangu_axe_shard", "name": "开天残锋斧", "tag": "鸿蒙伟力·一斧破万法", "grade": "仙阶", "tier": 5, "dao": "炼体", "bonus_power": 1.50, "qi_bonus": 0.20, "break_save": 16.0, "craft_cost": {"iron": 120, "pangu_bone": 2, "spirit_jade": 12, "spirit_stone": 280}},
+	"chaos_lotus_lamp": {"id": "chaos_lotus_lamp", "name": "混沌青莲宝灯", "tag": "造化青莲·护道长生", "grade": "仙阶", "tier": 5, "dao": "丹鼎", "bonus_power": 1.42, "qi_bonus": 0.38, "break_save": 24.0, "craft_cost": {"herb": 80, "spirit_jade": 14, "spirit_stone": 260}},
+	"donghuang_bell": {"id": "donghuang_bell", "name": "东皇镇世钟", "tag": "帝兵余韵·万邪辟易", "grade": "仙阶", "tier": 5, "dao": "魂道", "bonus_power": 1.48, "qi_bonus": 0.30, "break_save": 22.0, "craft_cost": {"iron": 110, "demon_core_3": 2, "spirit_jade": 15, "spirit_stone": 300}},
 }
 
 const ORDERED_ARTIFACT_IDS: Array[String] = [
-	"iron_gear", "flying_sword", "star_halberd", "demon_tower", "soul_flag", "pill_cauldron",
+	"iron_gear", "heavy_halberd_mortal", "repeating_crossbow", "pavilion_shield",
+	"flying_sword", "azure_bamboo_flute", "crimson_fire_fan", "jade_spirit_pendant", "lightning_seal", "wind_boots",
+	"star_halberd", "demon_tower", "soul_flag", "thunder_drum", "dragon_bone_spear", "mountain_river_scroll",
+	"pill_cauldron", "kunlun_mirror", "seven_star_sword", "nine_nether_bell", "bagua_compass",
+	"pangu_axe_shard", "chaos_lotus_lamp", "donghuang_bell",
 ]
+
+
+static func get_artifacts_by_tier(min_tier: int, max_tier: int) -> Array[String]:
+	var out: Array[String] = []
+	for aid in ORDERED_ARTIFACT_IDS:
+		var t: int = int(ARTIFACTS[aid].get("tier", 1))
+		if t >= min_tier and t <= max_tier:
+			out.append(aid)
+	return out
 
 const PERSONALITIES: Array[Dictionary] = [
 	{"id": "diligent", "label": "勤勉踏实", "fatigue_mult": 0.85, "mood_drift": 1.0, "romance_bias": 1.0, "desc": "劳作不易倦，心境稳固。"},
@@ -299,10 +371,22 @@ const PERSONALITIES: Array[Dictionary] = [
 	{"id": "affectionate", "label": "温柔重情", "fatigue_mult": 0.95, "mood_drift": 1.5, "romance_bias": 1.45, "desc": "极重家族情谊，易结道侣羁绊。"},
 	{"id": "clever", "label": "机敏多智", "fatigue_mult": 0.9, "mood_drift": 0.8, "romance_bias": 1.15, "desc": "悟性灵巧，善学杂艺与商贸。"},
 	{"id": "serene", "label": "淡泊清修", "fatigue_mult": 0.8, "mood_drift": 1.8, "romance_bias": 0.6, "desc": "道心澄澈，闭关打坐不易烦躁。"},
+	{"id": "generous", "label": "豪爽义气", "fatigue_mult": 0.95, "mood_drift": 1.2, "romance_bias": 1.2, "desc": "急公好义，极易与同伴结为生死之交。"},
+	{"id": "cautious", "label": "谨小慎微", "fatigue_mult": 0.9, "mood_drift": 0.4, "romance_bias": 0.85, "desc": "步步为营，探秘破境不易贪功冒进。"},
+	{"id": "greedy", "label": "贪财重利", "fatigue_mult": 1.0, "mood_drift": -0.4, "romance_bias": 0.95, "desc": "见灵石银两则喜，极擅跑商计价。"},
+	{"id": "reclusive", "label": "孤僻冷傲", "fatigue_mult": 0.85, "mood_drift": 0.2, "romance_bias": 0.45, "desc": "寡言少语、独来独往，擅独处静修。"},
+	{"id": "humorous", "label": "诙谐豁达", "fatigue_mult": 0.9, "mood_drift": 2.0, "romance_bias": 1.25, "desc": "风趣开朗，身陷逆境亦少心魔缠身。"},
+	{"id": "vengeful", "label": "睚眦必报", "fatigue_mult": 1.1, "mood_drift": -1.2, "romance_bias": 0.8, "desc": "记仇甚深，临阵杀伐戾气极重。"},
+	{"id": "loyal_fool", "label": "忠厚赤诚", "fatigue_mult": 0.8, "mood_drift": 1.4, "romance_bias": 1.1, "desc": "认主死心塌地，绝少生叛离之心。"},
+	{"id": "craft_obsessed", "label": "痴迷百工", "fatigue_mult": 0.82, "mood_drift": 0.9, "romance_bias": 0.7, "desc": "终日钻研丹器阵法，手艺纯熟。"},
+	{"id": "wanderlust", "label": "志在四方", "fatigue_mult": 0.95, "mood_drift": 0.3, "romance_bias": 1.0, "desc": "向往九州游历与迷雾探荒，不惧远行。"},
+	{"id": "ascetic", "label": "苦行自律", "fatigue_mult": 0.72, "mood_drift": 0.6, "romance_bias": 0.55, "desc": "能忍常人不能忍之苦，打熬筋骨事半功倍。"},
 ]
 
 const ILLNESS_NAMES: Array[String] = [
 	"风寒喘嗽", "瘴疠蚀气", "劳损内虚", "寒湿痹痛",
+	"山岚毒瘴", "经脉逆滞", "寒毒入骨", "心火攻心",
+	"湿热疟疾", "刀剑暗伤", "神识透支", "丹毒郁结",
 ]
 
 const RANDOM_NAMES: Array[String] = [
@@ -310,6 +394,16 @@ const RANDOM_NAMES: Array[String] = [
 	"厉飞羽", "涂山青", "楚荒", "王腾霄", "顾长歌", "萧月寒",
 ]
 
-const SURNAMES: Array[String] = ["石", "林", "苏", "叶", "陈", "陆", "顾", "萧", "楚", "许", "白", "韩", "沈", "裴", "慕"]
-const GIVEN_NAMES_M: Array[String] = ["清玄", "柱", "安", "长歌", "子墨", "铁牛", "景行", "明远", "青阳", "承志", "修远", "苍"]
-const GIVEN_NAMES_F: Array[String] = ["清莲", "婉儿", "若水", "云舒", "月寒", "灵犀", "素心", "知微", "青筠", "芷兰", "烟萝", "曦"]
+const SURNAMES: Array[String] = [
+	"石", "林", "苏", "叶", "陈", "陆", "顾", "萧", "楚", "许", "白", "韩",
+	"沈", "裴", "慕", "谢", "温", "秦", "霍", "柳", "唐", "虞", "墨", "姜",
+	"姬", "孟", "赵", "宋", "卫", "齐", "凌", "洛", "傅", "晏", "司徒", "独孤",
+]
+const GIVEN_NAMES_M: Array[String] = [
+	"清玄", "柱", "安", "长歌", "子墨", "铁牛", "景行", "明远", "青阳", "承志", "修远", "苍",
+	"尘", "无咎", "破军", "临渊", "云深", "扶摇", "惊蛰", "知白", "青山", "怀瑜", "逐风", "玄机",
+]
+const GIVEN_NAMES_F: Array[String] = [
+	"清莲", "婉儿", "若水", "云舒", "月寒", "灵犀", "素心", "知微", "青筠", "芷兰", "烟萝", "曦",
+	"晚晴", "惊鸿", "南枝", "听雪", "微凉", "凝霜", "浅月", "疏影", "青瓷", "初见", "落尘", "长宁",
+]

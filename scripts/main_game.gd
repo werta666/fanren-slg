@@ -5,6 +5,7 @@ const WorldMapScript := preload("res://scripts/world/world_map.gd")
 const CombatControllerScript := preload("res://scripts/world/combat_controller.gd")
 const CinematicPlayerScript := preload("res://scripts/cinematics/cinematic_player.gd")
 const RegionTownMapScript := preload("res://scripts/world/region_town_map.gd")
+const SiegeWorldMapScript := preload("res://scripts/world/siege_world_map.gd")
 ## Main gameplay scene orchestrator combining:
 ##   - WorldScene (2.5D isometric map, camera, eco units, dual-layer combat)
 ##   - AtmosphereLayer (ink_atmosphere.gdshader reacting to cataclysms)
@@ -22,6 +23,7 @@ const CAVE_WORLD_SCENE_PATH := "res://scenes/world/cave_world_scene.tscn"
 var hud_node: Node = null
 var _cave_world_node: Node = null
 var _region_town_node: Node = null
+var _siege_world_node: Node = null
 var _saved_speed_before_cinematic: int = 1
 var _cinematic_active: bool = false
 var _atmo_tween: Tween = null
@@ -65,6 +67,8 @@ func _connect_signals() -> void:
 	GameState.cave_world_exited.connect(_on_cave_world_exited)
 	GameState.region_world_entered.connect(_on_region_world_entered)
 	GameState.region_world_exited.connect(_on_region_world_exited)
+	GameState.siege_world_entered.connect(_on_siege_world_entered)
+	GameState.siege_world_exited.connect(_on_siege_world_exited)
 	if cinematic_player:
 		cinematic_player.transition_finished.connect(_on_cinematic_finished)
 
@@ -194,6 +198,40 @@ func _on_region_world_exited() -> void:
 		remove_child(_region_town_node)
 		_region_town_node.queue_free()
 		_region_town_node = null
+	if world_scene:
+		world_scene.visible = true
+		world_scene.set_process(true)
+		world_scene.set_process_input(true)
+		world_scene.set_process_unhandled_input(true)
+		if world_scene.camera:
+			world_scene.camera.make_current()
+	if hud_layer:
+		hud_layer.visible = true
+
+
+func _on_siege_world_entered(siege_ctx: Dictionary) -> void:
+	if world_scene:
+		world_scene.visible = false
+		world_scene.set_process_input(false)
+		world_scene.set_process_unhandled_input(false)
+	if hud_layer:
+		hud_layer.visible = false
+	if _siege_world_node != null:
+		remove_child(_siege_world_node)
+		_siege_world_node.queue_free()
+		_siege_world_node = null
+	var siege_map := SiegeWorldMapScript.new()
+	_siege_world_node = siege_map
+	add_child(siege_map)
+	siege_map.exit_requested.connect(Callable(GameState, "exit_siege_world"))
+	siege_map.load_siege(siege_ctx)
+
+
+func _on_siege_world_exited() -> void:
+	if _siege_world_node != null:
+		remove_child(_siege_world_node)
+		_siege_world_node.queue_free()
+		_siege_world_node = null
 	if world_scene:
 		world_scene.visible = true
 		world_scene.set_process(true)

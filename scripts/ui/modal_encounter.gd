@@ -8,6 +8,7 @@ const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 @onready var _story_box: PanelContainer = $CenterBox/Panel/Margin/VBox/StoryBox
 @onready var _lbl_title: Label = $CenterBox/Panel/Margin/VBox/LblEncounterTitle
 @onready var _lbl_story: RichTextLabel = $CenterBox/Panel/Margin/VBox/StoryBox/LblEncounterStory
+@onready var _lbl_prompt: Label = $CenterBox/Panel/Margin/VBox/Prompt
 @onready var _choices_vbox: VBoxContainer = $CenterBox/Panel/Margin/VBox/ChoicesVBox
 
 var _encounter_id: String = ""
@@ -36,7 +37,10 @@ func open_modal(enc: Dictionary) -> void:
 	var ekind := String(enc.get("kind", ""))
 	_pending_return_uid = int(enc.get("explorer_uid", -1)) if ekind in ["cave_explore", "cave_outcome"] else -1
 	if _lbl_title:
-		_lbl_title.text = String(enc.get("title", "山野仙缘奇遇"))
+		var def_title: String = "村中要务" if GameState.is_mortal_stage() else "山野仙缘奇遇"
+		_lbl_title.text = String(enc.get("title", def_title))
+	if _lbl_prompt:
+		_lbl_prompt.text = "请%s定夺：" % GameState.get_leader_title()
 	if _lbl_story:
 		_lbl_story.text = String(enc.get("story", ""))
 	if bool(enc.get("auto_outcome", false)):

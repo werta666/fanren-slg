@@ -96,7 +96,15 @@ static func get_total_defense_power(gs: Node) -> float:
 		if base <= 0.0:
 			continue
 		total += base * (1.0 + 0.35 * float(maxi(1, int(b.get("level", 1))) - 1))
-	return total
+	if gs.get("sect_patronage") is Dictionary and bool(gs.sect_patronage.get("active", false)):
+		total += float(gs.sect_patronage.get("protection_power", 35.0))
+	var militia_bonus := 0.0
+	for r in gs.residents:
+		if String(r.get("job", "")) == "militia" and int(r.get("away_months", 0)) <= 0:
+			militia_bonus += float(r.get("evaluation", {}).get("power", 40)) * 0.35
+	if String(gs.get("village_route")) == "mortal_town":
+		militia_bonus *= 1.40
+	return total + militia_bonus
 
 
 static func resolve_raid(gs: Node, raid_info: Dictionary, victory: bool) -> Dictionary:

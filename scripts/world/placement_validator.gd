@@ -13,6 +13,7 @@ const LARGE_BUILDINGS: Array[String] = [
 	"sect_inheritance_hall", "sect_elder_peak", "sect_airship_dock",
 	"cave_guard_formation", "sect_sword_terrace",
 	"city_bell_tower", "river_pavilion", "sect_embassy",
+	"mortal_escort_agency", "mortal_mechanism_hall", "mortal_river_dock", "mortal_customs_hall",
 ]
 
 const LARGE_SPRITES: Array[String] = [
@@ -61,8 +62,6 @@ static func collect_structure_occupied_cells(game_state: Node) -> Dictionary:
 		if not (s is Dictionary) or String(s.get("stance", "neutral")) == "annexed":
 			continue
 		var sg: Vector2i = s.get("grid_pos", Vector2i.ZERO)
-		if not game_state.meadow.bounds.has_point(sg):
-			continue
 		for fp in get_npc_settlement_footprint(sg):
 			occ[fp] = true
 		for sat in s.get("buildings", []):

@@ -7,6 +7,10 @@ const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 @onready var _main_card: PanelContainer = $CenterLayout/MainCard
 @onready var _seed_input: LineEdit = $CenterLayout/MainCard/CardMargin/CardVBox/SeedRow/SeedInput
 @onready var _btn_random_seed: Button = $CenterLayout/MainCard/CardMargin/CardVBox/SeedRow/BtnRandomSeed
+@onready var _btn_size_512: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize512
+@onready var _btn_size_1024: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize1024
+@onready var _btn_size_2048: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize2048
+@onready var _btn_size_4096: Button = $CenterLayout/MainCard/CardMargin/CardVBox/MapSizeRow/BtnSize4096
 @onready var _btn_neighbors_0: Button = $CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow/BtnNeighbors0
 @onready var _btn_neighbors_2: Button = $CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow/BtnNeighbors2
 @onready var _btn_neighbors_3: Button = $CenterLayout/MainCard/CardMargin/CardVBox/NeighborRow/BtnNeighbors3
@@ -25,6 +29,7 @@ const XianxiaTheme := preload("res://assets/themes/xianxia_theme.gd")
 const MAIN_GAME_SCENE_PATH := "res://scenes/main_game.tscn"
 
 var _is_starting: bool = false
+var _selected_map_size: int = 1024
 var _selected_neighbor_count: int = 2
 var _selected_era_pace: float = 1.0
 
@@ -45,6 +50,12 @@ func _ready() -> void:
 	XianxiaTheme.set_btn_icon(_btn_new_game, "ui_icon_play")
 	XianxiaTheme.set_btn_icon(_btn_chronicle, "ui_tab_chronicle")
 	XianxiaTheme.set_btn_icon(_btn_quit, "ui_act_stop")
+
+	_btn_size_512.pressed.connect(func() -> void: _select_map_size(512))
+	_btn_size_1024.pressed.connect(func() -> void: _select_map_size(1024))
+	_btn_size_2048.pressed.connect(func() -> void: _select_map_size(2048))
+	_btn_size_4096.pressed.connect(func() -> void: _select_map_size(4096))
+	_refresh_map_size_buttons()
 
 	_btn_neighbors_0.pressed.connect(func() -> void: _select_neighbor_count(0))
 	_btn_neighbors_2.pressed.connect(func() -> void: _select_neighbor_count(2))
@@ -107,6 +118,25 @@ func _on_random_seed_pressed() -> void:
 	_randomize_seed()
 
 
+func _select_map_size(sz: int) -> void:
+	AudioManager.play_sfx("ui_click")
+	_selected_map_size = sz
+	_refresh_map_size_buttons()
+
+
+func _refresh_map_size_buttons() -> void:
+	var map := {
+		512: _btn_size_512,
+		1024: _btn_size_1024,
+		2048: _btn_size_2048,
+		4096: _btn_size_4096,
+	}
+	for k in map.keys():
+		var b: Button = map[k]
+		if b:
+			XianxiaTheme.apply_button_variant(b, "gold" if k == _selected_map_size else "slate")
+
+
 func _select_neighbor_count(cnt: int) -> void:
 	AudioManager.play_sfx("ui_click")
 	_selected_neighbor_count = cnt
@@ -146,7 +176,7 @@ func _on_new_game_pressed() -> void:
 		ResourceLoader.load_threaded_request(MAIN_GAME_SCENE_PATH)
 	AudioManager.play_sfx("era_gong")
 	var seed_val := _parse_seed()
-	GameState.start_new_game(seed_val, GameState.DEFAULT_MAP_SIZE, _selected_neighbor_count)
+	GameState.start_new_game(seed_val, _selected_map_size, _selected_neighbor_count)
 	if GameState.has_method("set_era_pace_mult"):
 		GameState.set_era_pace_mult(_selected_era_pace)
 	if _seed_input and _seed_input.text.strip_edges().is_empty():

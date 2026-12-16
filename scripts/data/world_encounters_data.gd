@@ -11,7 +11,7 @@ const CAVE_TEMPLATES: Array[Dictionary] = [
 		"min_realm_order": 0, "requires_immortal": false,
 		"danger": 30,
 		"rewards": {"spirit_stone": 25, "herb": 12, "pill_juqi": 1},
-		"desc": "荒林深处的坐化散修石洞，留有引气玉简与少许聚气灵草。",
+		"desc": "荒林深处的坐化散修石洞，石室中留有一具古修骷髅遗骸、一本《引气入门玉简》与少许灵石灵草。",
 	},
 	{
 		"id": "cave_herb_grotto",

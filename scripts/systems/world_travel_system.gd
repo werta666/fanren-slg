@@ -25,6 +25,8 @@ static func get_team_speed_li_per_day(members: Array[Dictionary]) -> float:
 			spd = 32.0
 		elif ord == 1:
 			spd = 20.0
+		if String(r.get("artifact", "")) == "wind_boots":
+			spd *= 1.30
 		min_spd = minf(min_spd, spd)
 	return maxf(10.0, min_spd)
 

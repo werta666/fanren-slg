@@ -12,6 +12,7 @@ var _grid := AStarGrid2D.new()
 var _blocked_by_chunk: Dictionary = {}
 var _roads_by_chunk: Dictionary = {}
 var _roads_dirty := true
+var _last_origin := Vector2i.ZERO
 
 
 func invalidate_cell(g: Vector2i) -> void:
@@ -108,6 +109,7 @@ func find_world_path(world_map: Node2D, from_g: Vector2i, to_g: Vector2i, force_
 			return result
 
 	var origin := Vector2i(min_x, min_y)
+	_last_origin = origin
 	_prepare_grid(world_map, Rect2i(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1))
 	# Endpoints can be inside a structure, and never receive a road discount.
 	for endpoint in [from_g - origin, step_to - origin]:

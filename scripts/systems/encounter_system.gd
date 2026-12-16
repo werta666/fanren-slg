@@ -73,20 +73,22 @@ static func resolve_cave_exploration(cave: Dictionary, explorer: Dictionary, equ
 		var card_bonus := 0.12 if equipped_cards.has("c19") else 0.0
 		var manual_pool: Array[String] = ["qingshi_qi", "houtu_qi", "bull_bone"]
 		var recipe_pool: Array[String] = ["pill_huiyuan", "pill_juqi"]
-		var bp_pool: Array[String] = ["iron_gear"]
+		var bp_pool: Array[String] = ProdigyData.get_artifacts_by_tier(1, 1)
 		match tier_idx:
 			2:
 				manual_pool = ["wood_elixir", "hundred_beast_body", "soul_banner", "qingshi_qi"]
 				recipe_pool = ["pill_zhuji", "pill_xisui", "pill_juqi"]
-				bp_pool = ["flying_sword", "iron_gear"]
+				bp_pool = ProdigyData.get_artifacts_by_tier(1, 2)
 			3:
 				manual_pool = ["chaos_five", "wan_shou_body", "wood_elixir", "hundred_beast_body"]
 				recipe_pool = ["pill_jiejin", "pill_huaying", "pill_xisui"]
-				bp_pool = ["star_halberd", "demon_tower", "soul_flag"]
+				bp_pool = ProdigyData.get_artifacts_by_tier(2, 3)
 			4:
 				manual_pool = ["sword_void", "god_nine", "kunpeng", "chaos_five"]
 				recipe_pool = ["pill_dujie", "pill_huaying"]
-				bp_pool = ["pill_cauldron", "flying_sword", "star_halberd"]
+				bp_pool = ProdigyData.get_artifacts_by_tier(3, 5)
+		if bp_pool.is_empty():
+			bp_pool = ["iron_gear"]
 
 		if rng.randf() < (0.35 + float(tier_idx) * 0.06 + card_bonus):
 			var mid: String = manual_pool[rng.randi_range(0, manual_pool.size() - 1)]

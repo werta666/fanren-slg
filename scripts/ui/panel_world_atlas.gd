@@ -23,8 +23,13 @@ const RES_LABELS: Dictionary = {
 	"grain": "灵谷",
 	"herb": "草药",
 	"pill": "丹药",
-	"talisman_guard": "护身符",
-	"talisman_thunder": "掌心雷符",
+	"talisman_guard": "护体符",
+	"talisman_thunder": "引雷符",
+	"talisman_swift": "神行甲马符",
+	"talisman_spirit": "聚灵引气符",
+	"talisman_breach": "破阵穿城符",
+	"talisman_heal": "回春净秽符",
+	"talisman_soul": "镇魂伏魔符",
 }
 
 const REGION_MAP_OVERRIDES: Dictionary = {
@@ -57,6 +62,7 @@ var _detail_meta: Label = null
 var _btn_pay_entry: Button = null
 var _btn_activate_tp: Button = null
 var _btn_enter_town: Button = null
+var _btn_siege_region: Button = null
 
 var _member_grid: GridContainer = null
 var _btn_dispatch: Button = null
@@ -302,6 +308,21 @@ func _build_ui() -> void:
 	_btn_enter_town.pressed.connect(_on_enter_town)
 	act_row.add_child(_btn_enter_town)
 
+	_btn_siege_region = Button.new()
+	_btn_siege_region.name = "BtnAtlasSiege"
+	_btn_siege_region.text = "⚔ 实景攻城/伐宗"
+	_btn_siege_region.pressed.connect(func() -> void:
+		var gs_s: Node = _gs()
+		if gs_s == null:
+			return
+		var res: Dictionary = gs_s.enter_siege_world("atlas_town", _selected_region_id)
+		_feedback_label.text = str(res.get("message", "大军已拔营攻城！"))
+		if bool(res.get("ok", false)):
+			visible = false
+		refresh()
+	)
+	act_row.add_child(_btn_siege_region)
+
 	# Dispatch card
 	var disp_card := PanelContainer.new()
 	disp_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.09, 0.11, 0.15, 0.94), Color(0.32, 0.38, 0.46, 0.85), 8))
@@ -520,6 +541,10 @@ func refresh() -> void:
 	_btn_activate_tp.disabled = not unlocked or era_locked or not entry_paid or tp_active
 	_btn_activate_tp.text = "✦ 传阵已点亮" if tp_active else "点亮光阴古传阵"
 	_btn_enter_town.disabled = not unlocked or era_locked or not entry_paid
+	if _btn_siege_region:
+		var atlas_conq: bool = gs.conquered_targets is Dictionary and gs.conquered_targets.has("atlas_town:" + _selected_region_id)
+		_btn_siege_region.disabled = atlas_conq or not unlocked
+		_btn_siege_region.text = "✓ 已攻占进贡" if atlas_conq else ("⚔ 发兵打宗门" if str(reg.get("category", "")) == "sect" else "⚔ 发兵攻城")
 	_use_teleport_cb.disabled = not tp_active or era_locked
 	if not tp_active or era_locked:
 		_use_teleport_cb.button_pressed = false

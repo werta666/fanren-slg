@@ -11,6 +11,7 @@ const PILL_OPTIONS: Array[String] = ["", "pill_juqi", "pill_zhuji", "pill_jiejin
 @onready var _btn_filter_all: Button = $Margin/VBox/Header/FilterRow/BtnFilterAll
 @onready var _btn_filter_cult: Button = $Margin/VBox/Header/FilterRow/BtnFilterCult
 @onready var _btn_filter_mortal: Button = $Margin/VBox/Header/FilterRow/BtnFilterMortal
+@onready var _lbl_panel_title: Label = $Margin/VBox/Header/Title
 @onready var _btn_filter_breed: Button = $Margin/VBox/Header/FilterRow/BtnFilterBreed
 @onready var _btn_sort_mode: Button = $Margin/VBox/Header/FilterRow/BtnSortMode
 @onready var _btn_recruit: Button = $Margin/VBox/Header/BtnRecruitDisciple
@@ -90,6 +91,16 @@ var _world_map: Node = null
 var _refresh_queued: bool = false
 var _btn_auto_assign_all: Button = null
 var _btn_tournament: Button = null
+var _btn_militia_toggle: Button = null
+var _btn_militia_mode: Button = null
+var _btn_heal_congenital: Button = null
+var _btn_banish_resident: Button = null
+var _opt_mortal_troop: OptionButton = null
+var _mortal_troop_ids: Array[String] = []
+var _tomb_box: PanelContainer = null
+var _lbl_tomb_status: Label = null
+var _btn_tomb_dig: Button = null
+var _btn_tomb_fuse: Button = null
 var _lbl_manual_vfx_tag: Label = null
 
 
@@ -99,6 +110,10 @@ func _ready() -> void:
 	for card in [_header_card, _bars_card, _root_card, _physique_card, _qi_breakdown_box, _break_breakdown_box, _gates_card, _family_card, _bonds_card, _marry_card]:
 		XianxiaTheme.apply_panel_variant(card, "card")
 	XianxiaTheme.apply_bar_variant(_lifespan_bar, "gold")
+	_lifespan_bar.custom_minimum_size = Vector2(120, 12)
+	if _lbl_origin_meta:
+		_lbl_origin_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_lbl_origin_meta.clip_text = true
 	XianxiaTheme.apply_bar_variant(_qi_exp_bar, "jade")
 
 	XianxiaTheme.apply_button_variant(_btn_recruit, "gold")
@@ -156,6 +171,84 @@ func _ready() -> void:
 			hdr.add_child(_btn_tournament)
 			if _btn_close and _btn_close.get_parent() == hdr:
 				hdr.move_child(_btn_tournament, _btn_close.get_index())
+	var card_vbox: Node = _header_card.get_node_or_null("VBox") if _header_card else null
+	if card_vbox:
+		var militia_row := HBoxContainer.new()
+		militia_row.name = "MilitiaRow"
+		militia_row.add_theme_constant_override("separation", 6)
+		_btn_militia_toggle = Button.new()
+		_btn_militia_toggle.name = "BtnMilitiaToggle"
+		_btn_militia_toggle.custom_minimum_size = Vector2(98, 24)
+		_btn_militia_toggle.add_theme_font_size_override("font_size", 11)
+		_btn_militia_toggle.text = "编入自卫队"
+		_btn_militia_toggle.tooltip_text = "将当前选中成员编入或退出村落自卫队"
+		XianxiaTheme.apply_compact_button_variant(_btn_militia_toggle, "jade")
+		_btn_militia_toggle.pressed.connect(func() -> void:
+			if _selected_uid < 0:
+				return
+			var sr := GameState.get_resident(_selected_uid)
+			var is_mil := String(sr.get("job", "")) == "militia"
+			GameState.set_resident_militia(_selected_uid, not is_mil)
+			refresh()
+		)
+		militia_row.add_child(_btn_militia_toggle)
+
+		_btn_militia_mode = Button.new()
+		_btn_militia_mode.name = "BtnMilitiaMode"
+		_btn_militia_mode.custom_minimum_size = Vector2(138, 24)
+		_btn_militia_mode.add_theme_font_size_override("font_size", 11)
+		_btn_militia_mode.text = "自卫队:护村巡逻"
+		_btn_militia_mode.tooltip_text = "切换自卫队策略：护村巡逻 / 自动驱散山岚迷雾探荒"
+		XianxiaTheme.apply_compact_button_variant(_btn_militia_mode, "gold")
+		_btn_militia_mode.pressed.connect(func() -> void:
+			var next_m := "scout" if GameState.militia_mode != "scout" else "patrol"
+			GameState.set_militia_mode(next_m)
+			refresh()
+		)
+		militia_row.add_child(_btn_militia_mode)
+
+		_btn_heal_congenital = Button.new()
+		_btn_heal_congenital.name = "BtnHealCongenital"
+		_btn_heal_congenital.custom_minimum_size = Vector2(96, 24)
+		_btn_heal_congenital.add_theme_font_size_override("font_size", 11)
+		_btn_heal_congenital.text = "根治先天疾"
+		_btn_heal_congenital.tooltip_text = "用洗髓丹 / 丹药灵草 / 修士运功根治先天顽疾并恢复寿元"
+		XianxiaTheme.apply_compact_button_variant(_btn_heal_congenital, "jade")
+		_btn_heal_congenital.pressed.connect(func() -> void:
+			if _selected_uid >= 0:
+				GameState.heal_congenital_trait(_selected_uid)
+				refresh()
+		)
+		militia_row.add_child(_btn_heal_congenital)
+
+		_btn_banish_resident = Button.new()
+		_btn_banish_resident.name = "BtnBanishResident"
+		_btn_banish_resident.custom_minimum_size = Vector2(82, 24)
+		_btn_banish_resident.add_theme_font_size_override("font_size", 11)
+		_btn_banish_resident.text = "放逐离村"
+		_btn_banish_resident.tooltip_text = "将当前门人放逐离村，腾出人口名额招募新来客"
+		XianxiaTheme.apply_compact_button_variant(_btn_banish_resident, "cinnabar")
+		_btn_banish_resident.pressed.connect(func() -> void:
+			if _selected_uid >= 0:
+				GameState.banish_resident(_selected_uid)
+				_selected_uid = -1
+				refresh()
+		)
+		militia_row.add_child(_btn_banish_resident)
+		card_vbox.add_child(militia_row)
+
+		_opt_mortal_troop = OptionButton.new()
+		_opt_mortal_troop.name = "OptMortalTroop"
+		_opt_mortal_troop.custom_minimum_size = Vector2(220, 24)
+		_opt_mortal_troop.add_theme_font_size_override("font_size", 11)
+		_opt_mortal_troop.tooltip_text = "【凡俗重镇专属】列装刀盾重甲、神臂强弩、霹雳火器或破城机关车"
+		_opt_mortal_troop.item_selected.connect(func(idx_t: int) -> void:
+			if _suppress_gear_signal or _selected_uid < 0 or idx_t < 0 or idx_t >= _mortal_troop_ids.size():
+				return
+			GameState.assign_mortal_troop_class(_selected_uid, _mortal_troop_ids[idx_t])
+			refresh()
+		)
+		card_vbox.add_child(_opt_mortal_troop)
 	if _btn_close:
 		_btn_close.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
@@ -249,6 +342,15 @@ func _set_sub_tab(tab_key: String) -> void:
 
 
 func _update_sub_tab_visibility() -> void:
+	var mortal_only: bool = GameState.is_mortal_stage()
+	if mortal_only and _sub_tab == "gear":
+		_sub_tab = "stats"
+	if _btn_sub_gear:
+		_btn_sub_gear.visible = not mortal_only
+	if _btn_sub_body:
+		_btn_sub_body.text = "身躯调理" if mortal_only else "淬体疗养"
+	if _btn_induct:
+		_btn_induct.visible = (not mortal_only) and (_selected_uid >= 0)
 	if _tab_stats: _tab_stats.visible = (_sub_tab == "stats")
 	if _tab_gear: _tab_gear.visible = (_sub_tab == "gear")
 	if _tab_body: _tab_body.visible = (_sub_tab == "body")
@@ -339,7 +441,8 @@ func _refresh_gear_dropdowns(sel: Dictionary) -> void:
 				var a: Dictionary = GameData.ARTIFACTS[aid]
 				_artifact_ids.append(aid)
 				var tag_qty := "已配" if is_cur and qty <= 0 else ("已配/余%d" % qty if is_cur else "余%d" % qty)
-				_opt_artifact.add_item("%s (%s · %s)" % [String(a.get("name", aid)), String(a.get("grade", "")), tag_qty])
+				var bp_pct := int(round((float(a.get("bonus_power", 1.0)) - 1.0) * 100.0))
+				_opt_artifact.add_item("%s (%s·战+%d%%·%s)" % [String(a.get("name", aid)), String(a.get("grade", "")), bp_pct, tag_qty])
 
 	if _lbl_inv_hint:
 		var hints: Array[String] = []
@@ -516,6 +619,11 @@ func _cycle_sort_mode() -> void:
 	refresh()
 
 func _update_filter_styles() -> void:
+	var mortal_only: bool = GameState.is_mortal_stage()
+	if _btn_filter_cult:
+		_btn_filter_cult.visible = not mortal_only
+	if mortal_only and _filter_mode == "cult":
+		_filter_mode = "all"
 	XianxiaTheme.apply_compact_button_variant(_btn_filter_all, "gold" if _filter_mode == "all" else "slate")
 	XianxiaTheme.apply_compact_button_variant(_btn_filter_cult, "gold" if _filter_mode == "cult" else "slate")
 	if _btn_filter_mortal:
@@ -534,6 +642,13 @@ func _update_filter_styles() -> void:
 
 
 func _update_action_buttons() -> void:
+	var mortal_only: bool = GameState.is_mortal_stage()
+	if _lbl_panel_title:
+		_lbl_panel_title.text = "部落族谱 · 村民名录" if mortal_only else "生灵谱系 · 传道授法"
+	if _btn_auto_assign_all:
+		_btn_auto_assign_all.visible = not mortal_only
+	if _btn_tournament:
+		_btn_tournament.visible = not mortal_only
 	if _btn_recruit:
 		if GameState.current_era >= 2:
 			_btn_recruit.text = "收徒大典 (35灵石)"
@@ -542,7 +657,7 @@ func _update_action_buttons() -> void:
 			_btn_recruit.text = "凡俗招贤 (60银两)"
 			_btn_recruit.disabled = not GameState.can_afford({"silver": 60})
 	if _lbl_count:
-		_lbl_count.text = "生灵 %d · 修士 %d" % [GameState.residents.size(), GameState.disciples.size()]
+		_lbl_count.text = ("村民 %d 人" % GameState.residents.size()) if mortal_only else ("生灵 %d · 修士 %d" % [GameState.residents.size(), GameState.disciples.size()])
 
 
 func _get_filtered_residents() -> Array[Dictionary]:
@@ -611,7 +726,7 @@ func _refresh_resident_list() -> void:
 		if int(r.get("away_months", 0)) > 0:
 			tags += " [赴宗]"
 		var hstate := String(r.get("health_state", "healthy"))
-		if hstate == "sick":
+		if hstate in ["sick", "ill"]:
 			tags += " [疾]"
 		elif hstate == "elderly_frail":
 			tags += " [衰]"
@@ -620,10 +735,11 @@ func _refresh_resident_list() -> void:
 		if int(r.get("spouse_id", -1)) >= 0 and _filter_mode == "breed":
 			tags += " [婚]"
 
+		var badge_tag: String = String(r.get("mortal_trait_label", "平实凡胎")).left(4) if GameState.is_mortal_stage() else root_label.left(4)
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.add_theme_font_size_override("font_size", 12)
-		btn.text = "%s (%s · %s)%s" % [String(r.get("name", "无名")), realm_txt, root_label.left(4), tags]
+		btn.text = "%s (%s · %s)%s" % [String(r.get("name", "无名")), realm_txt, badge_tag, tags]
 		XianxiaTheme.apply_compact_button_variant(btn, "gold" if is_sel else ("jade" if realm_id != "mortal" else "slate"))
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
@@ -634,6 +750,7 @@ func _refresh_resident_list() -> void:
 
 
 func _refresh_selected_inspector() -> void:
+	_update_sub_tab_visibility()
 	var sel := GameState.get_resident(_selected_uid)
 	if sel.is_empty():
 		_lbl_name_realm.text = "未选中生灵"
@@ -663,9 +780,56 @@ func _refresh_selected_inspector() -> void:
 	_lbl_realm_badge.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if realm_id != "mortal" else XianxiaTheme.TEXT_SECONDARY)
 
 	var origin := String(sel.get("origin", "初代先民"))
-	_lbl_origin_meta.text = "第 %d 代 · %s · 寿元: %d/%d 岁 · 丹毒: %.0f/100 · HP %d / MP %d · 战力 %d" % [
-		int(sel.get("generation", 1)), origin, age, max_life, pill_tox, max_hp, max_mp, int(eval.get("power", 25))
-	]
+	var mtrait_lbl := String(sel.get("mortal_trait_label", "平实凡胎"))
+	if GameState.is_mortal_stage():
+		_lbl_origin_meta.text = "第 %d 代 · %s · 【%s】 · 寿数: %d/%d 岁 · HP %d · 战力 %d" % [
+			int(sel.get("generation", 1)), origin, mtrait_lbl, age, max_life, max_hp, int(eval.get("power", 25))
+		]
+	else:
+		_lbl_origin_meta.text = "第 %d 代 · %s · 【%s】 · 寿元: %d/%d 岁 · 丹毒: %.0f/100 · HP %d / MP %d · 战力 %d" % [
+			int(sel.get("generation", 1)), origin, mtrait_lbl, age, max_life, pill_tox, max_hp, max_mp, int(eval.get("power", 25))
+		]
+	if _btn_militia_toggle:
+		var is_m := String(sel.get("job", "")) == "militia"
+		_btn_militia_toggle.disabled = false
+		_btn_militia_toggle.text = "退出自卫队" if is_m else "编入自卫队"
+		XianxiaTheme.apply_compact_button_variant(_btn_militia_toggle, "gold" if is_m else "jade")
+	if _btn_militia_mode:
+		var sc := GameState.militia_mode == "scout"
+		var mc := GameState.get_militia_residents().size()
+		_btn_militia_mode.text = "自卫队(%d):%s" % [mc, "自动探荒" if sc else "巡逻护村"]
+		XianxiaTheme.apply_compact_button_variant(_btn_militia_mode, "jade" if sc else "gold")
+	if _btn_heal_congenital:
+		var is_flaw := GameState.GeneticsSystem.is_congenital_flaw(sel)
+		_btn_heal_congenital.visible = is_flaw
+	if _btn_banish_resident:
+		_btn_banish_resident.disabled = GameState.residents.size() <= 1
+	if _opt_mortal_troop:
+		var show_tr := GameState.village_route == "mortal_town" or String(sel.get("mortal_troop", "none")) != "none"
+		_opt_mortal_troop.visible = show_tr
+		if show_tr:
+			_suppress_gear_signal = true
+			_opt_mortal_troop.clear()
+			_mortal_troop_ids.clear()
+			var cur_tr := String(sel.get("mortal_troop", "none"))
+			var sel_i := 0
+			for tid_m in GameData.MortalMilitaryData.ORDERED_TROOP_IDS:
+				var tc: Dictionary = GameData.MortalMilitaryData.get_troop(tid_m)
+				var req_t := String(tc.get("req_tech", ""))
+				var ok_t := req_t.is_empty() or bool(GameState.unlocked_techs.get(req_t, false))
+				var lbl_t := String(tc.get("name", tid_m))
+				if not ok_t:
+					lbl_t += " [需:%s]" % GameData.get_tech_cn(req_t)
+				elif tid_m != "none":
+					lbl_t += " (×%.2f战力)" % float(tc.get("power_mult", 1.0))
+				_mortal_troop_ids.append(tid_m)
+				_opt_mortal_troop.add_item(lbl_t)
+				var last_i := _opt_mortal_troop.item_count - 1
+				_opt_mortal_troop.set_item_disabled(last_i, not ok_t)
+				if tid_m == cur_tr:
+					sel_i = last_i
+			_opt_mortal_troop.selected = sel_i
+			_suppress_gear_signal = false
 	_lifespan_bar.value = clampf(float(age) / float(max_life) * 100.0, 0.0, 100.0)
 
 	var pcfg := _get_personality_cfg(String(sel.get("personality", "diligent")))
@@ -674,7 +838,7 @@ func _refresh_selected_inspector() -> void:
 
 	var hstate := String(sel.get("health_state", "healthy"))
 	var inj_months := int(sel.get("injury_months", 0))
-	if hstate == "sick":
+	if hstate in ["sick", "ill"]:
 		_lbl_tag_health.text = "[健康: 染疾·%s]" % String(sel.get("illness_name", "疾厄"))
 		_lbl_tag_health.add_theme_color_override("font_color", XianxiaTheme.CINNABAR)
 	elif hstate == "elderly_frail":
@@ -743,18 +907,20 @@ func _refresh_tab_stats(sel: Dictionary) -> void:
 		var max_hp := float(r_stats.get("max_hp", 80.0))
 		var max_mp := float(r_stats.get("max_mp", 0.0))
 		var mp_regen := float(r_stats.get("mp_regen", 0.0))
-		var stat_items := [
+		var mortal_stats: bool = GameState.is_mortal_stage()
+		var stat_items: Array = [
 			{"label": "气血", "val": max_hp, "max": maxf(max_hp, 200.0), "col": "cinnabar", "icon": ""},
-			{"label": "灵力", "val": max_mp, "max": maxf(max_mp, 100.0), "col": "jade", "icon": "", "suffix": " (+%.1f/s)" % mp_regen if mp_regen > 0.0 else ""},
-			{"label": "悟性", "val": float(sel.get("wuxing", 50)), "max": 100.0, "col": "jade", "icon": ""},
-			{"label": "根骨", "val": float(sel.get("gengu", 50)), "max": 100.0, "col": "gold", "icon": ""},
-			{"label": "气运", "val": float(sel.get("luck", sel.get("qiyun", 50))), "max": 100.0, "col": "gold", "icon": ""},
-			{"label": "神识", "val": float(sel.get("shenshi", 40)), "max": 100.0, "col": "jade", "icon": ""},
-			{"label": "心境", "val": float(sel.get("xinjing", 50)), "max": 100.0, "col": "jade", "icon": ""},
+			{"label": "悟性" if not mortal_stats else "聪慧", "val": float(sel.get("wuxing", 50)), "max": 100.0, "col": "jade", "icon": ""},
+			{"label": "根骨" if not mortal_stats else "体魄", "val": float(sel.get("gengu", 50)), "max": 100.0, "col": "gold", "icon": ""},
+			{"label": "气运" if not mortal_stats else "福缘", "val": float(sel.get("luck", sel.get("qiyun", 50))), "max": 100.0, "col": "gold", "icon": ""},
+			{"label": "神识" if not mortal_stats else "敏锐", "val": float(sel.get("shenshi", 40)), "max": 100.0, "col": "jade", "icon": ""},
+			{"label": "心境" if not mortal_stats else "定力", "val": float(sel.get("xinjing", 50)), "max": 100.0, "col": "jade", "icon": ""},
 			{"label": "疲劳", "val": float(sel.get("fatigue", 10)), "max": 100.0, "col": "cinnabar" if float(sel.get("fatigue", 10)) >= 75.0 else "gold", "icon": ""},
 			{"label": "心情", "val": float(sel.get("mood", 75)), "max": 100.0, "col": "jade" if float(sel.get("mood", 75)) >= 45.0 else "cinnabar", "icon": "ui_icon_mood"},
 			{"label": "魅力", "val": float(sel.get("charm", 50)), "max": 100.0, "col": "gold", "icon": "ui_icon_charm"},
 		]
+		if not mortal_stats:
+			stat_items.insert(1, {"label": "灵力", "val": max_mp, "max": maxf(max_mp, 100.0), "col": "jade", "icon": "", "suffix": " (+%.1f/s)" % mp_regen if mp_regen > 0.0 else ""})
 		for st in stat_items:
 			var row := HBoxContainer.new()
 			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -789,9 +955,12 @@ func _refresh_tab_stats(sel: Dictionary) -> void:
 	var flame_id := String(sel.get("bound_flame_id", ""))
 	var flame_txt := String(GameData.get_flame(flame_id).get("name", flame_id)) if not flame_id.is_empty() else "未炼化异火"
 	if _lbl_root_card:
-		_lbl_root_card.text = "【灵根卡】%s\n%s\n本命异火：%s" % [
-			String(root_cfg.get("label", "凡俗无根")), String(root_cfg.get("desc", "尚无灵根感应")), flame_txt
-		]
+		if GameState.is_mortal_stage():
+			_lbl_root_card.text = "【先天体格】凡俗血肉之躯\n天地灵气尚未显露（派自卫队探查迷雾古洞开启灵气时代）"
+		else:
+			_lbl_root_card.text = "【灵根卡】%s\n%s\n本命异火：%s" % [
+				String(root_cfg.get("label", "凡俗无根")), String(root_cfg.get("desc", "尚无灵根感应")), flame_txt
+			]
 
 	var body_id := String(sel.get("physique", "mortal_body"))
 	var body_cfg: Dictionary = GameData.PHYSIQUES.get(body_id, {})
@@ -802,12 +971,20 @@ func _refresh_tab_stats(sel: Dictionary) -> void:
 	var vessel_txt := "已开启炼体灵胚" if bool(sel.get("tempered_vessel", false)) else "未洗骨灵胚"
 	var bstats := GameData.BloodlineData.get_bloodline_stats(sel)
 	var loyal_tag := " | 【忠诚: 100% 永不叛离】" if bool(sel.get("loyalty_locked", false)) or int(sel.get("guardian_loyalty", 0)) >= 100 else ""
+	var mtr := GameState.GeneticsSystem.get_mortal_trait_info(sel)
 	if _lbl_physique_card:
-		_lbl_physique_card.text = "【体质与血脉卡】%s (%s)%s\n主血脉：%s · %d成【%s】（天赋：%s +%d%%）\n隐性血脉：%s | 炼体灵胚：%s" % [
-			String(body_cfg.get("label", "寻常凡胎")), String(sel.get("aptitude_grade", "凡庸")), loyal_tag,
-			String(bstats.type_name), int(bstats.tenths), String(bstats.tier_name), String(bstats.talent_name), int(round(float(bstats.bonus_pct))),
-			rec_txt, vessel_txt
-		]
+		if GameState.is_mortal_stage():
+			_lbl_physique_card.text = "【先民体格】%s | 出生：%s\n外貌与气力：%s（%s）\n当前尚无灵气修炼与炼体灵胚传承。" % [
+				String(sel.get("origin", "初代先民")), String(sel.get("rarity_label", "凡胎")),
+				String(mtr.get("label", "平实凡胎")), String(mtr.get("desc", ""))
+			]
+		else:
+			_lbl_physique_card.text = "【体质与血脉卡】%s (%s)%s | 先天凡躯：%s（%s）\n主血脉：%s · %d成【%s】（天赋：%s +%d%%）\n隐性血脉：%s | 炼体灵胚：%s" % [
+				String(body_cfg.get("label", "寻常凡胎")), String(sel.get("aptitude_grade", "凡庸")), loyal_tag,
+				String(mtr.get("label", "平实凡胎")), String(mtr.get("desc", "")),
+				String(bstats.type_name), int(bstats.tenths), String(bstats.tier_name), String(bstats.talent_name), int(round(float(bstats.bonus_pct))),
+				rec_txt, vessel_txt
+			]
 
 
 func _refresh_tab_gear(sel: Dictionary, eval: Dictionary) -> void:
@@ -1043,6 +1220,46 @@ func _build_bloodline_controls() -> void:
 	_blood_box.add_child(vb)
 	_tab_body.add_child(_blood_box)
 
+	if _tomb_box == null:
+		_tomb_box = PanelContainer.new()
+		_tomb_box.name = "UndergroundTombBox"
+		XianxiaTheme.apply_panel_variant(_tomb_box, "card")
+		var tvb := VBoxContainer.new()
+		tvb.add_theme_constant_override("separation", 4)
+		_lbl_tomb_status = Label.new()
+		_lbl_tomb_status.name = "LblTombStatus"
+		_lbl_tomb_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_lbl_tomb_status.add_theme_font_size_override("font_size", 11)
+		_lbl_tomb_status.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+		tvb.add_child(_lbl_tomb_status)
+		var trow := HBoxContainer.new()
+		trow.add_theme_constant_override("separation", 6)
+		_btn_tomb_dig = Button.new()
+		_btn_tomb_dig.name = "BtnTombExcavate"
+		_btn_tomb_dig.custom_minimum_size = Vector2(110, 24)
+		_btn_tomb_dig.text = "深挖地下古墓"
+		XianxiaTheme.apply_compact_button_variant(_btn_tomb_dig, "gold")
+		_btn_tomb_dig.pressed.connect(func() -> void:
+			GameState.excavate_underground_tomb()
+			refresh()
+		)
+		trow.add_child(_btn_tomb_dig)
+		_btn_tomb_fuse = Button.new()
+		_btn_tomb_fuse.name = "BtnFuseBloodline"
+		_btn_tomb_fuse.custom_minimum_size = Vector2(138, 24)
+		_btn_tomb_fuse.text = "融合异兽血脉·学秘法"
+		XianxiaTheme.apply_compact_button_variant(_btn_tomb_fuse, "jade")
+		_btn_tomb_fuse.pressed.connect(func() -> void:
+			if _selected_uid >= 0:
+				GameState.fuse_beast_bloodline(_selected_uid)
+				refresh()
+		)
+		trow.add_child(_btn_tomb_fuse)
+		tvb.add_child(trow)
+		_tomb_box.add_child(tvb)
+		_tab_body.add_child(_tomb_box)
+		_tab_body.move_child(_tomb_box, mini(2, _tab_body.get_child_count() - 1))
+
 func _refresh_bloodline_controls(sel: Dictionary) -> void:
 	if _blood_box == null or _lbl_blood_status == null:
 		return
@@ -1055,6 +1272,25 @@ func _refresh_bloodline_controls(sel: Dictionary) -> void:
 	if _btn_blood_purify:
 		_btn_blood_purify.disabled = int(bs.tenths) >= 10
 		_btn_blood_purify.text = "已本源纯血" if int(bs.tenths) >= 10 else "提纯+1成"
+	if _tomb_box and _lbl_tomb_status:
+		var tomb: Dictionary = GameState.underground_tomb if GameState.get("underground_tomb") is Dictionary else {}
+		if bool(tomb.get("discovered", false)):
+			var st_i := int(tomb.get("depth_stage", 1))
+			var est := int(tomb.get("essence_stock", 0))
+			_lbl_tomb_status.text = "【地下古墓 · %s】第 %d/3 层 · 【%s】真血原液:%d（可融合异兽血脉并学秘法）" % [
+				String(tomb.get("name", "远古墓地")), st_i, String(tomb.get("beast_name", "太古异兽")), est
+			]
+			if _btn_tomb_dig:
+				_btn_tomb_dig.disabled = st_i >= 3
+				_btn_tomb_dig.text = "古墓已掘通" if st_i >= 3 else "深挖古墓 (%d/3)" % st_i
+			if _btn_tomb_fuse:
+				_btn_tomb_fuse.disabled = false
+		else:
+			_lbl_tomb_status.text = "【村底远古墓地】尚未探明（村镇扩建至 5 座建筑或晋升城镇后，地底将显露古墓遗址）。"
+			if _btn_tomb_dig:
+				_btn_tomb_dig.disabled = true
+			if _btn_tomb_fuse:
+				_btn_tomb_fuse.disabled = float(GameState.resources.get("beast_blood", 0)) < 3.0
 	_ensure_pangu_controls()
 	_refresh_pangu_controls(sel)
 

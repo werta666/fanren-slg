@@ -151,7 +151,7 @@ func _set_category(category: String) -> void:
 func refresh() -> void:
 	if _list_vbox == null:
 		return
-	var sig := "%s|%s|%d|%d" % [_current_tier, _current_category, GameState.current_era, GameState.unlocked_techs.size()]
+	var sig := "%s|%s|%d|%d|%s" % [_current_tier, _current_category, GameState.current_era, GameState.unlocked_techs.size(), GameState.village_route]
 	if not _dirty and _last_sig == sig and not _list_vbox.get_children().is_empty():
 		return
 	_dirty = false
@@ -163,6 +163,8 @@ func refresh() -> void:
 		for c in _list_vbox.get_children():
 			_list_vbox.remove_child(c)
 			c.queue_free()
+		if GameState.village_route == "mortal_town":
+			_append_mortal_tech_section()
 		var list: Array[Dictionary] = GameData.get_buildings_by_tier_and_category(_current_tier, _current_category)
 		for cfg in list:
 			_list_vbox.add_child(_create_building_row(cfg))
@@ -189,8 +191,10 @@ func _refresh_building_row_state(card: Node) -> void:
 	var cfg := GameData.get_building(bid)
 	var unlock_era := int(cfg.get("unlock_era", 0))
 	var tech_req := String(cfg.get("tech_req", ""))
+	var route_req := String(cfg.get("route_req", ""))
 	var era_ok := GameState.current_era >= unlock_era
 	var tech_ok := tech_req.is_empty() or bool(GameState.unlocked_techs.get(tech_req, false))
+	var route_ok := route_req.is_empty() or GameState.village_route == route_req
 	var affordable := GameState.can_afford(cfg.get("cost", {}))
 	var is_selected := GameState.selected_build_id == bid
 	if card is Control:
@@ -199,7 +203,7 @@ func _refresh_building_row_state(card: Node) -> void:
 	if cost_lbl:
 		_apply_cost_label(cost_lbl, cfg.get("cost", {}))
 	var btn := card.get_meta("action_btn", null) as Button
-	if btn and era_ok and tech_ok:
+	if btn and era_ok and tech_ok and route_ok:
 		btn.text = "已选中" if is_selected else "选定建造"
 		btn.disabled = not affordable
 		XianxiaTheme.apply_compact_button_variant(btn, "jade" if is_selected else ("gold" if affordable else "slate"))
@@ -285,9 +289,11 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	var bid: String = String(cfg.get("id", ""))
 	var unlock_era := int(cfg.get("unlock_era", 0))
 	var tech_req := String(cfg.get("tech_req", ""))
+	var route_req := String(cfg.get("route_req", ""))
 	var era_ok := GameState.current_era >= unlock_era
 	var tech_ok := tech_req.is_empty() or bool(GameState.unlocked_techs.get(tech_req, false))
-	var unlocked := era_ok and tech_ok
+	var route_ok := route_req.is_empty() or GameState.village_route == route_req
+	var unlocked := era_ok and tech_ok and route_ok
 	var affordable := GameState.can_afford(cfg.get("cost", {}))
 	var is_selected := GameState.selected_build_id == bid
 	var prod_txt := _format_produces(cfg.get("produces", {}))
@@ -335,14 +341,19 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(76, 24)
 	btn.add_theme_font_size_override("font_size", 11)
-	if not era_ok:
+	if not route_ok:
+		btn.text = "凡俗专属"
+		btn.disabled = true
+		btn.tooltip_text = "须在路线抉择中选择【凡俗重镇】后方可建造"
+		XianxiaTheme.apply_compact_button_variant(btn, "slate")
+	elif not era_ok:
 		btn.text = "需纪元%d" % unlock_era
 		btn.disabled = true
 		XianxiaTheme.apply_compact_button_variant(btn, "slate")
 	elif not tech_ok:
 		btn.text = "未解技艺"
 		btn.disabled = true
-		btn.tooltip_text = "需由天道卡牌或典籍解锁技艺【%s】" % GameData.get_tech_cn(tech_req)
+		btn.tooltip_text = "需先解锁技艺【%s】" % GameData.get_tech_cn(tech_req)
 		XianxiaTheme.apply_compact_button_variant(btn, "slate")
 	else:
 		btn.text = "已选中" if is_selected else "选定建造"
@@ -507,3 +518,63 @@ static func _format_cost(cost: Dictionary) -> String:
 	for k in cost.keys():
 		parts.append("%s%d" % [NAMES.get(k, k), int(cost[k])])
 	return " ".join(parts)
+
+
+func _append_mortal_tech_section() -> void:
+	var box := PanelContainer.new()
+	XianxiaTheme.apply_panel_variant(box, "card")
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	var hdr := Label.new()
+	hdr.text = "【凡俗重镇技艺司】重甲 / 火药 / 墨家机关 / 市舶司研发"
+	hdr.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+	hdr.add_theme_font_size_override("font_size", 12)
+	vb.add_child(hdr)
+
+	for tid in GameData.MortalMilitaryData.ORDERED_MORTAL_TECH_IDS:
+		var tcfg: Dictionary = GameData.MortalMilitaryData.MORTAL_TECHS.get(tid, {})
+		if tcfg.is_empty():
+			continue
+		var unlocked_t := bool(GameState.unlocked_techs.get(tid, false))
+		var min_era := int(tcfg.get("min_era", 0))
+		var era_ok := GameState.current_era >= min_era
+		var cost: Dictionary = tcfg.get("cost", {})
+		var aff := GameState.can_afford(cost)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var lbl := Label.new()
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.text = "%s (%s)" % [String(tcfg.get("name", tid)), "已掌握" if unlocked_t else _format_cost(cost)]
+		lbl.tooltip_text = String(tcfg.get("desc", ""))
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", XianxiaTheme.JADE if unlocked_t else (XianxiaTheme.TEXT_PRIMARY if era_ok else XianxiaTheme.TEXT_MUTED))
+		row.add_child(lbl)
+
+		var btn := Button.new()
+		btn.name = "BtnMortalTech_" + tid
+		btn.custom_minimum_size = Vector2(78, 22)
+		btn.add_theme_font_size_override("font_size", 10)
+		if unlocked_t:
+			btn.text = "✓ 已通晓"
+			btn.disabled = true
+			XianxiaTheme.apply_compact_button_variant(btn, "jade")
+		elif not era_ok:
+			btn.text = "需纪元%d" % min_era
+			btn.disabled = true
+			XianxiaTheme.apply_compact_button_variant(btn, "slate")
+		else:
+			btn.text = "研习突破"
+			btn.disabled = not aff
+			XianxiaTheme.apply_compact_button_variant(btn, "gold" if aff else "slate")
+			var tid_c := tid
+			btn.pressed.connect(func() -> void:
+				GameState.research_mortal_tech(tid_c)
+				_dirty = true
+				refresh()
+			)
+		row.add_child(btn)
+		vb.add_child(row)
+
+	box.add_child(vb)
+	_list_vbox.add_child(box)

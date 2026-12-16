@@ -786,6 +786,7 @@ func _connect_controls() -> void:
 	)
 	var atlas_script := preload("res://scripts/ui/panel_world_atlas.gd")
 	_panel_world_atlas = atlas_script.new()
+	_panel_world_atlas.name = "PanelWorldAtlas"
 	_panel_world_atlas.visible = false
 	$Panels.add_child(_panel_world_atlas)
 	_panel_world_atlas.visibility_changed.connect(_refresh_panel_overlays)
@@ -843,6 +844,18 @@ func _connect_game_state() -> void:
 		)
 	GameState.era_changed.connect(_on_era_changed)
 	GameState.dao_evolution_changed.connect(_on_dao_changed)
+	if GameState.has_signal("story_state_changed"):
+		GameState.connect("story_state_changed", func() -> void:
+			_refresh_progression_locks()
+			_refresh_sect_badge()
+		)
+	if GameState.has_signal("inventory_changed"):
+		GameState.connect("inventory_changed", func() -> void:
+			_refresh_progression_locks()
+		)
+	GameState.residents_changed.connect(func(_r: Array) -> void:
+		_refresh_progression_locks()
+	)
 	GameState.affiliation_changed.connect(_on_affiliation_changed)
 	if GameState.has_signal("affiliations_changed"):
 		GameState.connect("affiliations_changed", func(_sects: Array) -> void:
@@ -881,6 +894,7 @@ func _connect_game_state() -> void:
 	)
 	GameState.building_placed.connect(func(_b: Dictionary) -> void:
 		_on_resources_changed(GameState.resources)
+		_refresh_progression_locks()
 		if _minimap_canvas:
 			_minimap_canvas.call("request_refresh")
 	)
@@ -1071,6 +1085,11 @@ func open_visitors_panel() -> void:
 func _toggle_panel(target: PanelContainer) -> void:
 	if target == null:
 		return
+	var lock_reason := _get_panel_lock_reason(target)
+	if not lock_reason.is_empty():
+		AudioManager.play_sfx("ui_click")
+		GameState.log_message.emit(lock_reason, "warn")
+		return
 	AudioManager.play_sfx("ui_click")
 	var will_show := not target.visible
 	for p in _all_bottom_panels():
@@ -1079,6 +1098,59 @@ func _toggle_panel(target: PanelContainer) -> void:
 	if will_show and target.has_method("refresh"):
 		target.call("refresh")
 	_refresh_panel_overlays()
+
+
+func _get_panel_lock_reason(target: PanelContainer) -> String:
+	if target == _panel_alchemy and not GameState.is_mortal_forge_unlocked() and not GameState.is_alchemy_unlocked():
+		return "🔒 部落阶段尚未解锁百工锻造与丹火炼器（建造铁匠铺或晋升纪元1解锁凡武锻造）"
+	if target == _panel_evolution and not GameState.is_evolution_unlocked():
+		return "🔒 荒野初村尚无灵气道统（探荒开启灵气时代或晋升纪元2解锁道统演化）"
+	if target == _panel_combat and not GameState.is_combat_expedition_unlocked():
+		return "🔒 部落初期尚无力远征秘境（晋升纪元1或开启灵气时代解锁秘境出征）"
+	return ""
+
+
+func _refresh_progression_locks() -> void:
+	if _nav_group_buttons.is_empty():
+		return
+	var is_mortal: bool = GameState.is_mortal_stage()
+	var forge_ok: bool = GameState.is_mortal_forge_unlocked() or GameState.is_alchemy_unlocked()
+	var evo_ok: bool = GameState.is_evolution_unlocked()
+	var combat_ok: bool = GameState.is_combat_expedition_unlocked()
+	var cult_any_ok: bool = forge_ok or evo_ok or combat_ok
+
+	if _nav_group_buttons.has("sect"):
+		var sb: Button = _nav_group_buttons["sect"]
+		sb.text = "村落" if is_mortal else ("外事" if GameState.current_era == 1 and not GameState.is_cultivation_visible() else "宗门")
+	if _nav_group_buttons.has("cultivate"):
+		var cb: Button = _nav_group_buttons["cultivate"]
+		if not cult_any_ok:
+			cb.text = "🔒 修行"
+		elif not GameState.is_cultivation_visible():
+			cb.text = "百工"
+		else:
+			cb.text = "修行"
+		cb.modulate = Color.WHITE if cult_any_ok else Color(0.68, 0.70, 0.76, 0.85)
+
+	if _btn_alchemy_tab:
+		_btn_alchemy_tab.text = ("丹火炼器" if GameState.is_alchemy_unlocked() else "百工锻造") if forge_ok else "🔒 锻造/丹炉"
+		_btn_alchemy_tab.modulate = Color.WHITE if forge_ok else Color(0.68, 0.70, 0.76, 0.82)
+	if _btn_evo_tab:
+		_btn_evo_tab.text = "道统演化" if evo_ok else "🔒 道统演化"
+		_btn_evo_tab.modulate = Color.WHITE if evo_ok else Color(0.68, 0.70, 0.76, 0.82)
+	if _btn_combat_tab:
+		_btn_combat_tab.text = "秘境出征" if combat_ok else "🔒 秘境出征"
+		_btn_combat_tab.modulate = Color.WHITE if combat_ok else Color(0.68, 0.70, 0.76, 0.82)
+	if _res_group_buttons.has("spirit"):
+		var show_spirit: bool = GameState.is_cultivation_visible()
+		var sp_btn: Button = _res_group_buttons["spirit"]
+		if sp_btn:
+			sp_btn.visible = show_spirit
+		if not show_spirit and _res_group == "spirit":
+			_res_group = "all"
+			_refresh_res_group_buttons()
+			_apply_resource_group_visibility()
+	_refresh_saved_bases_dropdown()
 
 
 func _refresh_panel_overlays() -> void:
@@ -1246,12 +1318,21 @@ func _on_nav_group_pressed(group_key: String) -> void:
 			return
 	if members.is_empty():
 		return
-	var target := String(members[0])
-	if target == "chronicle":
-		if _modal_chronicle and _modal_chronicle.has_method("open_modal"):
-			_modal_chronicle.call("open_modal")
-		return
-	_toggle_panel(_nav_panel_for(target))
+	var chosen_target: PanelContainer = null
+	for member_key in members:
+		var mk := String(member_key)
+		if mk == "chronicle":
+			if chosen_target == null:
+				if _modal_chronicle and _modal_chronicle.has_method("open_modal"):
+					_modal_chronicle.call("open_modal")
+				return
+		var cand := _nav_panel_for(mk)
+		if cand and _get_panel_lock_reason(cand).is_empty():
+			chosen_target = cand
+			break
+	if chosen_target == null:
+		chosen_target = _nav_panel_for(String(members[0]))
+	_toggle_panel(chosen_target)
 
 
 func _sync_nav_group_state() -> void:
@@ -1302,6 +1383,10 @@ func _refresh_sect_badge() -> void:
 	if _lbl_sect_badge == null:
 		return
 	var sects: Array[Dictionary] = GameState.affiliated_sects
+	if sects.is_empty() and GameState.is_mortal_stage():
+		_lbl_sect_badge.visible = false
+		return
+	_lbl_sect_badge.visible = true
 	var max_s: int = GameState.MAX_AFFILIATED_SECTS
 	if sects.is_empty():
 		_lbl_sect_badge.text = "[附属 0/%d]" % max_s
@@ -1338,6 +1423,7 @@ func _refresh_resources() -> void:
 	_val_pop.text = "人 %d/%d(%.0f)" % [int(r.get("population", 0)), int(r.get("pop_cap", 0)), float(r.get("morale", 0.0))]
 
 	_set_capped_res_label(_val_grain, "粮", "grain", r, caps)
+	_val_grain.text = "%s · 水%.0f" % [_val_grain.text, float(r.get("water", 40.0))]
 	_set_capped_res_label(_val_wood, "木", "wood", r, caps)
 	_set_capped_res_label(_val_stone, "石", "stone", r, caps)
 	_set_capped_res_label(_val_coal, "煤", "coal", r, caps)
@@ -1350,6 +1436,7 @@ func _refresh_resources() -> void:
 	var pill_v := int(r.get("pill", 0))
 	var tg := int(r.get("talisman_guard", 0))
 	var tt := int(r.get("talisman_thunder", 0))
+	var t_extra := int(r.get("talisman_swift", 0)) + int(r.get("talisman_spirit", 0)) + int(r.get("talisman_breach", 0)) + int(r.get("talisman_heal", 0)) + int(r.get("talisman_soul", 0))
 	var d_cores := int(r.get("demon_core_1", 0)) + int(r.get("demon_core_2", 0)) + int(r.get("demon_core_3", 0))
 	var bb_v := int(r.get("beast_blood", 0))
 
@@ -1359,20 +1446,23 @@ func _refresh_resources() -> void:
 	_set_capped_res_label(_val_spirit_jade, "玉", "spirit_jade", r, caps, Color(0.20, 0.44, 0.32, 1))
 
 	_val_pill.text = "丹 %d" % pill_v
-	_val_talisman.text = "符 %d/%d" % [tg, tt]
+	_val_talisman.text = ("符 %d/%d+%d" % [tg, tt, t_extra]) if t_extra > 0 else ("符 %d/%d" % [tg, tt])
 	_val_demon_core.text = "妖丹 %d" % d_cores
 	_val_beast_blood.text = "妖血 %d" % bb_v
 	_val_aura.text = "灵气 %.0f" % float(r.get("aura", 0.0))
 
 	var era_unlocked := GameState.current_era >= 1
+	var spirit_seen := GameState.is_cultivation_visible() or float(r.get("aura", 0.0)) > 0.0
+	_set_chip_eligible(_chip_aura, spirit_seen)
 	_set_chip_eligible(_chip_iron, era_unlocked or iron_v > 0.0)
 	_set_chip_eligible(_chip_herb, era_unlocked or herb_v > 0.0)
-	_set_chip_eligible(_chip_spirit, era_unlocked or ss_v > 0.0)
-	_set_chip_eligible(_chip_jade, era_unlocked or jade_v > 0.0)
-	_set_chip_eligible(_chip_pill, era_unlocked or pill_v > 0)
-	_set_chip_eligible(_chip_talisman, era_unlocked or (tg + tt) > 0)
+	_set_chip_eligible(_chip_spirit, spirit_seen or ss_v > 0.0)
+	_set_chip_eligible(_chip_jade, spirit_seen or jade_v > 0.0)
+	_set_chip_eligible(_chip_pill, GameState.is_alchemy_unlocked() or pill_v > 0)
+	_set_chip_eligible(_chip_talisman, GameState.is_talisman_unlocked() or (tg + tt + t_extra) > 0)
 	_set_chip_eligible(_chip_demon_core, era_unlocked or d_cores > 0)
 	_set_chip_eligible(_chip_beast_blood, era_unlocked or bb_v > 0)
+	_refresh_progression_locks()
 	_apply_resource_group_visibility()
 
 	var cap_lines: Array[String] = []
@@ -1533,9 +1623,13 @@ func _refresh_saved_bases_dropdown() -> void:
 	var prev := _opt_saved_bases.selected
 	_opt_saved_bases.clear()
 	var bases: Array = GameState.get("saved_bases") if GameState.get("saved_bases") != null else []
-	for b in bases:
+	for i in range(bases.size()):
+		var b: Dictionary = bases[i]
 		var gp := Vector2i(b.get("grid_pos", GameState.valley_center))
-		_opt_saved_bases.add_item("%s (%d,%d)" % [String(b.get("name", "据点")), gp.x, gp.y])
+		var bname := String(b.get("name", "据点"))
+		if i == 0 and bname == "主山门":
+			bname = GameState.get_settlement_title()
+		_opt_saved_bases.add_item("%s (%d,%d)" % [bname, gp.x, gp.y])
 	if _opt_saved_bases.item_count > 0:
 		_opt_saved_bases.selected = clampi(prev if prev >= 0 else 0, 0, _opt_saved_bases.item_count - 1)
 
@@ -1544,10 +1638,9 @@ var _last_nonzero_speed: int = 1
 
 
 func _refresh_minimap_header() -> void:
-	var msz := GameState.meadow.bounds.size.x
 	if _lbl_minimap:
-		_lbl_minimap.text = "草地 %d×%d" % [msz, msz]
-		_lbl_minimap.tooltip_text = "选中村民，右键采尽石块或草木即可建造。推进纪元可扩地。"
+		_lbl_minimap.text = "堪舆 %d" % GameState.map_size
+		_lbl_minimap.tooltip_text = "框选门人右键迷雾探索开图；驱散迷雾后方可修路营建与寻访邻邦。"
 	if _btn_minimap_mode:
 		_btn_minimap_mode.text = "全域" if _minimap_mode == "global" else "近域"
 		XianxiaTheme.apply_compact_button_variant(_btn_minimap_mode, "gold" if _minimap_mode == "global" else "slate")
@@ -1560,9 +1653,8 @@ func _on_era_changed(new_era: int, era_info: Dictionary) -> void:
 		_lbl_era_badge.text = String(era_info.get("badge", "纪元 %d" % new_era))
 		if new_era < 4:
 			var nxt := GameData.get_era(new_era + 1)
-			var next_side := GameState.meadow.MEADOW_SIDES[new_era + 1]
-			_lbl_era_badge.tooltip_text = "下纪元【%s】要求：人口>=%d、建筑>=%d、灵石>=%d\n晋升后，可建草地扩至 %d×%d 格。" % [
-				nxt.get("name", ""), int(nxt.get("req_pop", 0)), int(nxt.get("req_buildings", 0)), int(nxt.get("req_spirit_stones", 0)), next_side, next_side
+			_lbl_era_badge.tooltip_text = "下纪元【%s】要求：人口>=%d、建筑>=%d、灵石>=%d" % [
+				nxt.get("name", ""), int(nxt.get("req_pop", 0)), int(nxt.get("req_buildings", 0)), int(nxt.get("req_spirit_stones", 0))
 			]
 		else:
 			_lbl_era_badge.tooltip_text = "已达万古道统终极纪元！"

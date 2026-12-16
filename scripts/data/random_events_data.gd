@@ -7,7 +7,7 @@ const EVENTS: Array[Dictionary] = [
 	{
 		"id": "evt_weather_01",
 		"category": "天象异变",
-		"min_era": 0, "max_era": 4, "req_building": "", "weight": 1.2,
+		"min_era": 1, "max_era": 4, "req_building": "", "req_qi": true, "weight": 1.2,
 		"title": "九天灵雨降临",
 		"desc_tpl": "天际忽现五色祥云，甘霖般的灵雨洒落山门。{resident}仰望天穹，只觉经脉灵气欢呼雀跃。",
 		"choices": [
@@ -19,8 +19,8 @@ const EVENTS: Array[Dictionary] = [
 		"id": "evt_weather_02",
 		"category": "天象异变",
 		"min_era": 0, "max_era": 2, "req_building": "farm", "weight": 1.0,
-		"title": "霜风骤寒压灵田",
-		"desc_tpl": "深秋突降寒霜，田垄灵谷眼看就要冻伤。{resident}急忙赶来禀报，请求调拨炭火救田。",
+		"title": "霜风骤寒护青苗",
+		"desc_tpl": "深秋突降寒霜，田垄谷苗眼看就要冻伤。{resident}急忙赶来禀报，请求调拨炭火救田。",
 		"choices": [
 			{"label": "燃煤生烟护田保苗", "cost": {"coal": 15}, "effects": {"resources": {"grain": 35}, "morale": 5}, "karma_followup": "烟火彻夜不熄，灵谷安然渡过霜劫。"},
 			{"label": "抢收青穗减少损失", "cost": {}, "effects": {"resources": {"grain": 10}, "resident_mood": -5}, "karma_followup": "勉强保住三成收成，众人略显疲惫。"},
@@ -130,7 +130,7 @@ const EVENTS: Array[Dictionary] = [
 	{
 		"id": "evt_sect_01",
 		"category": "宗门奇遇",
-		"min_era": 0, "max_era": 4, "req_building": "", "weight": 1.2,
+		"min_era": 1, "max_era": 4, "req_building": "", "req_qi": true, "weight": 1.2,
 		"title": "古井掘出前人藏匣",
 		"desc_tpl": "{resident}修缮旧井时，铁镐磕到一块青铜匣，匣上符箓早已斑驳。",
 		"choices": [
@@ -174,7 +174,7 @@ const EVENTS: Array[Dictionary] = [
 	{
 		"id": "evt_sect_05",
 		"category": "宗门奇遇",
-		"min_era": 0, "max_era": 4, "req_building": "", "weight": 1.1,
+		"min_era": 1, "max_era": 4, "req_building": "", "req_qi": true, "weight": 1.1,
 		"title": "灵鹤衔芝落檐前",
 		"desc_tpl": "一只羽翼如雪的野鹤盘旋山门，口衔一株百年赤灵芝落在{resident}肩头。",
 		"choices": [
@@ -229,7 +229,7 @@ const EVENTS: Array[Dictionary] = [
 	{
 		"id": "evt_sect_10",
 		"category": "宗门奇遇",
-		"min_era": 0, "max_era": 3, "req_building": "", "weight": 1.1,
+		"min_era": 1, "max_era": 3, "req_building": "", "req_qi": true, "weight": 1.1,
 		"title": "幼兽舔伤闯入山门",
 		"desc_tpl": "一只毛色斑斓的小灵狐瘸着腿躲在柴垛旁，怯生生地望着{resident}。",
 		"choices": [
@@ -253,7 +253,7 @@ const EVENTS: Array[Dictionary] = [
 	{
 		"id": "evt_jianghu_01",
 		"category": "江湖因果",
-		"min_era": 0, "max_era": 4, "req_building": "", "weight": 1.15,
+		"min_era": 1, "max_era": 4, "req_building": "", "req_qi": true, "weight": 1.15,
 		"title": "重伤散修叩门求医",
 		"desc_tpl": "一名衣衫染血的游方散修倒在山门外，怀中紧捂着一只乾坤袋，气若游丝。",
 		"choices": [
@@ -287,10 +287,10 @@ const EVENTS: Array[Dictionary] = [
 	},
 	{
 		"id": "evt_jianghu_04",
-		"category": "江湖因果",
+		"category": "部落日常",
 		"min_era": 0, "max_era": 4, "req_building": "", "weight": 1.05,
 		"title": "流民携孤跪求收留",
-		"desc_tpl": "兵荒马乱，十余名衣衫褴褛的流民逃至山脚，恳求给一口饭吃愿为杂役。",
+		"desc_tpl": "荒野灾年，十余名衣衫褴褛的流民逃至村口，恳求给一口饭吃愿替村里砍柴耕作。",
 		"choices": [
 			{"label": "开粥棚接纳安置", "cost": {"grain": 35, "silver": 20}, "effects": {"morale": 10, "karma": 10, "recruit_mortal": 1}, "karma_followup": "一名青壮感激涕零，自愿留村效力。"},
 			{"label": "赠路费干粮劝往他处", "cost": {"grain": 15, "silver": 15}, "effects": {"karma": 3}, "karma_followup": "流民叩谢后继续南行。"},
@@ -365,7 +365,7 @@ const EVENTS: Array[Dictionary] = [
 	{
 		"id": "evt_jianghu_11",
 		"category": "江湖因果",
-		"min_era": 0, "max_era": 4, "req_building": "", "weight": 1.0,
+		"min_era": 1, "max_era": 4, "req_building": "", "req_qi": true, "weight": 1.0,
 		"title": "猎户误入古墓得玉佩",
 		"desc_tpl": "{resident}打猎追兔时跌入一处塌方古冢，拾得一枚温润古玉。",
 		"choices": [
@@ -444,7 +444,7 @@ const EVENTS: Array[Dictionary] = [
 	{
 		"id": "evt_trade_07",
 		"category": "商道暗流",
-		"min_era": 0, "max_era": 4, "req_building": "", "weight": 1.1,
+		"min_era": 1, "max_era": 4, "req_building": "", "weight": 1.1,
 		"title": "粮商囤积居奇",
 		"desc_tpl": "青黄不接之际，外地粮商抬高粮价，镇上百姓买粮困难，{resident}请示平抑物价。",
 		"choices": [
@@ -494,6 +494,50 @@ const EVENTS: Array[Dictionary] = [
 		"choices": [
 			{"label": "张贴告示原物奉还", "cost": {}, "effects": {"karma": 10, "morale": 8, "resources": {"silver": 50}}, "karma_followup": "失主乃富商之后，感激之余厚礼相酬并广传美名。"},
 			{"label": "充入公库暂代保管", "cost": {}, "effects": {"resources": {"spirit_stone": 30, "silver": 40}, "karma": -4}, "karma_followup": "无人认领后便并入了宗门账目。"},
+		],
+	},
+	{
+		"id": "evt_tribe_01",
+		"category": "部落日常",
+		"min_era": 0, "max_era": 1, "req_building": "", "req_qi": false, "weight": 1.4,
+		"title": "林间野果熟透挂枝",
+		"desc_tpl": "连日晴好，村外林中一片野果枝头红透。{resident}招呼大伙趁早背篓去摘，以免遭山雀啄食。",
+		"choices": [
+			{"label": "全员歇工采摘果子入库", "cost": {}, "effects": {"resources": {"grain": 26, "herb": 10}, "morale": 5}, "karma_followup": "满篓甜果分作干粮，众人喜气洋洋。"},
+			{"label": "只留两人兼摘顺便拾柴", "cost": {}, "effects": {"resources": {"grain": 14, "wood": 18}}, "karma_followup": "既添果腹食粮，又囤了半垛干柴。"},
+		],
+	},
+	{
+		"id": "evt_tribe_02",
+		"category": "部落日常",
+		"min_era": 0, "max_era": 1, "req_building": "", "req_qi": false, "weight": 1.3,
+		"title": "骤雨倾盆茅顶漏水",
+		"desc_tpl": "昨夜山雨如注，几间草房檐角被风吹松。{resident}一早抱来新茅草与石块请大家协力修补。",
+		"choices": [
+			{"label": "砍竹补顶并挖排水沟", "cost": {"wood": 12}, "effects": {"morale": 8, "resources": {"water": 20}}, "karma_followup": "雨水引蓄入缸，屋舍也牢固了许多。"},
+			{"label": "垫石堵缝暂避风寒", "cost": {"stone": 8}, "effects": {"morale": 4}, "karma_followup": "草房安稳扛过秋雨。"},
+		],
+	},
+	{
+		"id": "evt_tribe_03",
+		"category": "部落日常",
+		"min_era": 0, "max_era": 1, "req_building": "", "req_qi": false, "weight": 1.25,
+		"title": "溪涧鱼群洄游浅滩",
+		"desc_tpl": "{resident}清晨到溪边挑水，惊喜发现浅石滩聚了不少肥美溪鱼，拿木叉便可捕捞。",
+		"choices": [
+			{"label": "合力围网捞鱼晒作鱼干", "cost": {}, "effects": {"resources": {"grain": 28, "water": 12}}, "karma_followup": "一串串咸鱼挂满屋檐，越冬粮肉更稳。"},
+			{"label": "现熬一锅鲜鱼汤暖身", "cost": {"wood": 6}, "effects": {"morale": 10, "resident_mood": 14}, "karma_followup": "热汤下肚，全村干活精神十足。"},
+		],
+	},
+	{
+		"id": "evt_tribe_04",
+		"category": "部落日常",
+		"min_era": 0, "max_era": 1, "req_building": "", "req_qi": false, "weight": 1.2,
+		"title": "孤狼夜探晒场篱笆",
+		"desc_tpl": "深更半夜几头饿狼凑近村边草垛嗅探，守夜的{resident}抄起木叉大声呼喝。",
+		"choices": [
+			{"label": "点起火把敲锣合围驱逐", "cost": {"wood": 8}, "effects": {"morale": 7, "resources": {"silver": 15}}, "karma_followup": "饿狼闻火退去，还留下半张狼皮可换盐银。"},
+			{"label": "加固木栅严防死守", "cost": {"wood": 14, "stone": 6}, "effects": {"morale": 5}, "karma_followup": "外围栅栏扎紧后，野兽再难靠近。"},
 		],
 	},
 ]

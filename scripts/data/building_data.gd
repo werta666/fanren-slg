@@ -51,6 +51,8 @@ static func _b(
 		"mood_bonus": float(p_extra.get("mood_bonus", 0.0)),
 		"heal_power": float(p_extra.get("heal_power", 0.0)),
 		"tech_req": String(p_extra.get("tech_req", "")),
+		"route_req": String(p_extra.get("route_req", "")),
+		"trade_bonus": float(p_extra.get("trade_bonus", 0.0)),
 		"gather_speed_mult": float(p_extra.get("gather_speed_mult", 1.0)),
 		"yield_bonus": float(p_extra.get("yield_bonus", 0.0)),
 		"depot_for": p_extra.get("depot_for", []),
@@ -216,6 +218,16 @@ static func _build_catalog() -> Dictionary:
 	add.call(_b("cave_wall", "灵纹护山墙", "cave_mansion", "仙家洞府", "defense", "土", "human", 3, "bldg_cave_wall", {"stone": 60, "iron": 20, "spirit_stone": 45}, {}, "刻满御妖灵纹的护山石墙，阵纹自行激发，削弱来犯妖修。", {"defense_power": 32.0, "is_wall": true}))
 	add.call(_b("sect_wall", "仙阵护山墙", "sect", "宗门", "defense", "金", "human", 4, "bldg_sect_wall", {"stone": 90, "iron": 40, "spirit_stone": 110, "spirit_jade": 6}, {}, "白玉嵌金的护山大阵墙，阵纹流转，震慑并削弱一切来犯强敌。", {"defense_power": 48.0, "is_wall": true}))
 
+	# v14: 8 Mortal Town Exclusive Buildings (凡俗重镇专属建筑线)
+	add.call(_b("mortal_escort_agency", "九州总镖局", "town", "城镇", "civic", "土", "mortal", 1, "bldg_sect_embassy", {"wood": 65, "stone": 55, "silver": 75}, {"silver": 3.5, "morale": 1.4}, "2x2 凡俗重镇专属总镖局！大幅降低行商损耗并强力提升押镖防盗战力。", {"route_req": "mortal_town", "tech_req": "tech_mortal_guild", "trade_bonus": 0.22, "defense_power": 24.0, "mood_bonus": 2.5}))
+	add.call(_b("mortal_martial_yard", "演武点将校场", "town", "城镇", "defense", "金", "mortal", 1, "bldg_training", {"wood": 60, "stone": 65, "iron": 25}, {"morale": 1.8}, "凡俗重镇军营校场！全镇乡勇战力 +25%，可操练重甲弩手与攻城战阵。", {"route_req": "mortal_town", "defense_power": 32.0, "mood_bonus": 2.0}))
+	add.call(_b("mortal_crossbow_tower", "神臂连弩箭楼", "town", "城镇", "defense", "木", "mortal", 1, "bldg_village_watchtower", {"wood": 55, "iron": 30, "silver": 45}, {}, "装设八牛连弩的凡俗重防箭楼，无需灵石驱使即可密集射杀进犯妖兽。", {"route_req": "mortal_town", "defense_power": 46.0, "tower_range": 7.5, "tower_dmg": 38.0, "requires_workers": false}))
+	add.call(_b("mortal_armory", "玄铁重甲坊", "city", "城池", "workshop", "金", "mortal", 2, "bldg_city_artifact_workshop", {"stone": 85, "iron": 60, "coal": 30}, {"iron": 1.2}, "凡俗重镇百炼甲胄坊！打造【刀盾重甲兵】与【精钢破甲长戟】【龟甲重盾】。", {"route_req": "mortal_town", "tech_req": "tech_heavy_armor", "defense_power": 22.0}))
+	add.call(_b("mortal_gunpowder_mill", "神机火药局", "city", "城池", "workshop", "火", "mortal", 2, "bldg_hearth_furnace", {"stone": 80, "coal": 45, "iron": 35}, {"coal": 1.5, "silver": 2.0}, "凡俗火器秘局！配制黑火药霹雳弹，武装【霹雳火器手】轰杀敌阵。", {"route_req": "mortal_town", "tech_req": "tech_blackpowder", "defense_power": 28.0}))
+	add.call(_b("mortal_mechanism_hall", "鲁班机关营", "city", "城池", "workshop", "木", "mortal", 2, "bldg_city_bell_tower", {"wood": 110, "stone": 85, "iron": 60}, {"morale": 2.0}, "2x2 墨家奇巧机关大营！组装【破城机关车】，攻城破墙造成 2.6 倍摧毁！", {"route_req": "mortal_town", "tech_req": "tech_siege_engines", "defense_power": 42.0, "tower_range": 8.0, "tower_dmg": 48.0}))
+	add.call(_b("mortal_river_dock", "九州漕运大码头", "city", "城池", "civic", "水", "mortal", 2, "bldg_river_pavilion", {"wood": 100, "stone": 90, "silver": 95}, {"silver": 6.5, "grain": 6.0}, "2x2 千帆竞发的凡俗漕运巨港，银两与灵谷产出翻倍并扩充巨额商队库容。", {"route_req": "mortal_town", "tech_req": "tech_mortal_guild", "trade_bonus": 0.25, "storage_cap": {"silver": 2000, "grain": 900}}))
+	add.call(_b("mortal_customs_hall", "天下市舶司", "cave_mansion", "仙家洞府", "civic", "金", "mortal", 3, "bldg_city_yamen", {"stone": 140, "iron": 80, "silver": 220}, {"silver": 14.0, "morale": 4.0}, "2x2 凡俗帝国级中枢督署！总领四海行会税课，全镇重甲战力与银税收入再度飞跃。", {"route_req": "mortal_town", "tech_req": "tech_grand_charter", "trade_bonus": 0.35, "defense_power": 65.0, "storage_cap": {"silver": 4500}}))
+
 	return m
 
 static var BUILDINGS: Dictionary = _build_catalog()
@@ -233,21 +245,21 @@ const ORDERED_IDS: Array[String] = [
 	"town_warehouse", "town_vault", "town_theater", "town_academy", "town_clinic",
 	"town_wood_yard", "town_coal_depot", "town_herb_house", "town_constable", "town_winehouse", "hearth_furnace",
 	"town_archway", "street_shops", "river_pavilion", "sect_embassy",
-	"town_wall",
+	"town_wall", "mortal_escort_agency", "mortal_martial_yard", "mortal_crossbow_tower",
 	# city (20)
 	"city_wall_gate", "city_yamen", "city_granary", "deep_coal_mine", "iron_foundry_mine",
 	"herb_garden", "training", "city_warehouse", "city_treasury", "city_spirit_vault",
 	"city_bathhouse", "city_tavern", "city_hospital", "city_imperial_college", "city_artifact_workshop",
 	"city_cultivator_inn", "city_mansion_block", "city_tower_wall", "city_silkworm_yard", "city_guild_hall", "spirit_stone_pit", "duel_arena", "spirit_heat_array",
 	"teleport_pillar", "city_bell_tower",
-	"city_wall",
+	"city_wall", "mortal_armory", "mortal_gunpowder_mill", "mortal_mechanism_hall", "mortal_river_dock",
 	# cave_mansion (24)
 	"immortal_abode", "spirit_vein_mine", "spirit_timber_yard", "alchemy_pavilion", "smithy",
 	"talisman_hall", "beast_pen", "demon_pool", "demon_forge", "yellow_spring_forge",
 	"cave_storage_hall", "cave_herb_cellar", "cave_dao_pavilion", "cave_meditation_room", "cave_weapon_hall",
 	"cave_spirit_pool", "cave_flame_chamber", "cave_guard_formation", "cave_guest_cliff", "cave_jade_vault",
 	"scripture_pavilion", "transmission_tower", "sect_guild", "beast_garden",
-	"cave_wall",
+	"cave_wall", "mortal_customs_hall",
 	# sect (27)
 	"sect_main_hall", "spirit_array", "scripture_tower", "immortal_herb_terrace", "yao_tree",
 	"soul_altar", "immortal_palace", "sect_qiankun_vault", "sect_treasure_pavilion", "sect_spirit_spring",

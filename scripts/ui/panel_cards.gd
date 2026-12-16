@@ -94,11 +94,18 @@ func _update_pray_button() -> void:
 	if _btn_pray == null:
 		return
 	if GameState.current_era >= 2:
-		_btn_pray.text = "祈天抽卡 (40灵石)"
-		_btn_pray.disabled = not GameState.can_afford({"spirit_stone": 40})
-	else:
-		_btn_pray.text = "凡俗祈缘 (50银两)"
+		if GameState.village_route == "mortal_town" and float(GameState.resources.get("spirit_stone", 0.0)) < 40.0:
+			_btn_pray.text = "祈天抽卡 (120银两)"
+			_btn_pray.disabled = not GameState.can_afford({"silver": 120})
+		else:
+			_btn_pray.text = "祈天抽卡 (40灵石)"
+			_btn_pray.disabled = not GameState.can_afford({"spirit_stone": 40})
+	elif GameState.current_era == 1:
+		_btn_pray.text = "纯随机抽卡 (50银两)"
 		_btn_pray.disabled = not GameState.can_afford({"silver": 50})
+	else:
+		_btn_pray.text = "纯随机祈缘 (30银两)"
+		_btn_pray.disabled = not GameState.can_afford({"silver": 30})
 
 
 func refresh() -> void:

@@ -14,6 +14,7 @@ const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
 const WorldEncountersData := preload("res://scripts/data/world_encounters_data.gd")
 const BodyCultivationData := preload("res://scripts/data/body_cultivation_data.gd")
 const RandomEventsData := preload("res://scripts/data/random_events_data.gd")
+const MortalMilitaryData := preload("res://scripts/data/mortal_military_data.gd")
 
 const SynergySystem := preload("res://scripts/systems/synergy_system.gd")
 const ProdigySystem := preload("res://scripts/systems/prodigy_system.gd")
@@ -68,6 +69,7 @@ const BLOODLINE_TYPES := BloodlineData.BLOODLINE_TYPES
 const BLOODLINE_TIERS := BloodlineData.TENTHS_TIERS
 
 const RES_CN_NAMES: Dictionary = {
+	"water": "清水",
 	"grain": "灵谷", "wood": "灵木", "stone": "青石", "coal": "焦煤",
 	"iron": "寒铁", "herb": "灵草", "silver": "银两",
 	"spirit_stone": "灵石", "spirit_jade": "灵玉",
@@ -75,11 +77,28 @@ const RES_CN_NAMES: Dictionary = {
 	"pill_jiejin": "结金丹", "pill_huaying": "化婴丹", "pill_xisui": "淬体洗髓丹",
 	"pill_dujie": "九转渡劫丹", "flame_pills": "丹纹极品丹",
 	"talisman_guard": "护体符", "talisman_thunder": "引雷符",
+	"talisman_swift": "神行甲马符", "talisman_spirit": "聚灵引气符",
+	"talisman_breach": "破阵穿城符", "talisman_heal": "回春净秽符", "talisman_soul": "镇魂伏魔符",
 	"beast_blood": "妖兽精血", "demon_core_1": "一阶妖丹",
 	"demon_core_2": "二阶妖丹", "demon_core_3": "三阶妖丹",
 	"pangu_bone": "盘古遗骨", "pangu_blood": "盘古精血", "pangu_marrow": "盘古髓玉",
 	"morale": "民心", "aura": "灵气", "population": "人口",
 }
+
+const TALISMAN_RECIPES: Dictionary = {
+	"talisman_guard": {"id": "talisman_guard", "name": "护体符", "min_era": 1, "qty": 2, "desc": "抵御秘境暗伤与战场冲杀，军阵开光护盾。", "cost": {"herb": 10, "silver": 12, "spirit_stone": 6}},
+	"talisman_thunder": {"id": "talisman_thunder", "name": "引雷符", "min_era": 2, "qty": 2, "desc": "召引九霄掌心雷，攻城与实景战场可炸裂城墙敌阵。", "cost": {"herb": 12, "coal": 8, "spirit_stone": 14}},
+	"talisman_swift": {"id": "talisman_swift", "name": "神行甲马符", "min_era": 1, "qty": 2, "desc": "大幅缩短九州行商/探索赶路耗时，战场机动提升。", "cost": {"wood": 12, "herb": 8, "silver": 15}},
+	"talisman_spirit": {"id": "talisman_spirit", "name": "聚灵引气符", "min_era": 2, "qty": 1, "desc": "临时聚拢十方灵气灌体，提升全宗灵韵与弟子吐纳修为。", "cost": {"herb": 18, "spirit_stone": 18}},
+	"talisman_breach": {"id": "talisman_breach", "name": "破阵穿城符", "min_era": 2, "qty": 1, "desc": "专克护山大阵与高大青石城门，攻城战役摧阵伤害倍增。", "cost": {"iron": 15, "coal": 10, "spirit_stone": 22}},
+	"talisman_heal": {"id": "talisman_heal", "name": "回春净秽符", "min_era": 1, "qty": 2, "desc": "战场群体回春愈伤，亦可在村内驱除瘴疾疫伤。", "cost": {"herb": 16, "water": 10, "silver": 14}},
+	"talisman_soul": {"id": "talisman_soul", "name": "镇魂伏魔符", "min_era": 2, "qty": 1, "desc": "震慑鬼物与高阶妖魔，压制敌方煞气并稳固我军道心。", "cost": {"herb": 15, "beast_blood": 1, "spirit_stone": 20}},
+}
+
+const ORDERED_TALISMAN_IDS: Array[String] = [
+	"talisman_guard", "talisman_swift", "talisman_heal",
+	"talisman_thunder", "talisman_spirit", "talisman_breach", "talisman_soul",
+]
 
 const TECH_CN_NAMES: Dictionary = {
 	"tech_hydraulics": "水力机械要术",
@@ -95,6 +114,11 @@ const TECH_CN_NAMES: Dictionary = {
 	"tech_war_totem": "蛮荒战魂图腾术",
 	"tech_origin_stele": "大帝辟经悟道碑",
 	"tech_dragon_sanctuary": "祖龙归宗圣殿法",
+	"tech_mortal_guild": "九州行会商律",
+	"tech_heavy_armor": "百锻玄铁重甲术",
+	"tech_blackpowder": "黑火药霹雳配方",
+	"tech_siege_engines": "墨家攻城机关术",
+	"tech_grand_charter": "天子特许市舶司",
 }
 
 func get_res_cn(key: String) -> String:

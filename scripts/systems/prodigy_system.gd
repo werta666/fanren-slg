@@ -8,6 +8,7 @@ const ProdigyData := preload("res://scripts/data/prodigy_data.gd")
 const BloodlineData := preload("res://scripts/data/bloodline_data.gd")
 const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
 const BodyCultivationData := preload("res://scripts/data/body_cultivation_data.gd")
+const MortalMilitaryData := preload("res://scripts/data/mortal_military_data.gd")
 
 static func generate_disciple(uid: int, rng: RandomNumberGenerator, preferred_race: String = "", era: int = 2) -> Dictionary:
 	var race := preferred_race
@@ -323,7 +324,13 @@ static func evaluate(d: Dictionary, insight_bonus: float = 0.0) -> Dictionary:
 	var core_label: String = String(d.get("core_grade_label", ""))
 	if not core_label.is_empty():
 		notes.append("结丹品阶【%s】（战力 ×%.2f）。" % [core_label, core_mult])
-	var final_power: int = int(round(float(qi_power + body_flat) * core_mult))
+	var troop_id: String = String(d.get("mortal_troop", "none"))
+	var troop_mult: float = 1.0
+	if troop_id != "none" and not troop_id.is_empty():
+		var tcfg: Dictionary = MortalMilitaryData.get_troop(troop_id)
+		troop_mult = float(tcfg.get("power_mult", 1.0))
+		notes.append("凡俗重装【%s】（战力 ×%.2f）。" % [String(tcfg.get("name", troop_id)), troop_mult])
+	var final_power: int = int(round(float(qi_power + body_flat) * core_mult * troop_mult))
 	var train_speed: float = float(rm.get("speed", 0.0)) * float(bm.get("qi_mult", 1.0)) * manual_qi_mult * (float(fit) / 75.0) * float(bstats.get("qi_mult", 1.0))
 	var can_leap: bool = (bool(bm.get("leap", false)) and fit >= 78) or (root == "five" and manual == "chaos_five") or int(bstats.get("tenths", 1)) >= 8
 	var mastery_cap: float = BloodlineData.get_manual_mastery_cap(d, manual_cfg)
