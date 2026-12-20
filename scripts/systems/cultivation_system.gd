@@ -428,7 +428,8 @@ static func check_body_temper_eligibility(res: Dictionary, core_tier: int, build
 
 	# Gate 3: Body-tempering manual + facility
 	var manual_id: String = String(res.get("manual", ""))
-	var manual_cfg: Dictionary = ProdigyData.MANUALS.get(manual_id, {})
+	var all_manuals_bt: Dictionary = ManualRegistryScript.get_all_manuals(0)
+	var manual_cfg: Dictionary = all_manuals_bt.get(manual_id, ProdigyData.MANUALS.get(manual_id, {}))
 	var has_body_manual: bool = bool(manual_cfg.get("is_body_temper", false))
 	var has_facility := false
 	for b in buildings:

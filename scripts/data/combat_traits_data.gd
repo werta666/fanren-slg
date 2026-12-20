@@ -1,6 +1,8 @@
 extends RefCounted
 class_name CombatTraitsData
 
+const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
+
 ## Manual-derived combat traits for the Upper Layer Sect Prodigy.
 ## Maps each manual dao (剑道/炼体/丹鼎/魂道/阵道/驭兽) to an active combat mechanic.
 
@@ -58,7 +60,7 @@ const DAO_TRAITS: Dictionary = {
 
 static func get_trait_for_resident(res: Dictionary) -> Dictionary:
 	var manual_id: String = String(res.get("manual", ""))
-	var manual_cfg: Dictionary = GameData.MANUALS.get(manual_id, {})
+	var manual_cfg: Dictionary = ManualRegistry.get_manual(manual_id, 0)
 	var dao: String = String(manual_cfg.get("dao", "剑道"))
 	var trait_cfg: Dictionary = DAO_TRAITS.get(dao, DAO_TRAITS["剑道"])
 	return trait_cfg.duplicate(true)

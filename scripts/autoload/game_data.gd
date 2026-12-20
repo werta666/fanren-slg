@@ -24,6 +24,8 @@ const CultivationSystem := preload("res://scripts/systems/cultivation_system.gd"
 const EncounterSystem := preload("res://scripts/systems/encounter_system.gd")
 const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
 const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
+const SectRosterData := preload("res://scripts/data/sect_roster_data.gd")
+const SectRosterSystem := preload("res://scripts/systems/sect_roster_system.gd")
 const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
 const ManualVfxData := preload("res://scripts/data/manual_vfx_data.gd")
 const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
@@ -264,6 +266,16 @@ func get_manual_data(manual_id: String, seed_val: int = 0) -> Dictionary:
 
 func generate_sect_universe(seed_val: int = 0) -> Array[Dictionary]:
 	return SectGenerator.generate_universe(seed_val, ManualRegistry.get_all_manuals(seed_val))
+
+func get_sect_roster_for_sect(sect: Dictionary, seed_val: int = 0) -> Array[Dictionary]:
+	var existing: Variant = sect.get("roster", [])
+	if typeof(existing) == TYPE_ARRAY and not (existing as Array).is_empty():
+		var out: Array[Dictionary] = []
+		for item in (existing as Array):
+			if item is Dictionary:
+				out.append(item)
+		return out
+	return SectRosterSystem.build_roster_for_sect(sect, seed_val, ManualRegistry.get_all_manuals(seed_val))
 
 func resolve_manual_vfx(manual_dict: Dictionary) -> Dictionary:
 	return ManualVfxData.resolve_vfx(manual_dict)

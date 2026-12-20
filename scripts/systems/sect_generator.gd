@@ -4,6 +4,7 @@ extends RefCounted
 
 const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
 const ProdigyData := preload("res://scripts/data/prodigy_data.gd")
+const SectRosterSystem := preload("res://scripts/systems/sect_roster_system.gd")
 
 const MANUAL_REGISTRY_PATH := "res://scripts/systems/manual_registry.gd"
 
@@ -34,6 +35,8 @@ static func _resolve_manual_pool(manual_pool: Variant = null) -> Array[Dictionar
 		if reg_script != null:
 			if reg_script.has_method("get_all_manuals"):
 				var reg_all: Variant = reg_script.call("get_all_manuals")
+				if typeof(reg_all) == TYPE_DICTIONARY and not (reg_all as Dictionary).is_empty():
+					return _resolve_manual_pool(reg_all)
 				if typeof(reg_all) == TYPE_ARRAY:
 					for item in reg_all:
 						if typeof(item) == TYPE_DICTIONARY:
@@ -135,13 +138,26 @@ static func build_sect_manual_library(sect: Dictionary, world_seed: int, manual_
 				tier_match.append(m)
 
 		var picked: Array[Dictionary] = []
+		var target_count := 2 if (tier in ["supreme", "upstream"] or rank in ["initiate", "outer", "inner"]) else 1
+		# Always guarantee exact sect signature manuals for this rank first!
+		exact_sect.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return int(a.get("grade_tier", 0)) > int(b.get("grade_tier", 0))
+		)
+		for em in exact_sect:
+			var eid := String(em.get("id", ""))
+			if used_ids.has(eid):
+				continue
+			used_ids[eid] = true
+			var chosen_e: Dictionary = em.duplicate(true)
+			chosen_e["unlock_rank"] = rank
+			picked.append(chosen_e)
+		target_count = maxi(target_count, picked.size())
+
 		var candidates: Array[Dictionary] = []
-		candidates.append_array(exact_sect)
 		candidates.append_array(school_match)
 		if candidates.is_empty():
 			candidates.append_array(tier_match)
 
-		var target_count := 2 if (tier == "supreme" or rank in ["initiate", "outer", "inner"]) else 1
 		while picked.size() < target_count and not candidates.is_empty():
 			var idx := rng.randi_range(0, candidates.size() - 1)
 			var chosen: Dictionary = (candidates[idx] as Dictionary).duplicate(true)
@@ -158,17 +174,25 @@ static func build_sect_manual_library(sect: Dictionary, world_seed: int, manual_
 		library[rank] = picked
 	return library
 
-## Generates the complete ~121-sect universe for a run (81 fixed + 40 minor).
+## Generates the complete ~121-sect universe for a run (81 fixed + 40 minor),
+## each with a 6-rank manual library and full Sect Master / Elder / Prodigy roster.
 static func generate_universe(world_seed: int, manual_pool: Variant = null) -> Array[Dictionary]:
 	var pool := _resolve_manual_pool(manual_pool)
+	var all_manuals_dict: Dictionary = {}
+	for m in pool:
+		var mid := String(m.get("id", ""))
+		if not mid.is_empty():
+			all_manuals_dict[mid] = m
 	var universe: Array[Dictionary] = []
 	for s in SectUniverseData.get_all_fixed_sects():
 		var copy: Dictionary = s.duplicate(true)
 		copy["manual_library"] = build_sect_manual_library(copy, world_seed, pool)
+		SectRosterSystem.attach_roster_to_sect(copy, world_seed, all_manuals_dict)
 		universe.append(copy)
 	for ms in generate_minor_sects(world_seed, 40):
 		var m_copy: Dictionary = ms.duplicate(true)
 		m_copy["manual_library"] = build_sect_manual_library(m_copy, world_seed, pool)
+		SectRosterSystem.attach_roster_to_sect(m_copy, world_seed, all_manuals_dict)
 		universe.append(m_copy)
 	return universe
 

@@ -28,6 +28,8 @@ const LivingWorldAI := preload("res://scripts/systems/living_world_ai.gd")
 const CaveWorldSystem := preload("res://scripts/systems/cave_world_system.gd")
 const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
 const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
+const SectRosterData := preload("res://scripts/data/sect_roster_data.gd")
+const SectRosterSystem := preload("res://scripts/systems/sect_roster_system.gd")
 const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
 const RealmStatsSystem := preload("res://scripts/systems/realm_stats_system.gd")
 const WorldAtlasData := preload("res://scripts/data/world_atlas_data.gd")
@@ -223,6 +225,7 @@ var sects_universe: Array[Dictionary] = []
 var subordinate_sects: Array[Dictionary] = []
 var sect_ranks: Dictionary = {}
 var sect_contrib: Dictionary = {}
+var sect_npc_states: Dictionary = {}
 var pending_encounter: Dictionary = {}
 var aura_field: Dictionary = {}
 var active_situations: Array[Dictionary] = []
@@ -588,6 +591,7 @@ func _init_defaults(seed_val: int, chosen_size: int = DEFAULT_MAP_SIZE) -> void:
 	subordinate_sects = []
 	sect_ranks = {}
 	sect_contrib = {}
+	sect_npc_states = {}
 	_ensure_sects_universe()
 	pending_encounter = {}
 	aura_field = {}
@@ -2932,6 +2936,7 @@ func export_save_payload() -> Dictionary:
 		"subordinate_sects": subordinate_sects.duplicate(true),
 		"sect_ranks": sect_ranks.duplicate(true),
 		"sect_contrib": sect_contrib.duplicate(true),
+		"sect_npc_states": sect_npc_states.duplicate(true),
 		"discovered_flames": discovered_flames.duplicate(),
 		"militia_mode": militia_mode,
 		"qi_era_awakened": qi_era_awakened,
@@ -3113,6 +3118,8 @@ func import_save_payload(data: Dictionary) -> bool:
 	sect_ranks = (raw_ranks as Dictionary).duplicate(true) if raw_ranks is Dictionary else {}
 	var raw_contrib: Variant = data.get("sect_contrib", {})
 	sect_contrib = (raw_contrib as Dictionary).duplicate(true) if raw_contrib is Dictionary else {}
+	var raw_npc_st: Variant = data.get("sect_npc_states", {})
+	sect_npc_states = (raw_npc_st as Dictionary).duplicate(true) if raw_npc_st is Dictionary else {}
 	for aff in affiliated_sects:
 		var asid := String(aff.get("id", ""))
 		if not asid.is_empty() and not sect_contrib.has(asid):
@@ -4040,7 +4047,13 @@ func consult_sect_elder(sect_id: String = "") -> Dictionary:
 			_notify_roster_changed()
 	add_resources({"pill": 1})
 	AudioManager.play_sfx("pill_chime")
-	var msg := "向【%s】驻寨长老请教道法（%s），门人功法熟练度 +12%%、灵气 +60 并获赐回元丹 ×1！" % [sect.name, "耗好感20" if used_favor else "耗灵石20"]
+	var elder_label := "驻寨长老"
+	var u_sect := find_universe_sect(String(sect.get("id", "")))
+	var elders := SectRosterSystem.get_sect_elders(u_sect)
+	if not elders.is_empty():
+		var e0: Dictionary = elders[0]
+		elder_label = "%s【%s】" % [String(e0.get("role_title", "长老")), String(e0.get("name", "长老"))]
+	var msg := "向【%s】%s请教道法（%s），门人功法熟练度 +12%%、灵气 +60 并获赐回元丹 ×1！" % [sect.name, elder_label, "耗好感20" if used_favor else "耗灵石20"]
 	log_message.emit(msg, "jade")
 	return {"ok": true, "message": msg}
 
@@ -4197,22 +4210,44 @@ func interact_suzerain_guard(sect_id: String = "", mode: String = "teach") -> Di
 			var elder_uid := _next_uid
 			_next_uid += 1
 			var target_realm := "jindan" if int(sect.get("guard_realm_order", 3)) >= 4 else "zhuji"
-			var elder := GeneticsSystem.create_disciple_candidate(elder_uid, rng, "human", maxi(3, current_era))
-			elder["realm"] = target_realm
-			elder["sub_stage"] = 1
-			var rcfg := GameData.get_realm(target_realm)
-			elder["max_lifespan"] = int(rcfg.lifespan)
-			elder["shouyuan"] = int(rcfg.lifespan)
-			elder["qi_req"] = RealmData.get_qi_requirement(target_realm, 1)
-			elder["age"] = rng.randi_range(48, 86)
-			elder["origin"] = "%s留任护法" % sect.name
-			elder["dao_heart"] = 92.0
-			for vit in GameData.get_sect_vault_items(sect):
-				if String(vit.get("kind", "")) == "manual":
-					var mid := String(vit.get("item_id", ""))
-					grant_manual(mid)
-					elder["manual"] = mid
+			var u_sect_ret := find_universe_sect(String(sect.get("id", "")))
+			var chosen_elder_npc: Dictionary = {}
+			for e_cand in SectRosterSystem.get_sect_elders(u_sect_ret):
+				var est := get_sect_npc_state(String(e_cand.get("id", "")))
+				if not bool(est.get("recruited", false)):
+					chosen_elder_npc = e_cand
 					break
+			var elder: Dictionary = {}
+			var rcfg: Dictionary = {}
+			if not chosen_elder_npc.is_empty():
+				elder = SectRosterSystem.convert_npc_to_resident(chosen_elder_npc, elder_uid, get_all_manuals())
+				elder["origin"] = "%s留任护法" % sect.name
+				rcfg = GameData.get_realm(String(elder.get("realm", target_realm)))
+				var e_mid := String(elder.get("manual", ""))
+				if not e_mid.is_empty():
+					grant_manual(e_mid)
+				var enid := String(chosen_elder_npc.get("id", ""))
+				var nst := get_sect_npc_state(enid)
+				nst["recruited"] = true
+				nst["favor"] = 100
+				sect_npc_states[enid] = nst
+			else:
+				elder = GeneticsSystem.create_disciple_candidate(elder_uid, rng, "human", maxi(3, current_era))
+				elder["realm"] = target_realm
+				elder["sub_stage"] = 1
+				rcfg = GameData.get_realm(target_realm)
+				elder["max_lifespan"] = int(rcfg.lifespan)
+				elder["shouyuan"] = int(rcfg.lifespan)
+				elder["qi_req"] = RealmData.get_qi_requirement(target_realm, 1)
+				elder["age"] = rng.randi_range(48, 86)
+				elder["origin"] = "%s留任护法" % sect.name
+				elder["dao_heart"] = 92.0
+				for vit in GameData.get_sect_vault_items(sect):
+					if String(vit.get("kind", "")) == "manual":
+						var mid := String(vit.get("item_id", ""))
+						grant_manual(mid)
+						elder["manual"] = mid
+						break
 			elder = GeneticsSystem.refresh_aptitude_labels(elder)
 			residents.append(elder)
 			sect["guard_retained"] = true
@@ -4275,8 +4310,16 @@ func _find_affiliated_sect(sect_id: String = "") -> Dictionary:
 	return {}
 
 func _ensure_sects_universe() -> void:
+	var all_manuals := ManualRegistry.get_all_manuals(world_seed)
 	if sects_universe.is_empty():
-		sects_universe = SectGenerator.generate_universe(world_seed, ManualRegistry.get_all_manuals(world_seed))
+		sects_universe = SectGenerator.generate_universe(world_seed, all_manuals)
+		return
+	for i in range(sects_universe.size()):
+		var s: Dictionary = sects_universe[i]
+		var r_var: Variant = s.get("roster", [])
+		if typeof(r_var) != TYPE_ARRAY or (r_var as Array).is_empty():
+			SectRosterSystem.attach_roster_to_sect(s, world_seed, all_manuals)
+			sects_universe[i] = s
 
 func get_all_manuals() -> Dictionary:
 	return ManualRegistry.get_all_manuals(world_seed)
@@ -4291,6 +4334,215 @@ func find_universe_sect(sect_id: String) -> Dictionary:
 		if String(s.get("id", "")) == sect_id or String(s.get("name", "")) == sect_id:
 			return s
 	return {}
+
+func get_sect_roster(sect_id: String) -> Array[Dictionary]:
+	var s := find_universe_sect(sect_id)
+	if s.is_empty():
+		return []
+	var out: Array[Dictionary] = []
+	var raw_r: Variant = s.get("roster", [])
+	if typeof(raw_r) == TYPE_ARRAY:
+		for item in (raw_r as Array):
+			if item is Dictionary:
+				out.append(item)
+	return out
+
+func get_sect_npc_state(npc_id: String) -> Dictionary:
+	var st_v: Variant = sect_npc_states.get(npc_id, {})
+	if st_v is Dictionary and not (st_v as Dictionary).is_empty():
+		return (st_v as Dictionary).duplicate(true)
+	return {"favor": 20, "recruited": false, "last_action_month": -99, "last_spar_month": -99, "spar_wins": 0}
+
+func get_sect_npc_recruit_cost(sect: Dictionary, npc: Dictionary) -> Dictionary:
+	var tier := String(sect.get("tier", "downstream"))
+	var role := String(npc.get("role", "prodigy"))
+	var cost: Dictionary = {}
+	match tier:
+		"supreme":
+			cost = {"spirit_stone": 420, "spirit_jade": 6}
+		"upstream":
+			cost = {"spirit_stone": 240, "spirit_jade": 2}
+		"midstream":
+			cost = {"spirit_stone": 140, "silver": 200}
+		_:
+			cost = {"spirit_stone": 65, "silver": 120}
+	if role in ["grand_elder", "sect_master"]:
+		cost["spirit_stone"] = int(round(float(cost.get("spirit_stone", 80)) * 1.4))
+	var sid := String(sect.get("id", ""))
+	if conquered_targets.has("rival_sect:" + sid) or is_subordinate_sect(sid):
+		for k in cost.keys():
+			cost[k] = maxi(1, int(cost[k]) / 2)
+	return cost
+
+func can_recruit_sect_npc(sect_id: String, npc_id: String) -> Dictionary:
+	var sect := find_universe_sect(sect_id)
+	if sect.is_empty():
+		return {"ok": false, "reason": "未找到目标宗门"}
+	var npc := SectRosterSystem.find_npc_in_sect(sect, npc_id)
+	if npc.is_empty():
+		return {"ok": false, "reason": "未找到该宗门人物"}
+	var st := get_sect_npc_state(npc_id)
+	if bool(st.get("recruited", false)):
+		return {"ok": false, "reason": "该人物已归入本宗门下"}
+	var sid := String(sect.get("id", sect_id))
+	var tier := String(sect.get("tier", "downstream"))
+	var role := String(npc.get("role", "prodigy"))
+	var is_conq := conquered_targets.has("rival_sect:" + sid)
+	var is_sub := is_subordinate_sect(sid)
+	var is_aff := not _find_affiliated_sect(sid).is_empty()
+	var favor := int(st.get("favor", 20))
+	var contrib := get_sect_contrib(sid)
+	if role == "sect_master" and not is_conq and not is_sub:
+		return {"ok": false, "reason": "宗主镇守山门不可私下挖角（须踏平该宗或收编为附属下宗）"}
+	if not is_conq and not is_sub:
+		var req_favor := 60 if tier in ["downstream", "minor"] else 70
+		if favor < req_favor:
+			return {"ok": false, "reason": "个人好感不足（需 %d，当前 %d；可通过拜访请益或论道切磋提升）" % [req_favor, favor]}
+		if tier in ["supreme", "upstream"] and not is_aff and contrib < 120:
+			return {"ok": false, "reason": "高阶宗门招揽需先附属该宗或宗门贡献达 120（当前 %d）" % contrib}
+	var cost := get_sect_npc_recruit_cost(sect, npc)
+	if not can_afford(cost):
+		return {"ok": false, "reason": "礼聘资源不足（需灵石 %d%s）" % [
+			int(cost.get("spirit_stone", 0)),
+			(" / 灵玉 %d" % int(cost.get("spirit_jade", 0))) if cost.has("spirit_jade") else ((" / 银两 %d" % int(cost.get("silver", 0))) if cost.has("silver") else "")
+		]}
+	return {"ok": true, "cost": cost, "reason": ""}
+
+func interact_sect_npc(sect_id: String, npc_id: String, mode: String = "visit") -> Dictionary:
+	var sect := find_universe_sect(sect_id)
+	if sect.is_empty():
+		return {"ok": false, "message": "未找到该宗门"}
+	var npc := SectRosterSystem.find_npc_in_sect(sect, npc_id)
+	if npc.is_empty():
+		return {"ok": false, "message": "未找到该宗门人物"}
+	var sid := String(sect.get("id", sect_id))
+	var sname := String(sect.get("name", sid))
+	var nname := String(npc.get("name", "名宿"))
+	var rtitle := String(npc.get("role_title", "长老"))
+	var st := get_sect_npc_state(npc_id)
+	var cur_total_m := year * 12 + month
+	var npc_realm_ord := int(RealmData.get_realm(String(npc.get("realm", "zhuji"))).get("order", 3))
+	var best := get_best_prodigy()
+	if best.is_empty() and not residents.is_empty():
+		best = residents[0]
+
+	match mode:
+		"visit":
+			var tier := String(sect.get("tier", "downstream"))
+			var gift_cost: Dictionary = {"silver": 35}
+			match tier:
+				"supreme": gift_cost = {"spirit_stone": 45}
+				"upstream": gift_cost = {"spirit_stone": 28}
+				"midstream": gift_cost = {"spirit_stone": 16}
+			if not spend_resources(gift_cost):
+				return {"ok": false, "message": "拜山薄礼不足（需%s）" % ("灵石 %d" % int(gift_cost.get("spirit_stone", 0)) if gift_cost.has("spirit_stone") else "银两 35")}
+			var new_favor := mini(100, int(st.get("favor", 20)) + 12)
+			st["favor"] = new_favor
+			st["last_action_month"] = cur_total_m
+			sect_npc_states[npc_id] = st
+			add_universe_sect_contrib(sid, 15)
+			var qi_add := float(80 + npc_realm_ord * 40)
+			if not best.is_empty():
+				var ridx := _find_resident_idx(int(best.uid))
+				if ridx >= 0:
+					var rb: Dictionary = residents[ridx]
+					rb["manual_mastery"] = minf(get_resident_mastery_cap(rb), float(rb.get("manual_mastery", 0.0)) + 8.0)
+					rb["qi_exp"] = float(rb.get("qi_exp", 0.0)) + qi_add
+					residents[ridx] = rb
+			var taught := ""
+			var npc_mid := String(npc.get("manual", ""))
+			if not npc_mid.is_empty() and not owned_manuals.has(npc_mid):
+				if new_favor >= 85 or (new_favor >= 60 and rng.randf() < 0.35):
+					grant_manual(npc_mid)
+					taught = String(npc.get("manual_name", npc_mid))
+			_sync_disciples_projection()
+			_notify_roster_changed()
+			AudioManager.play_sfx("pill_chime")
+			var vmsg := "拜访【%s】%s %s：好感 +12（%d/100）、宗门贡献 +15、门人修为 +%.0f、熟练度 +8%%！" % [sname, rtitle, nname, new_favor, qi_add]
+			if not taught.is_empty():
+				vmsg += " 对方颇为赏识，倾囊相授本宗秘传 %s！" % taught
+			log_message.emit(vmsg, "jade")
+			return {"ok": true, "favor": new_favor, "taught_manual": taught, "message": vmsg}
+
+		"spar":
+			if int(st.get("last_spar_month", -99)) >= cur_total_m:
+				return {"ok": false, "message": "本月已与 %s 论道切磋过，请下月再邀战。" % nname}
+			if best.is_empty():
+				return {"ok": false, "message": "宗门暂无可出战论道的门人"}
+			var my_pow := float(best.get("evaluation", {}).get("power", 45))
+			var npc_pow := float(npc.get("power", 120))
+			var win := my_pow >= npc_pow * 0.85
+			var f_gain := 18 if win else 8
+			var new_favor_s := mini(100, int(st.get("favor", 20)) + f_gain)
+			st["favor"] = new_favor_s
+			st["last_spar_month"] = cur_total_m
+			if win:
+				st["spar_wins"] = int(st.get("spar_wins", 0)) + 1
+			sect_npc_states[npc_id] = st
+			add_universe_sect_contrib(sid, 25 if win else 10)
+			var ridx_s := _find_resident_idx(int(best.uid))
+			var qi_gain_s := float(120 + npc_realm_ord * 55) if win else float(65 + npc_realm_ord * 25)
+			var mast_gain := 16.0 if win else 9.0
+			if ridx_s >= 0:
+				var rs: Dictionary = residents[ridx_s]
+				rs["manual_mastery"] = minf(get_resident_mastery_cap(rs), float(rs.get("manual_mastery", 0.0)) + mast_gain)
+				rs["qi_exp"] = float(rs.get("qi_exp", 0.0)) + qi_gain_s
+				if win:
+					rs["dao_heart"] = minf(100.0, float(rs.get("dao_heart", 80.0)) + 5.0)
+				residents[ridx_s] = rs
+			var learned := ""
+			var smid := String(npc.get("manual", ""))
+			if win and not smid.is_empty() and not owned_manuals.has(smid) and (new_favor_s >= 50 or rng.randf() < 0.45):
+				grant_manual(smid)
+				learned = String(npc.get("manual_name", smid))
+			_sync_disciples_projection()
+			_notify_roster_changed()
+			AudioManager.play_sfx("era_gong" if win else "ui_click")
+			var smsg := ""
+			if win:
+				smsg = "【论道大胜】%s 力压【%s】%s %s（战力 %.0f vs %.0f）！好感 +%d（%d）、贡献 +25、熟练度 +16%%、修为 +%.0f！" % [
+					String(best.get("name", "门人")), sname, rtitle, nname, my_pow, npc_pow, f_gain, new_favor_s, qi_gain_s
+				]
+				if not learned.is_empty():
+					smsg += " 阵前观法悟透 %s！" % learned
+			else:
+				smsg = "【论道切磋】%s 与【%s】%s %s 切磋落败（%.0f vs %.0f），仍获实战领悟：熟练度 +9%%、修为 +%.0f、好感 +%d！" % [
+					String(best.get("name", "门人")), sname, rtitle, nname, my_pow, npc_pow, qi_gain_s, f_gain
+				]
+			log_message.emit(smsg, "gold" if win else "jade")
+			return {"ok": true, "victory": win, "favor": new_favor_s, "learned_manual": learned, "message": smsg}
+
+		"recruit":
+			var chk := can_recruit_sect_npc(sid, npc_id)
+			if not bool(chk.get("ok", false)):
+				return {"ok": false, "message": String(chk.get("reason", "招揽条件未满足"))}
+			var cost: Dictionary = chk.get("cost", {})
+			if not spend_resources(cost):
+				return {"ok": false, "message": "礼聘资源不足"}
+			var new_uid := _next_uid
+			_next_uid += 1
+			var rec_res := SectRosterSystem.convert_npc_to_resident(npc, new_uid, get_all_manuals())
+			rec_res = GeneticsSystem.refresh_aptitude_labels(rec_res)
+			residents.append(rec_res)
+			var r_mid := String(rec_res.get("manual", ""))
+			if not r_mid.is_empty():
+				grant_manual(r_mid)
+			st["recruited"] = true
+			st["favor"] = 100
+			sect_npc_states[npc_id] = st
+			_recompute_all()
+			residents_changed.emit(residents)
+			disciples_changed.emit(disciples)
+			resources_changed.emit(resources)
+			AudioManager.play_sfx("era_gong")
+			var rmsg := "【名宿归心】成功礼聘【%s】%s %s（%s · 战力 %d）加入本宗，并携来传承 %s！" % [
+				sname, rtitle, nname, String(npc.get("realm_name", "")), int(npc.get("power", 0)), String(npc.get("manual_name", ""))
+			]
+			log_message.emit(rmsg, "gold")
+			return {"ok": true, "resident": rec_res, "message": rmsg}
+
+		_:
+			return {"ok": false, "message": "未知互动方式"}
 
 func get_sect_contrib(sect_id: String) -> int:
 	var aff := _find_affiliated_sect(sect_id)

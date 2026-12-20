@@ -61,6 +61,7 @@ var _focus_neighbor_uid: int = -1
 var _world_map: Node = null
 var _vault_expanded: Dictionary = {}
 var _universe_vault_expanded: Dictionary = {}
+var _universe_roster_expanded: Dictionary = {}
 var _universe_filter: String = "supreme"
 var _universe_section: VBoxContainer = null
 var _universe_grid: GridContainer = null
@@ -419,6 +420,16 @@ func _refresh_sects() -> void:
 		head.add_child(stat_lbl)
 		vb.add_child(head)
 
+		var u_aff := GameState.find_universe_sect(sid)
+		var aff_summary := String(u_aff.get("roster_summary", ""))
+		if not aff_summary.is_empty():
+			var aff_rlbl := Label.new()
+			aff_rlbl.text = "门中名宿：%s" % aff_summary
+			aff_rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			aff_rlbl.add_theme_color_override("font_color", XianxiaTheme.GOLD)
+			aff_rlbl.add_theme_font_size_override("font_size", 11)
+			vb.add_child(aff_rlbl)
+
 		var trib_lbl := Label.new()
 		var status_extra := String(sect.get("tribute_status_text", ""))
 		trib_lbl.text = "年贡需求：银两 %d（余%.0f）· 灵石 %d（余%.0f）[%s] | 年赐灵石 %d%s" % [
@@ -721,7 +732,7 @@ func _ensure_universe_section() -> void:
 	_universe_section.add_theme_constant_override("separation", 6)
 
 	var header := Label.new()
-	header.text = "诸天万宗图鉴（九宗百派 · 六阶藏经阁 · 收服下宗）"
+	header.text = "诸天万宗图鉴（九宗百派 · 宗主长老天骄名录 · 六阶藏经阁 · 收服下宗）"
 	header.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
 	header.add_theme_font_size_override("font_size", 14)
 	_universe_section.add_child(header)
@@ -841,6 +852,15 @@ func _refresh_sect_universe() -> void:
 		vb.add_child(head)
 
 		var desc_lbl := Label.new()
+		var roster_summary := String(s.get("roster_summary", ""))
+		if not roster_summary.is_empty():
+			var rsum_lbl := Label.new()
+			rsum_lbl.text = roster_summary
+			rsum_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			rsum_lbl.add_theme_color_override("font_color", XianxiaTheme.GOLD if tier in ["supreme", "upstream"] else XianxiaTheme.AZURE)
+			rsum_lbl.add_theme_font_size_override("font_size", 11)
+			vb.add_child(rsum_lbl)
+
 		var extra_cost := ""
 		if tier == "minor" and not is_sub:
 			var rcost_d: Dictionary = SectGenerator.get_recruit_cost(s)
@@ -864,8 +884,25 @@ func _refresh_sect_universe() -> void:
 		desc_lbl.add_theme_font_size_override("font_size", 11)
 		vb.add_child(desc_lbl)
 
-		var act_row := HBoxContainer.new()
-		act_row.add_theme_constant_override("separation", 6)
+		var act_row := HFlowContainer.new()
+		act_row.add_theme_constant_override("h_separation", 6)
+		act_row.add_theme_constant_override("v_separation", 4)
+
+		var roster_list: Array = s.get("roster", [])
+		var r_open := bool(_universe_roster_expanded.get(sid, false))
+		var btn_roster := Button.new()
+		btn_roster.name = "BtnUniverseRoster_" + sid
+		btn_roster.custom_minimum_size = Vector2(112, 24)
+		btn_roster.add_theme_font_size_override("font_size", 11)
+		btn_roster.text = ("收起名录" if r_open else "宗门人物(%d)" % roster_list.size())
+		XianxiaTheme.apply_compact_button_variant(btn_roster, "gold" if r_open else "jade")
+		var sid_ros := sid
+		btn_roster.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_universe_roster_expanded[sid_ros] = not bool(_universe_roster_expanded.get(sid_ros, false))
+			_refresh_sect_universe()
+		)
+		act_row.add_child(btn_roster)
 
 		var v_open := bool(_universe_vault_expanded.get(sid, false))
 		var btn_vault := Button.new()
@@ -982,6 +1019,166 @@ func _refresh_sect_universe() -> void:
 		act_row.add_child(btn_live_sect)
 
 		vb.add_child(act_row)
+
+		if r_open and not roster_list.is_empty():
+			var roster_box := VBoxContainer.new()
+			roster_box.name = "RosterBox_" + sid
+			roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			roster_box.add_theme_constant_override("separation", 5)
+			for npc_v in roster_list:
+				if not (npc_v is Dictionary):
+					continue
+				var npc: Dictionary = npc_v
+				var nid := String(npc.get("id", ""))
+				var nst := GameState.get_sect_npc_state(nid)
+				var n_favor := int(nst.get("favor", 20))
+				var n_recruited := bool(nst.get("recruited", false))
+				var role_col := Color.from_string(String(npc.get("role_color", "#6dd3a8")), XianxiaTheme.GOLD_BRIGHT)
+
+				var ncard := PanelContainer.new()
+				ncard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				XianxiaTheme.apply_panel_variant(ncard, "card")
+				var nvb := VBoxContainer.new()
+				nvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				nvb.add_theme_constant_override("separation", 2)
+
+				var nhead := HBoxContainer.new()
+				var nl_name := Label.new()
+				nl_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var epithet := String(npc.get("epithet", ""))
+				var ep_str := ("「%s」" % epithet) if not epithet.is_empty() else ""
+				nl_name.text = "[%s] %s%s · %s(%s)" % [
+					String(npc.get("role_title", "长老")),
+					String(npc.get("name", "")),
+					ep_str,
+					String(npc.get("realm_name", "")),
+					String(npc.get("sub_stage_name", "")),
+				]
+				nl_name.add_theme_color_override("font_color", role_col)
+				nl_name.add_theme_font_size_override("font_size", 12)
+				nhead.add_child(nl_name)
+
+				var nl_pow := Label.new()
+				nl_pow.text = ("【已入本宗】" if n_recruited else "战力:%d · 好感:%d" % [int(npc.get("power", 0)), n_favor])
+				nl_pow.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT if n_recruited else XianxiaTheme.JADE)
+				nl_pow.add_theme_font_size_override("font_size", 11)
+				nhead.add_child(nl_pow)
+				nvb.add_child(nhead)
+
+				var nl_attr := Label.new()
+				nl_attr.text = "灵根:%s · 体质:%s · 血脉:%s · 性格:%s · %d岁" % [
+					String(npc.get("root_label", "")),
+					String(npc.get("physique_label", "")),
+					String(npc.get("bloodline_badge", "")),
+					String(npc.get("personality_label", "")),
+					int(npc.get("age", 25)),
+				]
+				nl_attr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				nl_attr.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY)
+				nl_attr.add_theme_font_size_override("font_size", 10)
+				nvb.add_child(nl_attr)
+
+				var ctrait: Dictionary = npc.get("combat_trait", {})
+				var nl_stats := Label.new()
+				nl_stats.text = "悟%d 根%d 运%d 识%d 心%d 魅%d · 气血%.0f / 灵力%.0f · 战技:%s" % [
+					int(npc.get("wuxing", 70)), int(npc.get("gengu", 70)), int(npc.get("qiyun", 70)),
+					int(npc.get("shenshi", 70)), int(npc.get("xinjing", 70)), int(npc.get("charm", 70)),
+					float(npc.get("max_hp", 100.0)), float(npc.get("max_mp", 50.0)),
+					String(ctrait.get("name", "剑意叠层")),
+				]
+				nl_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				nl_stats.add_theme_color_override("font_color", XianxiaTheme.TEXT_SECONDARY)
+				nl_stats.add_theme_font_size_override("font_size", 10)
+				nvb.add_child(nl_stats)
+
+				var sec_names: Array[String] = []
+				for smid in (npc.get("secondary_manuals", []) as Array):
+					var smd: Dictionary = all_manuals.get(String(smid), {})
+					if not smd.is_empty():
+						sec_names.append(String(smd.get("name", String(smid))))
+				var flame_nm := String(npc.get("flame_name", ""))
+				var nl_gear := Label.new()
+				var gear_txt := "主修:[%s]%s(契合%d%%) · 法宝:%s" % [
+					String(npc.get("manual_grade", "")),
+					String(npc.get("manual_name", "")),
+					int(npc.get("fit", 75)),
+					String(npc.get("artifact_name", "未佩法宝")),
+				]
+				if not flame_nm.is_empty():
+					gear_txt += " · 异火:%s" % flame_nm
+				if not sec_names.is_empty():
+					gear_txt += " · 兼修:%s" % "、".join(sec_names)
+				nl_gear.text = gear_txt
+				nl_gear.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				nl_gear.add_theme_color_override("font_color", XianxiaTheme.GOLD)
+				nl_gear.add_theme_font_size_override("font_size", 10)
+				nvb.add_child(nl_gear)
+
+				var bio_str := String(npc.get("bio", ""))
+				if not bio_str.is_empty():
+					var nl_bio := Label.new()
+					nl_bio.text = bio_str
+					nl_bio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					nl_bio.add_theme_color_override("font_color", XianxiaTheme.TEXT_MUTED)
+					nl_bio.add_theme_font_size_override("font_size", 10)
+					nvb.add_child(nl_bio)
+
+				var nact := HBoxContainer.new()
+				nact.add_theme_constant_override("separation", 5)
+
+				var btn_nv := Button.new()
+				btn_nv.name = "BtnNpcVisit_" + nid
+				btn_nv.custom_minimum_size = Vector2(76, 22)
+				btn_nv.add_theme_font_size_override("font_size", 10)
+				btn_nv.text = "拜访请益"
+				btn_nv.disabled = n_recruited
+				btn_nv.tooltip_text = "奉上薄礼请教道法：好感+12、宗门贡献+15、门人修为与熟练度大增，高好感可获赠本宗功法"
+				XianxiaTheme.apply_compact_button_variant(btn_nv, "slate" if n_recruited else "jade")
+				var sid_nv := sid
+				var nid_nv := nid
+				btn_nv.pressed.connect(func() -> void:
+					var res := GameState.interact_sect_npc(sid_nv, nid_nv, "visit")
+					_handle_action_result(res, "拜访请益大有收获！", "拜访失败。")
+					_queue_refresh()
+				)
+				nact.add_child(btn_nv)
+
+				var btn_ns := Button.new()
+				btn_ns.name = "BtnNpcSpar_" + nid
+				btn_ns.custom_minimum_size = Vector2(76, 22)
+				btn_ns.add_theme_font_size_override("font_size", 10)
+				btn_ns.text = "论道切磋"
+				btn_ns.disabled = n_recruited
+				btn_ns.tooltip_text = "遣宗门最强修士与其论道切磋（每月1次）：胜则好感+18、贡献+25并概率悟透其主修功法"
+				XianxiaTheme.apply_compact_button_variant(btn_ns, "slate" if n_recruited else "gold")
+				btn_ns.pressed.connect(func() -> void:
+					var res := GameState.interact_sect_npc(sid_nv, nid_nv, "spar")
+					_handle_action_result(res, "论道切磋圆满结束！", "切磋受阻。")
+					_queue_refresh()
+				)
+				nact.add_child(btn_ns)
+
+				var rec_n_chk := GameState.can_recruit_sect_npc(sid, nid)
+				var can_n_rec := bool(rec_n_chk.get("ok", false))
+				var btn_nr := Button.new()
+				btn_nr.name = "BtnNpcRecruit_" + nid
+				btn_nr.custom_minimum_size = Vector2(82, 22)
+				btn_nr.add_theme_font_size_override("font_size", 10)
+				btn_nr.text = "已入本宗" if n_recruited else "礼聘招揽"
+				btn_nr.disabled = not can_n_rec
+				btn_nr.tooltip_text = "礼聘其携本宗传承永久加入我宗！" if can_n_rec else String(rec_n_chk.get("reason", ""))
+				XianxiaTheme.apply_compact_button_variant(btn_nr, "gold" if can_n_rec else "slate")
+				btn_nr.pressed.connect(func() -> void:
+					var res := GameState.interact_sect_npc(sid_nv, nid_nv, "recruit")
+					_handle_action_result(res, "名宿归心，已加入本宗！", "招揽条件未满。")
+					_queue_refresh()
+				)
+				nact.add_child(btn_nr)
+
+				nvb.add_child(nact)
+				ncard.add_child(nvb)
+				roster_box.add_child(ncard)
+			vb.add_child(roster_box)
 
 		if v_open:
 			var v_items := GameState.get_sect_vault_items_for_sect(s)

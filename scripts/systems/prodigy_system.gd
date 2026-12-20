@@ -9,6 +9,15 @@ const BloodlineData := preload("res://scripts/data/bloodline_data.gd")
 const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
 const BodyCultivationData := preload("res://scripts/data/body_cultivation_data.gd")
 const MortalMilitaryData := preload("res://scripts/data/mortal_military_data.gd")
+const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
+
+
+static func _lookup_manual_cfg(manual_id: String) -> Dictionary:
+	if manual_id.is_empty():
+		return {}
+	if ProdigyData.MANUALS.has(manual_id):
+		return ProdigyData.MANUALS[manual_id]
+	return ManualRegistry.get_manual(manual_id, 0)
 
 static func generate_disciple(uid: int, rng: RandomNumberGenerator, preferred_race: String = "", era: int = 2) -> Dictionary:
 	var race := preferred_race
@@ -267,9 +276,76 @@ static func evaluate(d: Dictionary, insight_bonus: float = 0.0) -> Dictionary:
 		"phoenix_nirvana_script":
 			fit += 24
 			notes.append("真凰涅槃神火缭绕，延寿丹火双成！")
+		_:
+			var dyn_m: Dictionary = _lookup_manual_cfg(manual)
+			if not dyn_m.is_empty():
+				var d_school := String(dyn_m.get("school", "arcane"))
+				var d_dao := String(dyn_m.get("dao", ""))
+				var d_tier := int(dyn_m.get("grade_tier", 0))
+				var d_body := bool(dyn_m.get("is_body_temper", false))
+				var d_name := String(dyn_m.get("name", manual))
+				if d_body or d_school in ["body", "pangu", "witch"]:
+					if root == "none_body" or race == "demon" or body in ["ancient_sacred", "god_star", "ten_fiend", "supreme_bone", "god_remnant_resist"]:
+						fit += 22
+						notes.append("%s直契炼体根骨，气血战意大涨！" % d_name)
+					elif body == "yin_curse" and d_school != "witch":
+						fit -= 18
+						clash_alert = "【气血相冲】太阴绝脉修习刚猛体诀略显吃力。"
+					else:
+						fit += 8
+				elif d_school in ["sword", "thunder"]:
+					if root in ["mutant", "heaven"]:
+						fit += 22
+						notes.append("天灵/雷剑灵根直契%s，攻伐锋芒倍增！" % d_name)
+					elif root == "dual":
+						fit += 12
+					elif root in ["none_body", "mortal_none"]:
+						fit -= 26
+						clash_alert = "【无灵根受阻】%s需灵气御锋，无灵根难以施展。" % d_name
+					if body in ["supreme_bone", "double_pupil", "dao_embryo", "tianni_luck"]:
+						fit += 8
+				elif d_school in ["fire", "alchemy"]:
+					if body in ["flame_affinity", "dao_embryo"] or root in ["heaven", "dual"]:
+						fit += 20
+						notes.append("%s火元丹道浑厚，与资质相得益彰！" % d_name)
+					elif body == "yin_curse":
+						fit -= 24
+						clash_alert = "【水火相冲】太阴寒脉修习炽火丹道易生反噬。"
+					elif root in ["none_body", "mortal_none"]:
+						fit -= 20
+				elif d_school in ["ice", "shadow"]:
+					if body == "yin_curse" or race == "ghost" or root in ["heaven", "mutant", "dual"]:
+						fit += 20
+						notes.append("%s寒渊幽冥气机与修士血脉契合甚佳！" % d_name)
+					elif body == "ancient_sacred" and d_school == "shadow":
+						fit -= 24
+						clash_alert = "【至阳排阴】荒古圣体刚阳气血排斥幽冥阴煞。"
+					elif root in ["none_body", "mortal_none"]:
+						fit -= 20
+				elif d_school == "wood":
+					if race == "yao" or root in ["heaven", "dual"] or body in ["dao_embryo", "ten_fiend"]:
+						fit += 18
+						notes.append("%s草木生机/驭灵共鸣，吐纳延寿双成！" % d_name)
+					elif root in ["none_body", "mortal_none"]:
+						fit -= 18
+				else:
+					# holy / array / arcane
+					if body in ["dao_embryo", "double_pupil", "tianni_luck"] or root in ["heaven", "dual", "mutant"]:
+						fit += 18
+						notes.append("%s玄法阵韵与灵根道胎极为投契！" % d_name)
+					elif root in ["none_body", "mortal_none"]:
+						fit -= 22
+				if d_tier >= 12:
+					fit += 6
+				elif d_tier >= 6:
+					fit += 3
+				var art_match_cfg: Dictionary = ProdigyData.ARTIFACTS.get(artifact, {})
+				if not d_dao.is_empty() and String(art_match_cfg.get("dao", "")) == d_dao:
+					fit += 6
+					notes.append("本命法宝【%s】与%s共鸣，战力更进一步。" % [String(art_match_cfg.get("name", artifact)), d_dao])
 
 	var bstats := BloodlineData.get_bloodline_stats(d)
-	var manual_cfg_chk: Dictionary = ProdigyData.MANUALS.get(manual, {})
+	var manual_cfg_chk: Dictionary = _lookup_manual_cfg(manual)
 	if not manual_cfg_chk.is_empty():
 		var gate_m := BloodlineData.can_learn_manual(d, manual_cfg_chk)
 		if not bool(gate_m.get("ok", true)):
@@ -306,7 +382,7 @@ static func evaluate(d: Dictionary, insight_bonus: float = 0.0) -> Dictionary:
 	var rm: Dictionary = ProdigyData.SPIRIT_ROOTS.get(root, ProdigyData.SPIRIT_ROOTS["mortal_none"])
 	var bm: Dictionary = ProdigyData.PHYSIQUES.get(body, ProdigyData.PHYSIQUES["mortal_body"])
 	var realm_cfg: Dictionary = RealmData.get_realm(realm)
-	var manual_cfg: Dictionary = ProdigyData.MANUALS.get(manual, {})
+	var manual_cfg: Dictionary = _lookup_manual_cfg(manual)
 	var manual_qi_mult: float = float(manual_cfg.get("qi_mult", 0.65 if manual.is_empty() else 1.0))
 	var art_cfg: Dictionary = ProdigyData.ARTIFACTS.get(artifact, {"name": "未佩法宝", "bonus_power": 1.0, "qi_bonus": 0.0, "break_save": 0.0})
 	var flame_mult := 1.0
@@ -368,7 +444,7 @@ static func evaluate(d: Dictionary, insight_bonus: float = 0.0) -> Dictionary:
 static func preview_manual_fit(resident: Dictionary, manual_id: String) -> Dictionary:
 	var copy := resident.duplicate(false)
 	copy["manual"] = manual_id
-	var manual_cfg: Dictionary = ProdigyData.MANUALS.get(manual_id, {})
+	var manual_cfg: Dictionary = _lookup_manual_cfg(manual_id)
 	var gate := BloodlineData.can_learn_manual(copy, manual_cfg)
 	var allowed := bool(gate.get("ok", true))
 	var ev := evaluate(copy)

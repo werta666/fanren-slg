@@ -1,10 +1,11 @@
 class_name ManualRegistry
 extends RefCounted
-## 统一功法注册表：合并 28 部传承功法 + 42 部盘古/祖巫功法 + 210 部精选目录 + 按 world_seed 确定性生成的 72 部小宗功法（总计 352+ 部）。
+## 统一功法注册表：合并 33 部传承功法 + 42 部盘古/祖巫功法 + 210 部精选目录 + 150 部各宗镇宗绝学/奇门孤本 + 按 world_seed 确定性生成的 72 部小宗功法（总计 507+ 部）。
 
 const ProdigyData := preload("res://scripts/data/prodigy_data.gd")
 const PanguWitchManualsData := preload("res://scripts/data/pangu_witch_manuals_data.gd")
 const ManualCatalogData := preload("res://scripts/data/manual_catalog_data.gd")
+const SectSignatureManualsData := preload("res://scripts/data/sect_signature_manuals_data.gd")
 
 const PROC_MANUAL_COUNT: int = 72
 const PROC_SCHOOLS: Array[String] = ["sword", "body", "fire", "ice", "thunder", "wood", "shadow", "holy", "alchemy", "array", "arcane"]
@@ -68,6 +69,9 @@ static func get_curated_manuals() -> Dictionary:
 	var cat := ManualCatalogData.get_manuals()
 	for mid in cat.keys():
 		merged[mid] = _enforce_caps(cat[mid])
+	var sig := SectSignatureManualsData.get_manuals()
+	for mid in sig.keys():
+		merged[mid] = _enforce_caps(sig[mid])
 	_curated_cache = merged
 	return _curated_cache
 
@@ -160,6 +164,20 @@ static func get_ancient_cave_manuals(world_seed: int = 0) -> Array[Dictionary]:
 		var m: Dictionary = all[mid]
 		if String(m.get("source_type", "")) == "ancient_cave":
 			out.append(m)
+	return out
+
+static func get_manuals_for_sect(sect_id: String, world_seed: int = 0) -> Array[Dictionary]:
+	if sect_id.is_empty():
+		return []
+	var all := get_all_manuals(world_seed)
+	var out: Array[Dictionary] = []
+	for mid in all.keys():
+		var m: Dictionary = all[mid]
+		if String(m.get("sect_id", "")) == sect_id:
+			out.append(m)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("grade_tier", 0)) > int(b.get("grade_tier", 0))
+	)
 	return out
 
 static func get_manual_price(id: String, world_seed: int = 0) -> Dictionary:

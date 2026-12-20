@@ -7,6 +7,7 @@ const ProdigyData := preload("res://scripts/data/prodigy_data.gd")
 const AlchemyFlameData := preload("res://scripts/data/alchemy_flame_data.gd")
 const SectUniverseData := preload("res://scripts/data/sect_universe_data.gd")
 const SectGenerator := preload("res://scripts/systems/sect_generator.gd")
+const SectRosterSystem := preload("res://scripts/systems/sect_roster_system.gd")
 
 static func filter_eligible_caves(era: int, highest_realm_order: int, immortal_unlocked: bool, equipped_cards: Array) -> Array[Dictionary]:
 	var eligible: Array[Dictionary] = []
@@ -328,11 +329,13 @@ static func build_sect_encounter(era: int, affiliated_input: Variant, equipped_c
 		if stronger.is_empty():
 			return {}
 		var best_cand: Dictionary = stronger[rng.randi_range(0, stronger.size() - 1)]
+		var poach_elders := SectRosterSystem.get_sect_elders(best_cand)
+		var poach_envoy := ("%s【%s】" % [String(poach_elders[0].get("role_title", "外事长老")), String(poach_elders[0].get("name", ""))]) if not poach_elders.is_empty() else "外事长老"
 		return {
 			"id": "sect_poach_%d" % rng.randi_range(1000, 9999),
 			"kind": "sect_envoy",
 			"title": "强者挖角 · %s（%s）" % [best_cand.name, best_cand.grade_label],
-			"story": "%s外事长老观你气象非凡，愿降下更丰厚护道资源，邀你脱离【%s】改换门庭！" % [best_cand.name, weakest.name],
+			"story": "%s%s观你气象非凡，愿降下更丰厚护道资源，邀你脱离【%s】改换门庭！" % [best_cand.name, poach_envoy, weakest.name],
 			"sect_data": best_cand.duplicate(true),
 			"replace_sect_id": String(weakest.get("id", "")),
 			"choices": [
@@ -351,11 +354,15 @@ static func build_sect_encounter(era: int, affiliated_input: Variant, equipped_c
 			candidates = elite
 
 	var chosen: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
+	var chosen_elders := SectRosterSystem.get_sect_elders(chosen)
+	var envoy_tag := ("%s【%s】" % [String(chosen_elders[0].get("role_title", "外事长老")), String(chosen_elders[0].get("name", ""))]) if not chosen_elders.is_empty() else "外事长老"
+	var chosen_master := SectRosterSystem.get_sect_master(chosen)
+	var master_note := ("（宗主 %s 亲颁法谕）" % String(chosen_master.get("name", ""))) if not chosen_master.is_empty() else ""
 	return {
 		"id": "sect_envoy_%d" % rng.randi_range(1000, 9999),
 		"kind": "sect_envoy",
 		"title": "%s使者临门 · %s" % [chosen.grade_label, chosen.name],
-		"story": "%s外事长老踏云而至，观你治下颇有气象，愿在域内设外事驻寨收你为附属。" % chosen.name,
+		"story": "%s%s踏云而至%s，观你治下颇有气象，愿在域内设外事驻寨收你为附属。" % [chosen.name, envoy_tag, master_note],
 		"sect_data": chosen.duplicate(true),
 		"choices": [
 			{"id": "affiliate", "label": "奉礼成为【%s】附属（驻寨护法 · 年贡换丹药传承）" % chosen.name},
@@ -391,11 +398,13 @@ static func build_minor_sect_encounter(era: int, player_grade: int, subordinate_
 	if candidates.is_empty():
 		return {}
 	var chosen: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
+	var m_master := SectRosterSystem.get_sect_master(chosen)
+	var master_str := ("%s【%s】" % [String(m_master.get("role_title", "掌门")), String(m_master.get("name", ""))]) if not m_master.is_empty() else "掌门"
 	return {
 		"id": "minor_sect_%d" % rng.randi_range(1000, 9999),
 		"kind": "minor_sect_envoy",
 		"title": "末流小派求附 · %s（%s）" % [String(chosen.get("name", "")), String(chosen.get("grade_label", "地方小派"))],
-		"story": "%s掌门遣使携礼来访，愿奉贵宗为主，年年纳贡并听候差遣！" % String(chosen.get("name", "")),
+		"story": "%s%s遣使携礼来访，愿奉贵宗为主，年年纳贡并听候差遣！" % [String(chosen.get("name", "")), master_str],
 		"sect_data": chosen.duplicate(true),
 		"choices": [
 			{"id": "recruit_minor", "label": "准其归附：收编【%s】为下属宗门（岁贡 · 差事）" % String(chosen.get("name", ""))},

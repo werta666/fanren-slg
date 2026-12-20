@@ -1114,6 +1114,57 @@ func _open_building_popup(b: Dictionary) -> void:
 			vbox.add_child(btn_act)
 
 	elif bid == "sect_embassy" or bid == "hall_mingpai":
+		const REGION_TO_SECT := {
+			"sect_qingyun_market": "sect_qingyun",
+			"sect_baicao_valley": "sect_baicao",
+			"sect_taixu_fair": "sect_taixu",
+		}
+		var linked_sid := String(REGION_TO_SECT.get(region_id, ""))
+		if not linked_sid.is_empty() and gs and gs.has_method("get_sect_roster"):
+			var roster: Array = gs.call("get_sect_roster", linked_sid)
+			if not roster.is_empty():
+				var r_hdr := Label.new()
+				r_hdr.text = "本宗驻市核心名录（宗主 · 长老 · 天骄）"
+				r_hdr.add_theme_font_size_override("font_size", 12)
+				r_hdr.add_theme_color_override("font_color", XianxiaTheme.GOLD_BRIGHT)
+				vbox.add_child(r_hdr)
+				for npc_v in roster:
+					if not (npc_v is Dictionary):
+						continue
+					var npc: Dictionary = npc_v
+					var nrow := HBoxContainer.new()
+					nrow.add_theme_constant_override("separation", 6)
+					vbox.add_child(nrow)
+					var nlbl := Label.new()
+					nlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					nlbl.text = "[%s] %s · %s · 战%d · %s" % [
+						String(npc.get("role_title", "长老")),
+						String(npc.get("name", "")),
+						String(npc.get("realm_name", "")),
+						int(npc.get("power", 0)),
+						String(npc.get("manual_name", "")),
+					]
+					nlbl.add_theme_font_size_override("font_size", 11)
+					nlbl.add_theme_color_override("font_color", XianxiaTheme.TEXT_PRIMARY)
+					nrow.add_child(nlbl)
+					var nid := String(npc.get("id", ""))
+					var btn_v := Button.new()
+					btn_v.text = "拜访"
+					btn_v.custom_minimum_size = Vector2(56, 22)
+					btn_v.add_theme_font_size_override("font_size", 10)
+					XianxiaTheme.apply_compact_button_variant(btn_v, "jade")
+					var sid_v := linked_sid
+					var nid_v := nid
+					btn_v.pressed.connect(func() -> void:
+						if gs and gs.has_method("interact_sect_npc"):
+							var res: Dictionary = gs.call("interact_sect_npc", sid_v, nid_v, "visit")
+							var ok := bool(res.get("ok", false))
+							feedback.text = str(res.get("message", "拜访完成"))
+							feedback.add_theme_color_override("font_color", XianxiaTheme.JADE if ok else XianxiaTheme.CINNABAR)
+							feedback.visible = true
+					)
+					nrow.add_child(btn_v)
+
 		var travels_v: Variant = gs.get("active_travels") if gs else []
 		var travels: Array = travels_v if travels_v is Array else []
 		var local_travels: Array = []

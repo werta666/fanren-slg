@@ -4,6 +4,7 @@ class_name RealmStatsSystem
 ## from cultivation realm + equipped/foundation manual multipliers.
 
 const RealmData := preload("res://scripts/data/realm_data.gd")
+const ManualRegistry := preload("res://scripts/systems/manual_registry.gd")
 
 
 static func _lookup_manual(manual_id: String, manuals_catalog: Dictionary) -> Dictionary:
@@ -12,10 +13,7 @@ static func _lookup_manual(manual_id: String, manuals_catalog: Dictionary) -> Di
 	if not manuals_catalog.is_empty() and manuals_catalog.has(manual_id):
 		var v: Variant = manuals_catalog[manual_id]
 		return v if v is Dictionary else {}
-	if GameData != null and GameData.MANUALS.has(manual_id):
-		var gv: Variant = GameData.MANUALS[manual_id]
-		return gv if gv is Dictionary else {}
-	return {}
+	return ManualRegistry.get_manual(manual_id, 0)
 
 
 static func resolve_manual_mults(resident: Dictionary, manuals_catalog: Dictionary = {}) -> Dictionary:

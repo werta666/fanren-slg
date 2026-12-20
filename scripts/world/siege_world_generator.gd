@@ -6,6 +6,7 @@ const WorldAtlasDataScript := preload("res://scripts/data/world_atlas_data.gd")
 const BuildingDataScript := preload("res://scripts/data/building_data.gd")
 const MortalMilitaryDataScript := preload("res://scripts/data/mortal_military_data.gd")
 const SiegeCampaignSystemScript := preload("res://scripts/systems/siege_campaign_system.gd")
+const SectRosterSystemScript := preload("res://scripts/systems/sect_roster_system.gd")
 
 const MAP_SIZE: int = 44
 
@@ -189,24 +190,47 @@ static func generate_siege(gs: Node, target_kind: String, target_id: String, squ
 			"atk": 28.0, "range_tiles": 2.0, "aoe": false, "wall_mult": 1.2, "speed": 3.4, "cd": 0.0,
 		})
 
-	# Spawn Enemy Garrison + Commander Boss
+	# Spawn Enemy Garrison + Named Sect Elders/Prodigies + Commander Boss
 	var enemies: Array[Dictionary] = []
+	var sect_boss_name := "护山大长老" if biome == "immortal_sect_peak" else ("守城统领" if biome == "grand_river_city" else "寨主头领")
+	var named_elites: Array[Dictionary] = []
+	if target_kind == "rival_sect" and gs != null and gs.has_method("find_universe_sect"):
+		var target_sect: Dictionary = gs.call("find_universe_sect", target_id)
+		if not target_sect.is_empty():
+			var s_master := SectRosterSystemScript.get_sect_master(target_sect)
+			if not s_master.is_empty():
+				sect_boss_name = "%s·%s(%s)" % [String(s_master.get("role_title", "宗主")), String(s_master.get("name", "")), String(s_master.get("realm_name", ""))]
+			for eld in SectRosterSystemScript.get_sect_elders(target_sect):
+				named_elites.append(eld)
+			for prd in SectRosterSystemScript.get_sect_prodigies(target_sect):
+				named_elites.append(prd)
+
 	var guard_count: int = clampi(4 + int(garrison_pow / 120.0), 4, 10)
 	var e_hp: float = maxf(95.0, garrison_pow * 0.65)
 	var e_atk: float = maxf(12.0, garrison_pow * 0.09)
 	for gi in range(guard_count):
 		var egx: float = float(14 + (gi % 5) * 4)
 		var egy: float = float(21 - int(gi / 5) * 5)
+		var g_name := "护宗剑侍" if biome == "immortal_sect_peak" else ("重甲城卫" if biome == "grand_river_city" else "守寨兵卒")
+		var g_sheet := "wandering_cultivator" if biome == "immortal_sect_peak" else "militia"
+		var g_hp := e_hp
+		var g_atk := e_atk
+		if gi < named_elites.size():
+			var enpc: Dictionary = named_elites[gi]
+			g_name = "%s·%s(%s)" % [String(enpc.get("role_title", "长老")), String(enpc.get("name", "")), String(enpc.get("realm_name", ""))]
+			g_sheet = "elder" if String(enpc.get("role", "")) in ["grand_elder", "elder"] else "cultivator"
+			g_hp = roundf(e_hp * 1.18)
+			g_atk = roundf(e_atk * 1.15)
 		enemies.append({
 			"uid": 5000 + gi,
-			"name": "护宗剑侍" if biome == "immortal_sect_peak" else ("重甲城卫" if biome == "grand_river_city" else "守寨兵卒"),
-			"sheet": "wandering_cultivator" if biome == "immortal_sect_peak" else "militia",
+			"name": g_name,
+			"sheet": g_sheet,
 			"is_boss": false,
 			"gx": egx,
 			"gy": egy,
-			"hp": e_hp,
-			"max_hp": e_hp,
-			"atk": e_atk,
+			"hp": g_hp,
+			"max_hp": g_hp,
+			"atk": g_atk,
 			"range_tiles": 2.8 if biome == "immortal_sect_peak" else 1.8,
 			"speed": 2.5,
 			"cd": 0.0,
@@ -214,7 +238,7 @@ static func generate_siege(gs: Node, target_kind: String, target_id: String, squ
 
 	enemies.append({
 		"uid": 5999,
-		"name": "护山大长老" if biome == "immortal_sect_peak" else ("守城统领" if biome == "grand_river_city" else "寨主头领"),
+		"name": sect_boss_name,
 		"sheet": "elder" if biome == "immortal_sect_peak" else "gentry",
 		"is_boss": true,
 		"gx": float(mid),
