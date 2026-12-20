@@ -377,6 +377,8 @@ func _create_building_row(cfg: Dictionary) -> Control:
 	var yld := float(cfg.get("yield_bonus", 0.0))
 	if spd > 1.01 or yld > 0.0:
 		meta_parts.append("采速%.1fx·产出+%d%%" % [maxf(1.0, spd), int(round(yld * 100.0))])
+	if bool(cfg.get("wall_connector", false)):
+		meta_parts.append("可接墙")
 	if not tech_req.is_empty():
 		meta_parts.append(("技艺已通" if tech_ok else "需技艺:" + GameData.get_tech_cn(tech_req)))
 

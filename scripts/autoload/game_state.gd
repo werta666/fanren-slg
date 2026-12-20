@@ -777,11 +777,13 @@ func plot_block_reason(g: Vector2i, ignore_uid: int = -1, allow_unexplored: bool
 				return "该地块已有聚落"
 	return ""
 
-func _footprint_block_reason(bid: String, origin: Vector2i, sprite: String, ignore_uid: int = -1) -> String:
+func _footprint_block_reason(bid: String, origin: Vector2i, sprite: String, ignore_uid: int = -1, check_clearance: bool = true) -> String:
 	for fp in GameData.PlacementValidator.get_footprint(bid, origin, sprite):
 		var reason := plot_block_reason(fp, ignore_uid)
 		if not reason.is_empty():
 			return reason
+	if check_clearance and GameData.PlacementValidator.is_clearance_blocked(self, bid, origin, sprite, ignore_uid):
+		return "距相邻建筑过近，需留出一格空地间隙"
 	return ""
 
 func can_place_building(building_id: String, grid_pos: Vector2i) -> Dictionary:
@@ -1349,7 +1351,15 @@ func transmute_building(uid: int, target_id: String, free: bool = false) -> bool
 	var dst_cfg := GameData.get_building(target_id)
 	if dst_cfg.is_empty():
 		return false
-	var reason := _footprint_block_reason(target_id, b.grid_pos, String(dst_cfg.get("sprite", "")), uid)
+	var dst_sprite := String(dst_cfg.get("sprite", ""))
+	var src_footprint: Array[Vector2i] = GameData.PlacementValidator.get_footprint(
+			String(b.get("id", "")), b.grid_pos, String(src_cfg.get("sprite", "")))
+	var footprint_grew := false
+	for fp in GameData.PlacementValidator.get_footprint(target_id, b.grid_pos, dst_sprite):
+		if not src_footprint.has(fp):
+			footprint_grew = true
+			break
+	var reason := _footprint_block_reason(target_id, b.grid_pos, dst_sprite, uid, footprint_grew)
 	if not reason.is_empty():
 		log_message.emit(reason, "warn")
 		return false

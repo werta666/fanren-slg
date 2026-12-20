@@ -3,6 +3,7 @@ class_name PlacementValidator
 ## Shared footprint and placement checks for the playable meadow.
 
 const BuildingDataScript := preload("res://scripts/data/building_data.gd")
+const CLEARANCE_RADIUS := 1
 
 const LARGE_BUILDINGS: Array[String] = [
 	"gentry_manor", "ancestral_hall",
@@ -45,6 +46,72 @@ static func get_footprint(bid: String, origin: Vector2i, sprite_key: String = ""
 
 static func get_npc_settlement_footprint(origin: Vector2i) -> Array[Vector2i]:
 	return [origin, origin + Vector2i(1, 0), origin + Vector2i(0, 1), origin + Vector2i(1, 1)]
+
+
+static func is_wall_building(bid: String) -> bool:
+	return bool(BuildingDataScript.BUILDINGS.get(bid, {}).get("is_wall", false))
+
+
+static func get_clearance_cells(bid: String, origin: Vector2i, sprite_key: String = "") -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if is_wall_building(bid):
+		return cells
+	var footprint := get_footprint(bid, origin, sprite_key)
+	var seen: Dictionary = {}
+	for fp in footprint:
+		seen[fp] = true
+	for fp in footprint:
+		for oy in range(-CLEARANCE_RADIUS, CLEARANCE_RADIUS + 1):
+			for ox in range(-CLEARANCE_RADIUS, CLEARANCE_RADIUS + 1):
+				var g := fp + Vector2i(ox, oy)
+				if not seen.has(g):
+					seen[g] = true
+					cells.append(g)
+	return cells
+
+
+static func _is_footprint_too_close(footprint: Array[Vector2i], candidate: Dictionary) -> bool:
+	for fp in footprint:
+		for oy in range(-CLEARANCE_RADIUS, CLEARANCE_RADIUS + 1):
+			for ox in range(-CLEARANCE_RADIUS, CLEARANCE_RADIUS + 1):
+				if candidate.has(fp + Vector2i(ox, oy)):
+					return true
+	return false
+
+
+static func is_clearance_blocked(game_state: Node, bid: String, origin: Vector2i, sprite_key: String = "", ignore_uid: int = -1) -> bool:
+	if game_state == null or is_wall_building(bid):
+		return false
+	var candidate: Dictionary = {}
+	for fp in get_footprint(bid, origin, sprite_key):
+		candidate[fp] = true
+	for b in game_state.buildings:
+		if int(b.get("uid", -1)) == ignore_uid:
+			continue
+		var bbid := String(b.get("id", ""))
+		if is_wall_building(bbid):
+			continue
+		var bpos: Vector2i = b.get("grid_pos", Vector2i.ZERO)
+		var bspr := String(BuildingDataScript.BUILDINGS.get(bbid, {}).get("sprite", ""))
+		if _is_footprint_too_close(get_footprint(bbid, bpos, bspr), candidate):
+			return true
+	for s in game_state.npc_settlements:
+		if not (s is Dictionary) or String(s.get("stance", "neutral")) == "annexed":
+			continue
+		var sg: Vector2i = s.get("grid_pos", Vector2i.ZERO)
+		if _is_footprint_too_close(get_npc_settlement_footprint(sg), candidate):
+			return true
+		for sat in s.get("buildings", []):
+			if not (sat is Dictionary):
+				continue
+			var sat_id := String(sat.get("id", "hut"))
+			if is_wall_building(sat_id):
+				continue
+			var soff: Vector2i = sat.get("offset", Vector2i.ZERO)
+			var sat_spr := String(BuildingDataScript.BUILDINGS.get(sat_id, {}).get("sprite", ""))
+			if _is_footprint_too_close(get_footprint(sat_id, sg + soff, sat_spr), candidate):
+				return true
+	return false
 
 
 static func collect_structure_occupied_cells(game_state: Node) -> Dictionary:

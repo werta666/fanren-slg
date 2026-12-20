@@ -15,11 +15,11 @@
                     "#d14d3a"
                 ],
     "counts":  {
-                   "total":  274,
+                   "total":  279,
                    "ui":  32,
                    "tiles":  22,
                    "props":  31,
-                   "sprites":  109,
+                   "sprites":  114,
                    "icons":  69,
                    "audio":  11
                },
@@ -3993,7 +3993,7 @@
                        "technical":  {
                                          "dimensions":  "128x128",
                                          "alpha":  true,
-                                         "color_count":  22,
+                                         "color_count":  34,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -4006,16 +4006,16 @@
                                         ],
                        "source":  {
                                       "kind":  "ai-generated-pixel-art",
-                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
                                       "creator":  "ai-assistant",
-                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "created_at":  "2026-12-20T00:00:00Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (cave.png)"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
+                                            "in_engine_reviewed":  true,
                                             "technical_checks_passed":  true,
                                             "approved_by":  "ai-assistant"
                                         }
@@ -4389,7 +4389,7 @@
                        "technical":  {
                                          "dimensions":  "128x128",
                                          "alpha":  true,
-                                         "color_count":  23,
+                                         "color_count":  16,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -4402,16 +4402,16 @@
                                         ],
                        "source":  {
                                       "kind":  "ai-generated-pixel-art",
-                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
                                       "creator":  "ai-assistant",
-                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "created_at":  "2026-12-20T00:00:00Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (city.png)"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
+                                            "in_engine_reviewed":  true,
                                             "technical_checks_passed":  true,
                                             "approved_by":  "ai-assistant"
                                         }
@@ -5541,7 +5541,7 @@
                        "technical":  {
                                          "dimensions":  "128x128",
                                          "alpha":  true,
-                                         "color_count":  19,
+                                         "color_count":  37,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -5554,16 +5554,16 @@
                                         ],
                        "source":  {
                                       "kind":  "ai-generated-pixel-art",
-                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
                                       "creator":  "ai-assistant",
-                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "created_at":  "2026-12-20T00:00:00Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (sect.png)"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
+                                            "in_engine_reviewed":  true,
                                             "technical_checks_passed":  true,
                                             "approved_by":  "ai-assistant"
                                         }
@@ -6045,7 +6045,7 @@
                        "technical":  {
                                          "dimensions":  "128x128",
                                          "alpha":  true,
-                                         "color_count":  21,
+                                         "color_count":  11,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -6058,16 +6058,16 @@
                                         ],
                        "source":  {
                                       "kind":  "ai-generated-pixel-art",
-                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
                                       "creator":  "ai-assistant",
-                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "created_at":  "2026-12-20T00:00:00Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (town.png)"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
+                                            "in_engine_reviewed":  true,
                                             "technical_checks_passed":  true,
                                             "approved_by":  "ai-assistant"
                                         }
@@ -6441,7 +6441,7 @@
                        "technical":  {
                                          "dimensions":  "128x128",
                                          "alpha":  true,
-                                         "color_count":  30,
+                                         "color_count":  18,
                                          "anchor":  "bottom-center",
                                          "frames":  1,
                                          "filtering":  "nearest"
@@ -6454,16 +6454,16 @@
                                         ],
                        "source":  {
                                       "kind":  "ai-generated-pixel-art",
-                                      "url_or_tool":  "GenerateImage + PowerShell System.Drawing post-process",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
                                       "creator":  "ai-assistant",
-                                      "created_at":  "2026-12-10T00:00:00Z",
+                                      "created_at":  "2026-12-20T00:00:00Z",
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
-                                      "prompt_or_source_record":  "wall sprite prompt + chroma key / area downsample / k-means palette"
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (village.png)"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,
-                                            "in_engine_reviewed":  false,
+                                            "in_engine_reviewed":  true,
                                             "technical_checks_passed":  true,
                                             "approved_by":  "ai-assistant"
                                         }
@@ -9739,6 +9739,186 @@
                                       "license":  "Project Original (CC0-compatible internal asset)",
                                       "attribution":  "",
                                       "prompt_or_source_record":  "design/ui_redraw_preview/generator/build_assets.js"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  true,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  ""
+                                        }
+                   },
+                   {
+                       "id":  "bldg_village_wall_atlas",
+                       "category":  "sprites",
+                       "role":  "16-mask isometric wall connection atlas",
+                       "path":  "assets/sprites/generated_wall_masks/bldg_village_wall_atlas.png",
+                       "status":  "draft",
+                       "technical":  {
+                                         "dimensions":  "512x512 (4x4 tiles, each 128x128)",
+                                         "alpha":  true,
+                                         "color_count":  18,
+                                         "anchor":  "(64, 104) per 128x128 tile",
+                                         "frames":  16,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-20T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (village.png)"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  true,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  ""
+                                        }
+                   },
+                   {
+                       "id":  "bldg_town_wall_atlas",
+                       "category":  "sprites",
+                       "role":  "16-mask isometric wall connection atlas",
+                       "path":  "assets/sprites/generated_wall_masks/bldg_town_wall_atlas.png",
+                       "status":  "draft",
+                       "technical":  {
+                                         "dimensions":  "512x512 (4x4 tiles, each 128x128)",
+                                         "alpha":  true,
+                                         "color_count":  11,
+                                         "anchor":  "(64, 104) per 128x128 tile",
+                                         "frames":  16,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-20T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (town.png)"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  true,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  ""
+                                        }
+                   },
+                   {
+                       "id":  "bldg_city_wall_atlas",
+                       "category":  "sprites",
+                       "role":  "16-mask isometric wall connection atlas",
+                       "path":  "assets/sprites/generated_wall_masks/bldg_city_wall_atlas.png",
+                       "status":  "draft",
+                       "technical":  {
+                                         "dimensions":  "512x512 (4x4 tiles, each 128x128)",
+                                         "alpha":  true,
+                                         "color_count":  16,
+                                         "anchor":  "(64, 104) per 128x128 tile",
+                                         "frames":  16,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-20T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (city.png)"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  true,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  ""
+                                        }
+                   },
+                   {
+                       "id":  "bldg_cave_wall_atlas",
+                       "category":  "sprites",
+                       "role":  "16-mask isometric wall connection atlas",
+                       "path":  "assets/sprites/generated_wall_masks/bldg_cave_wall_atlas.png",
+                       "status":  "draft",
+                       "technical":  {
+                                         "dimensions":  "512x512 (4x4 tiles, each 128x128)",
+                                         "alpha":  true,
+                                         "color_count":  34,
+                                         "anchor":  "(64, 104) per 128x128 tile",
+                                         "frames":  16,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-20T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (cave.png)"
+                                  },
+                       "verification":  {
+                                            "native_scale_reviewed":  true,
+                                            "in_engine_reviewed":  true,
+                                            "technical_checks_passed":  true,
+                                            "approved_by":  ""
+                                        }
+                   },
+                   {
+                       "id":  "bldg_sect_wall_atlas",
+                       "category":  "sprites",
+                       "role":  "16-mask isometric wall connection atlas",
+                       "path":  "assets/sprites/generated_wall_masks/bldg_sect_wall_atlas.png",
+                       "status":  "draft",
+                       "technical":  {
+                                         "dimensions":  "512x512 (4x4 tiles, each 128x128)",
+                                         "alpha":  true,
+                                         "color_count":  40,
+                                         "anchor":  "(64, 104) per 128x128 tile",
+                                         "frames":  16,
+                                         "filtering":  "nearest"
+                                     },
+                       "visual_locks":  [
+                                            "palette",
+                                            "silhouette",
+                                            "proportions",
+                                            "light-direction"
+                                        ],
+                       "source":  {
+                                      "kind":  "ai-generated-pixel-art",
+                                      "url_or_tool":  "gpt-image-2.5-flare (1024x1024, auto) + Perfect Pixel 0.1.4 + tools/bake_wall_atlases.py",
+                                      "creator":  "ai-assistant",
+                                      "created_at":  "2026-12-20T00:00:00Z",
+                                      "license":  "Project Original (CC0-compatible internal asset)",
+                                      "attribution":  "",
+                                      "prompt_or_source_record":  "output/imagegen/walls/jobs.jsonl (sect.png)"
                                   },
                        "verification":  {
                                             "native_scale_reviewed":  true,

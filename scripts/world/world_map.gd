@@ -110,6 +110,7 @@ var _last_painted_road_grid: Vector2i = Vector2i(-999, -999)
 var _wall_dragging: bool = false
 var _wall_drag_start: Vector2i = Vector2i(-999, -999)
 var _wall_drag_cells: Array[Vector2i] = []
+var _wall_preview_cells: Dictionary = {}
 var selected_building_uid: int = -1
 var hover_grid: Vector2i = Vector2i(-1, -1)
 var hover_resource_uid: int = -1
@@ -539,6 +540,7 @@ func _building_base_offset(tex: Texture2D, fallback_h: float, is_large: bool) ->
 
 
 func _rebuild_structure_occupied_cells() -> void:
+	_show_wall_preview({})
 	var previous := _structure_occupied_cells
 	_structure_occupied_cells = PlacementValidatorScript.collect_structure_occupied_cells(GameState)
 	# Only changed footprints affect navigation or hide/reveal resource props.
@@ -588,23 +590,20 @@ func get_building_footprint(bid: String, origin: Vector2i) -> Array[Vector2i]:
 
 
 func _is_wall_at(g: Vector2i) -> bool:
+	if not _structure_occupied_cells.has(g):
+		return false
 	var b: Dictionary = GameState.get_building_at(g)
 	if b.is_empty():
 		return false
-	return bool(GameData.get_building(String(b.get("id", ""))).get("is_wall", false))
+	var cfg: Dictionary = GameData.get_building(String(b.get("id", "")))
+	# A wall segment can join a ranged defense structure at any occupied cell.
+	# Large buildings are resolved by get_building_at for each of their four
+	# footprint cells, so a gate or tower gets connections on every edge.
+	return bool(cfg.get("is_wall", false)) or bool(cfg.get("wall_connector", false))
 
 
 func get_wall_mask_at(g: Vector2i) -> int:
-	var mask := 0
-	if _is_wall_at(g + Vector2i(1, 0)):
-		mask |= 1
-	if _is_wall_at(g + Vector2i(-1, 0)):
-		mask |= 2
-	if _is_wall_at(g + Vector2i(0, 1)):
-		mask |= 4
-	if _is_wall_at(g + Vector2i(0, -1)):
-		mask |= 8
-	return mask
+	return get_wall_mask_preview(g, {})
 
 
 func get_wall_tex(sprite_key: String, mask: int) -> Texture2D:
@@ -615,14 +614,65 @@ func get_wall_sprite_offset(sprite_key: String) -> Vector2:
 	return WallSpritesScript.get_sprite_offset(sprite_key)
 
 
+func _sync_wall_joins(b: Dictionary, preview: Dictionary = {}) -> void:
+	# Extend into the transparent margins of a tower, behind its artwork.
+	# A 2x2 footprint has two lateral cells. Its other two cells already
+	# meet the middle of the facade, including the arch of the gate.
+	var root: Node2D = _building_nodes.get(b.uid)
+	if not is_instance_valid(root):
+		return
+	var sprite: Sprite2D = root.get_node("Sprite")
+	var large := _is_building_large(b.id)
+	for dir: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
+		var right := dir.x > dir.y
+		var edge: Vector2i = b.grid_pos
+		if large:
+			edge += Vector2i.RIGHT if right else Vector2i.DOWN
+		var planned := preview.has(edge + dir)
+		var bid := build_mode_id if planned else String(GameState.get_building_at(edge + dir).get("id", ""))
+		var cfg := GameData.get_building(bid)
+		var link_name := "WallJoin_%d_%d" % [dir.x, dir.y]
+		var link := sprite.get_node_or_null(link_name) as Sprite2D
+		if not cfg.get("is_wall", false):
+			if link:
+				link.free()
+			continue
+		if not link:
+			link = Sprite2D.new()
+			link.name = link_name
+			link.show_behind_parent = true
+			link.centered = false
+			sprite.add_child(link)
+		link.texture = WallSpritesScript.get_tex(cfg.sprite, 3 if dir.x else 12)
+		link.modulate.a = 0.78 if planned else 1.0
+		link.position = grid_to_world_elevated(edge) - root.position - WallSpritesScript.ANCHOR
+		# A small guard post only needs the outer portion of the adjoining
+		# tile. Keep the opening between its supports clear.
+		link.region_enabled = not large
+		if not large:
+			var width := WallSpritesScript.ANCHOR.x - 8.0
+			var start := WallSpritesScript.CANVAS - width if right else 0.0
+			link.region_rect = Rect2(start, 0, width, WallSpritesScript.CANVAS)
+			link.position.x += start
+
+
 func _refresh_walls_around(g: Vector2i) -> void:
-	for off in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		var b: Dictionary = GameState.get_building_at(g + off)
-		if b.is_empty():
-			continue
-		if not bool(GameData.get_building(String(b.get("id", ""))).get("is_wall", false)):
-			continue
-		_spawn_or_update_building_node(b, false)
+	# A 2x2 gate or tower can have walls on all four sides.  The -1..2
+	# neighbourhood covers the full footprint perimeter and also refreshes
+	# existing wall neighbours whose masks changed when the anchor appeared or
+	# was removed.
+	var refreshed := {}
+	for oy in range(-1, 3):
+		for ox in range(-1, 3):
+			var b: Dictionary = GameState.get_building_at(g + Vector2i(ox, oy))
+			if b.is_empty() or refreshed.has(b.uid):
+				continue
+			refreshed[b.uid] = true
+			var cfg: Dictionary = GameData.get_building(String(b.get("id", "")))
+			if cfg.get("wall_connector", false):
+				_sync_wall_joins(b)
+			elif cfg.get("is_wall", false):
+				_spawn_or_update_building_node(b, false)
 
 
 func is_tile_walkable(g: Vector2i) -> bool:
@@ -1965,6 +2015,7 @@ func _is_wall_build_mode() -> bool:
 
 
 func _reset_wall_drag() -> void:
+	_show_wall_preview({})
 	_wall_dragging = false
 	_wall_drag_start = Vector2i(-999, -999)
 	_wall_drag_cells = []
@@ -1988,6 +2039,53 @@ func _wall_line_cells(from_grid: Vector2i, to_grid: Vector2i) -> Array[Vector2i]
 func _update_wall_drag(grid_pos: Vector2i) -> void:
 	_wall_drag_cells = _wall_line_cells(_wall_drag_start, grid_pos)
 	ghost_layer.queue_redraw()
+
+
+func get_wall_preview_cells(bid: String, cells: Array) -> Dictionary:
+	# Follow placement order before sorting for drawing. Blocked cells
+	# use no materials and must not give their neighbours false connections.
+	var cost: Dictionary = GameData.get_building(bid).get("cost", {})
+	var available := cells.size()
+	for key in cost:
+		if cost[key] > 0:
+			available = mini(available, floori(float(GameState.resources.get(key, 0)) / float(cost[key])))
+	var planned := {}
+	for cell in cells:
+		if planned.size() >= available:
+			break
+		if PlacementValidatorScript.validate_building_placement(self, GameState, bid, cell).get("ok", false):
+			planned[cell] = true
+	return planned
+
+
+func _show_wall_preview(planned: Dictionary) -> void:
+	# Reconnect real neighbours to the ghost, including the part hidden
+	# behind a tower. Revisiting the previous neighbours also undoes a drag.
+	if planned == _wall_preview_cells:
+		return
+	var changed := _wall_preview_cells.duplicate()
+	changed.merge(planned)
+	_wall_preview_cells = planned
+	var updated := {}
+	for cell: Vector2i in changed:
+		for dir: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
+			var pos := cell + dir
+			if not _structure_occupied_cells.has(pos):
+				continue
+			var b := GameState.get_building_at(pos)
+			if b.is_empty() or updated.has(b.uid) or not _building_nodes.has(b.uid):
+				continue
+			updated[b.uid] = true
+			var cfg := GameData.get_building(b.id)
+			if cfg.get("wall_connector", false):
+				_sync_wall_joins(b, planned)
+			elif cfg.get("is_wall", false):
+				var root: Node2D = _building_nodes[b.uid]
+				var sprite: Sprite2D = root.get_node("Sprite")
+				sprite.texture = get_wall_tex(cfg.sprite, get_wall_mask_preview(pos, planned))
+				var cast_shadow := root.get_node_or_null("CastShadow") as Sprite2D
+				if cast_shadow != null:
+					cast_shadow.texture = sprite.texture
 
 
 func get_wall_mask_preview(g: Vector2i, extra: Dictionary) -> int:
@@ -2411,6 +2509,8 @@ func _sync_all_buildings() -> void:
 
 	for b in GameState.buildings:
 		_spawn_or_update_building_node(b, false)
+		if GameData.get_building(b.id).get("wall_connector", false):
+			_sync_wall_joins(b)
 
 
 func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
@@ -2423,7 +2523,7 @@ func _spawn_or_update_building_node(b: Dictionary, animate: bool) -> void:
 	var is_under := bool(b.get("under_construction", false))
 	var is_wall := bool(cfg.get("is_wall", false))
 	var fb_sz := Vector2i(160, 160) if is_large else Vector2i(128, 128)
-	var tex: Texture2D = WallSpritesScript.get_tex(sprite_key, get_wall_mask_at(b.grid_pos)) if is_wall else _get_sprite_tex(sprite_key, elem_col, fb_sz)
+	var tex: Texture2D = WallSpritesScript.get_tex(sprite_key, get_wall_mask_preview(b.grid_pos, _wall_preview_cells)) if is_wall else _get_sprite_tex(sprite_key, elem_col, fb_sz)
 	var b_level := maxi(1, int(b.get("level", 1)))
 
 	var root: Node2D
@@ -4624,11 +4724,16 @@ func _dispatch_nearby_assist_cultivators(b: Dictionary) -> void:
 func _on_building_updated(b: Dictionary) -> void:
 	var uid := int(b.get("uid", -1))
 	var prev_node: Node2D = _building_nodes.get(uid, null)
+	var previous_id := String(prev_node.get_meta("footprint_id", "")) if is_instance_valid(prev_node) else ""
+	var previous_pos: Vector2i = prev_node.get_meta("footprint_pos", b.get("grid_pos", Vector2i.ZERO)) if is_instance_valid(prev_node) else b.get("grid_pos", Vector2i.ZERO)
+	var current_id := String(b.get("id", ""))
+	var current_pos: Vector2i = b.get("grid_pos", Vector2i.ZERO)
+	var footprint_changed := (not is_instance_valid(prev_node)
+			or previous_id != current_id
+			or previous_pos != current_pos)
 	# Progress and staff updates are frequent. Only transmutation or relocation
 	# can change an existing building's footprint.
-	if (not is_instance_valid(prev_node)
-			or prev_node.get_meta("footprint_id", "") != b.id
-			or prev_node.get_meta("footprint_pos", Vector2i.ZERO) != b.grid_pos):
+	if footprint_changed:
 		_rebuild_structure_occupied_cells()
 	var was_under := bool(prev_node.get_meta("under_construction", false)) if is_instance_valid(prev_node) else false
 	var prev_lvl := int(prev_node.get_meta("last_level", 1)) if is_instance_valid(prev_node) else 1
@@ -4638,6 +4743,14 @@ func _on_building_updated(b: Dictionary) -> void:
 	var upgraded_now := (not now_under) and now_lvl > prev_lvl
 
 	_spawn_or_update_building_node(b, finished_now or upgraded_now)
+	if footprint_changed:
+		if previous_id != current_id and GameData.get_building(previous_id).get("wall_connector", false):
+			for link in prev_node.get_node("Sprite").get_children():
+				if link.name.begins_with("WallJoin_"):
+					link.free()
+		_refresh_walls_around(previous_pos)
+		if previous_pos != current_pos:
+			_refresh_walls_around(current_pos)
 	if (not was_under) and now_under:
 		_dispatch_nearby_assist_cultivators(b)
 	if finished_now:
@@ -5307,6 +5420,7 @@ func _draw() -> void:
 		return
 	var g: Vector2i = world_map.get("hover_grid")
 	if not bool(world_map.call("is_in_bounds", g)):
+		world_map.call("_show_wall_preview", {})
 		return
 
 	var hw: float = 48.0
@@ -5345,6 +5459,25 @@ func _draw() -> void:
 	var fill_col := Color(0.243, 0.659, 0.557, 0.45) if valid else Color(0.820, 0.302, 0.227, 0.45)
 	var border_col := Color("#3ea88e") if valid else Color("#d14d3a")
 
+	var cfg: Dictionary = GameData.get_building(bmode)
+	var elem := String(cfg.get("elem", "土"))
+	var is_large_g: bool = bool(world_map.call("_is_building_large", bmode))
+	var is_wall_g: bool = bool(cfg.get("is_wall", false))
+	if not is_wall_g:
+		var clear_cells: Array = PlacementValidatorScript.get_clearance_cells(bmode, g, String(cfg.get("sprite", "")))
+		var clear_fill := Color(0.243, 0.659, 0.557, 0.10) if valid else Color(0.820, 0.302, 0.227, 0.10)
+		var clear_border := Color(0.243, 0.659, 0.557, 0.55) if valid else Color(0.820, 0.302, 0.227, 0.55)
+		for cc in clear_cells:
+			var cpos: Vector2 = world_map.call("grid_to_world_elevated", cc)
+			var cdiamond := PackedVector2Array([
+				cpos + Vector2(0.0, -hh),
+				cpos + Vector2(hw, 0.0),
+				cpos + Vector2(0.0, hh),
+				cpos + Vector2(-hw, 0.0),
+			])
+			draw_colored_polygon(cdiamond, clear_fill)
+			draw_polyline(PackedVector2Array([cdiamond[0], cdiamond[1], cdiamond[2], cdiamond[3], cdiamond[0]]), clear_border, 1.2)
+
 	for fp in fp_list:
 		var fc: Vector2 = world_map.call("grid_to_world_elevated", fp)
 		var diamond := PackedVector2Array([
@@ -5356,27 +5489,20 @@ func _draw() -> void:
 		draw_colored_polygon(diamond, fill_col)
 		draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), border_col, 2.2)
 
-	var cfg: Dictionary = GameData.get_building(bmode)
-	var elem := String(cfg.get("elem", "土"))
-	var is_large_g: bool = bool(world_map.call("_is_building_large", bmode))
-	var is_wall_g: bool = bool(cfg.get("is_wall", false))
 	if is_wall_g:
 		var drag_cells: Array = world_map.get("_wall_drag_cells")
 		var is_dragging: bool = drag_cells.size() > 1
 		var cell_list: Array = drag_cells.duplicate() if not drag_cells.is_empty() else [g]
+		var cost_w: Dictionary = cfg.get("cost", {})
+		var cell_set: Dictionary = world_map.call("get_wall_preview_cells", bmode, cell_list)
+		world_map.call("_show_wall_preview", cell_set)
+		var ok_count := cell_set.size()
 		cell_list.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a.x + a.y) < (b.x + b.y))
-		var cell_set := {}
-		for c in cell_list:
-			cell_set[c] = true
-		var ok_count := 0
 		var sprite_key_w := String(cfg.get("sprite", ""))
 		var w_off: Vector2 = world_map.call("get_wall_sprite_offset", sprite_key_w)
 		for c in cell_list:
 			var cpos: Vector2 = world_map.call("grid_to_world_elevated", c)
-			var ccheck: Dictionary = PlacementValidatorScript.validate_building_placement(world_map, GameState, bmode, c)
-			var cvalid: bool = bool(ccheck.get("ok", false))
-			if cvalid:
-				ok_count += 1
+			var cvalid := cell_set.has(c)
 			if is_dragging:
 				var cdiamond := PackedVector2Array([
 					cpos + Vector2(0.0, -hh),
@@ -5386,14 +5512,18 @@ func _draw() -> void:
 				])
 				draw_colored_polygon(cdiamond, Color(0.243, 0.659, 0.557, 0.45) if cvalid else Color(0.820, 0.302, 0.227, 0.45))
 				draw_polyline(PackedVector2Array([cdiamond[0], cdiamond[1], cdiamond[2], cdiamond[3], cdiamond[0]]), Color("#3ea88e") if cvalid else Color("#d14d3a"), 2.2)
+				if not cvalid:
+					continue
 			var ctex: Texture2D = world_map.call("get_wall_tex", sprite_key_w, int(world_map.call("get_wall_mask_preview", c, cell_set)))
 			if ctex != null:
 				draw_texture(ctex, cpos + w_off - Vector2(ctex.get_width(), ctex.get_height()) * 0.5, Color(1.0, 1.0, 1.0, 0.78))
-		var cost_w: Dictionary = cfg.get("cost", {})
 		var cost_parts: Array[String] = []
+		var count := ok_count if is_dragging else 1
 		for k in cost_w.keys():
-			cost_parts.append("%s %d" % [String(GameData.RES_CN_NAMES.get(k, k)), int(cost_w[k]) * cell_list.size()])
-		var w_lbl := "%s ×%d · %s" % [String(cfg.get("name", "")), cell_list.size(), " ".join(cost_parts)]
+			cost_parts.append("%s %d" % [String(GameData.RES_CN_NAMES.get(k, k)), int(cost_w[k]) * count])
+		var w_lbl := "%s ×%d · %s" % [String(cfg.get("name", "")), count, " ".join(cost_parts)]
+		var segment_defense := float(cfg.get("defense_power", 0.0))
+		w_lbl += " · 单段防御 %.0f" % segment_defense
 		if ok_count < cell_list.size():
 			w_lbl += " · %d 格不可建" % (cell_list.size() - ok_count)
 		if not is_dragging:

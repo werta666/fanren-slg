@@ -35,6 +35,10 @@ static func _b(
 	var def_power := float(p_extra.get("defense_power", float(p_prod.get("array_power", 0.0)) + float(p_prod.get("sword_power", 0.0))))
 	var tower_range := float(p_extra.get("tower_range", 0.0))
 	var tower_dmg := float(p_extra.get("tower_dmg", 0.0))
+	# Ranged defensive structures can serve as wall anchors.  Keeping this
+	# derived from the category and range lets future arrow towers connect
+	# without having to duplicate the rule in the map renderer.
+	var wall_connector := bool(p_extra.get("wall_connector", p_cat == "defense" and tower_range > 0.0))
 
 	return {
 		"id": p_id, "name": p_name, "tier": p_tier, "tier_label": p_tier_label,
@@ -47,6 +51,7 @@ static func _b(
 		"tower_range": tower_range,
 		"tower_dmg": tower_dmg,
 		"is_wall": bool(p_extra.get("is_wall", false)),
+		"wall_connector": wall_connector,
 		"storage_cap": p_extra.get("storage_cap", {}),
 		"mood_bonus": float(p_extra.get("mood_bonus", 0.0)),
 		"heal_power": float(p_extra.get("heal_power", 0.0)),
@@ -212,11 +217,11 @@ static func _build_catalog() -> Dictionary:
 	add.call(_b("sect_embassy", "外事商馆驿站", "town", "城镇", "civic", "土", "mortal", 1, "bldg_sect_embassy", {"wood": 75, "stone": 65, "silver": 80}, {"silver": 1.6, "morale": 1.5}, "2x2宗门外事商馆，统筹九州行商队、降低各地贸易税率并提升走商议价收益。", {"trade_bonus": 0.15, "mood_bonus": 3.0}))
 
 	# v12: 5 tiered pure-defense wall segments (1x1, no workers, no tower)
-	add.call(_b("village_wall", "木桩篱笆墙", "village", "村子", "defense", "木", "mortal", 0, "bldg_village_wall", {"wood": 12, "stone": 6}, {}, "削尖木桩编成的篱笆矮墙，造价低廉，可连续铺设围护村舍，削弱来袭妖兽。", {"defense_power": 6.0, "is_wall": true}))
-	add.call(_b("town_wall", "青砖院墙", "town", "城镇", "defense", "土", "mortal", 1, "bldg_town_wall", {"stone": 22, "wood": 8}, {}, "青砖砌筑的院墙，压住镇落外围，削弱来犯之敌。", {"defense_power": 12.0, "is_wall": true}))
-	add.call(_b("city_wall", "青石城墙", "city", "城池", "defense", "土", "human", 2, "bldg_city_wall", {"stone": 45, "iron": 10}, {}, "厚重青石城墙，可连成城防外廓，大幅削弱妖潮冲击。", {"defense_power": 20.0, "is_wall": true}))
-	add.call(_b("cave_wall", "灵纹护山墙", "cave_mansion", "仙家洞府", "defense", "土", "human", 3, "bldg_cave_wall", {"stone": 60, "iron": 20, "spirit_stone": 45}, {}, "刻满御妖灵纹的护山石墙，阵纹自行激发，削弱来犯妖修。", {"defense_power": 32.0, "is_wall": true}))
-	add.call(_b("sect_wall", "仙阵护山墙", "sect", "宗门", "defense", "金", "human", 4, "bldg_sect_wall", {"stone": 90, "iron": 40, "spirit_stone": 110, "spirit_jade": 6}, {}, "白玉嵌金的护山大阵墙，阵纹流转，震慑并削弱一切来犯强敌。", {"defense_power": 48.0, "is_wall": true}))
+	add.call(_b("village_wall", "木桩篱笆墙", "village", "村子", "defense", "木", "mortal", 0, "bldg_village_wall", {"wood": 12, "stone": 6}, {}, "削尖木桩编成的篱笆矮墙，可连续拖拽铺设；单段防御力 8。", {"defense_power": 8.0, "is_wall": true}))
+	add.call(_b("town_wall", "青砖院墙", "town", "城镇", "defense", "土", "mortal", 1, "bldg_town_wall", {"stone": 22, "wood": 8}, {}, "青砖砌筑的院墙，可连续拖拽铺设；单段防御力 16。", {"defense_power": 16.0, "is_wall": true}))
+	add.call(_b("city_wall", "青石城墙", "city", "城池", "defense", "土", "human", 2, "bldg_city_wall", {"stone": 45, "iron": 10}, {}, "厚重青石城墙，可连续铺成城防外廓；单段防御力 28。", {"defense_power": 28.0, "is_wall": true}))
+	add.call(_b("cave_wall", "灵纹护山墙", "cave_mansion", "仙家洞府", "defense", "土", "human", 3, "bldg_cave_wall", {"stone": 60, "iron": 20, "spirit_stone": 45}, {}, "刻满御妖灵纹的护山石墙，可连续铺设并形成转角；单段防御力 44。", {"defense_power": 44.0, "is_wall": true}))
+	add.call(_b("sect_wall", "仙阵护山墙", "sect", "宗门", "defense", "金", "human", 4, "bldg_sect_wall", {"stone": 90, "iron": 40, "spirit_stone": 110, "spirit_jade": 6}, {}, "白玉嵌金的护山大阵墙，可连续铺设并自动连接转角；单段防御力 64。", {"defense_power": 64.0, "is_wall": true}))
 
 	# v14: 8 Mortal Town Exclusive Buildings (凡俗重镇专属建筑线)
 	add.call(_b("mortal_escort_agency", "九州总镖局", "town", "城镇", "civic", "土", "mortal", 1, "bldg_sect_embassy", {"wood": 65, "stone": 55, "silver": 75}, {"silver": 3.5, "morale": 1.4}, "2x2 凡俗重镇专属总镖局！大幅降低行商损耗并强力提升押镖防盗战力。", {"route_req": "mortal_town", "tech_req": "tech_mortal_guild", "trade_bonus": 0.22, "defense_power": 24.0, "mood_bonus": 2.5}))
